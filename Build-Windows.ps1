@@ -1,0 +1,65 @@
+# Build the Windows engine, importer and double-click launcher.
+[CmdletBinding()]
+param([switch]$Test)
+
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+foreach ($dir in '.cache\temp','.cache\cargo','.cache\target','logs','bin','input','userdata') {
+    New-Item -ItemType Directory -Path (Join-Path $root $dir) -Force | Out-Null
+}
+$vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (!(Test-Path -LiteralPath $vswhere)) { throw 'Install Visual Studio Build Tools with Desktop development with C++ and a Windows SDK.' }
+$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (!$vs) { throw 'Visual Studio x64 C++ build tools are required.' }
+$msvc = Get-ChildItem -Directory -LiteralPath "$vs\VC\Tools\MSVC" |
+    Where-Object { Test-Path -LiteralPath "$($_.FullName)\bin\Hostx64\x64\link.exe" } |
+    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
+$kits = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10'
+$sdk = Get-ChildItem -Directory -LiteralPath "$kits\Lib" |
+    Where-Object { Test-Path -LiteralPath "$($_.FullName)\um\x64\kernel32.lib" } |
+    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+if (!$msvc -or !$sdk) { throw 'Windows SDK or x64 linker missing.' }
+$envs = @{
+    TEMP="$root\.cache\temp"
+    TMP="$root\.cache\temp"
+    CARGO_HOME="$root\.cache\cargo"
+    CARGO_TARGET_DIR="$root\.cache\target"
+    CARGO_BUILD_JOBS=[string][Math]::Min(10, [Environment]::ProcessorCount)
+    CARGO_TERM_COLOR='never'
+    PATH="$root\.tools\rust\bin;$msvc\bin\Hostx64\x64;$kits\bin\$sdk\x64;$env:Path"
+    INCLUDE="$msvc\include;$kits\Include\$sdk\ucrt;$kits\Include\$sdk\shared;$kits\Include\$sdk\um;$kits\Include\$sdk\winrt"
+    LIB="$msvc\lib\x64;$kits\Lib\$sdk\ucrt\x64;$kits\Lib\$sdk\um\x64"
+}
+$previous = @{}
+Push-Location -LiteralPath "$root\engine"
+try {
+    foreach ($key in $envs.Keys) {
+        $previous[$key] = [Environment]::GetEnvironmentVariable($key)
+        [Environment]::SetEnvironmentVariable($key, $envs[$key])
+    }
+    foreach ($tool in 'cargo.exe','rustc.exe') {
+        if (!(Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue)) {
+            throw 'Install stable Rust for x86_64-pc-windows-msvc, or place it under .tools\rust\bin.'
+        }
+    }
+    & cargo.exe build --locked --release --package wf-native --bin buus-fury --package wf-cli --bin wf-extract
+    if ($LASTEXITCODE -ne 0) { throw 'Engine compilation failed.' }
+    & rustc.exe --edition=2021 -O --crate-name play "$root\tools\play.rs" -o "$root\.cache\target\release\play.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
+    if ($Test) {
+        & cargo.exe test --locked --release -p wf-rom -p wf-app --lib
+        if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
+    }
+    $launcher = "$root\Play Buu's Fury.exe"
+    $game = "$root\bin\buus-fury.exe"
+    if (Get-Process -Name 'buus-fury',"Play Buu's Fury" -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher }) {
+        throw 'Close the game before replacing the binaries.'
+    }
+    Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
+    Copy-Item -LiteralPath "$root\.cache\target\release\wf-extract.exe" -Destination "$root\bin\wf-extract.exe" -Force
+    Copy-Item -LiteralPath "$root\.cache\target\release\play.exe" -Destination $launcher -Force
+    Write-Output "Built $launcher"
+} finally {
+    Pop-Location
+    foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
+}

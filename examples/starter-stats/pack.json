@@ -1,0 +1,8 @@
+{
+  "id": "starter-stats",
+  "name": "Starter stats example",
+  "format_version": 1,
+  "depends": [
+    "base"
+  ]
+}

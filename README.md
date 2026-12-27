@@ -1,0 +1,64 @@
+# DBZ ROM PC
+
+A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long-term goal is one continuous campaign spanning **The Legacy of Goku**, **The Legacy of Goku II** and **Buu’s Fury**, with one set of controls, combat rules and character animations.
+
+**Playable today** — the Buu’s Fury campaign and local battles with your own compatible game data. The earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+
+## Build on Windows x64
+
+Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.
+
+```powershell
+pwsh -NoProfile -File .\Build-Windows.ps1 -Test
+```
+
+The script builds with the checked-in Cargo lockfile, runs the frontend and import library tests and installs the executables locally. Close the game before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
+
+## Start the game
+
+1. Double-click **Play Buu's Fury.exe**. Press **O** or drop your own supported US Buu’s Fury game file onto the prompt. The launcher also recognizes a single `.gba` in `input` before first import.
+2. The engine checks the file against the [accepted versions](engine/crates/wf-rom/src/lib.rs) and imports the content locally. Interactive import can retain a local copy for later extraction. Once a current base pack exists, the engine can load it directly.
+3. Choose **Story → Title Screen** for a new game. Save at a blue pad with **X**. Return through **Story → Continue 1**, or the appropriate slot.
+
+| Controls | Action |
+| --- | --- |
+| Arrow keys / double-tap | Move / dash |
+| X / Z | Interact or punch / use skill |
+| A / S | Cycle skill / guard |
+| Enter / Backspace | Start / Select |
+| Esc / Shift+Esc | System menu / launcher |
+| F1 / F11 | Change view / fullscreen |
+
+## Where to make changes
+
+| Location | Role |
+| --- | --- |
+| [engine](engine) | Editable Rust workspace. Start with [simulation](engine/crates/wf-core/src), [application](engine/crates/wf-app/src) or [desktop shell](engine/crates/wf-native/src). |
+| [tools/play.rs](tools/play.rs) | Double-click launcher with project-local storage. |
+| `userdata/content/base` | Imported reference files. Re-importing replaces the base. |
+| `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
+| `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
+| [examples/starter-stats](examples/starter-stats) | Optional JSON example. Sets Goku’s starting END to 30. Copy this folder into the mods directory to enable it. |
+
+Validate the example without installing it.
+
+```powershell
+.\bin\buus-fury.exe --data .\userdata --modcheck .\examples\starter-stats
+```
+
+Read the [upstream mod guide](https://github.com/prof64/buus-fury-decomp/blob/4c19874deb304241d9795fe1d94dda0c4229696b/engine/docs/modding.md) for pack formats and the [content specification](https://github.com/prof64/buus-fury-decomp/blob/4c19874deb304241d9795fe1d94dda0c4229696b/engine/CONTENT.md) for records and map data.
+
+## Verify gameplay
+
+With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command exercises a save and restart in two visible test windows. Leave those windows alone while it runs. Both tests use isolated profiles under `checks` and disable mods.
+
+```powershell
+python -B tests/regression.py
+pwsh -NoProfile -File .\tests\Window-Test.ps1 -RunName ("window-" + (Get-Date -Format yyyyMMddHHmmss))
+```
+
+## Source and attribution
+
+The [Rust workspace](engine/Cargo.toml) is a Windows-focused source snapshot of [prof64/buus-fury-decomp at 4c19874](https://github.com/prof64/buus-fury-decomp/tree/4c19874deb304241d9795fe1d94dda0c4229696b/engine). The upstream crates declare the [MIT license](engine/LICENSE). The snapshot includes required source annotations and tables. It omits the upstream research datasets, site, packaging, media fixtures and independent integration-test tree. Local changes add a second verified US input version, Windows build tooling, the launcher and regression tests.
+
+Keep ROMs, extracted content, saves and captures private. The engine license covers its source code. Game assets and names belong to their respective owners.
