@@ -4,6 +4,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Playable today** — the Buu’s Fury campaign and local battles with your own compatible game data. The earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
 
+[**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.
