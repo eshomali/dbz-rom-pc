@@ -1,6 +1,6 @@
 # Before Phase 8H · Repair and verification plan
 
-**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. Begin with **R1**, especially the replay failure before the Other World tournament. Start the art inventory alongside it. Keep a working Windows build available throughout.
+**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. [R1](R1.md) verified the tournament route and produced the [inventory and trace list](R1_INVENTORY.md). **R2 is next.** Keep a working Windows build available throughout.
 
 **Goal.** A player can follow the story, explore, earn upgrades, save and return in one campaign. The right people, skills, costumes, opponents, exits and consequences appear at the right time. All eras share the native Buu’s Fury combat and visual language. Keep Classic independently playable.
 
@@ -16,15 +16,17 @@ This review reconciles earlier player-facing reports with the phase guides, inst
 | Wrong bodies, frozen attacks, generic enemies | [8B](PHASE_8B.md) separates Future and Kid Trunks, changes Gohan’s outfits, shows the body swap and mallet and replaces four early soldier stand-ins. [8E](PHASE_8E.md) adds nine behavior profiles and encounter stages. | Era art is optional. Borrowed poses, fallback packs, contact geometry, boss behavior and missing actors need review. |
 | Hunt, trophies and postgame | The seven-ball hunt and guided bonus route work. The 52 Journal receipts sit alongside the 166 quests. Both II and postgame probes finished the Journal. All 40 exhibits passed staged interactions in both orders. | R3–R7 restore physical routes, dialogue, world effects and acquisition paths. Hercule currently uses a guest body and drills. |
 | UI, museum and reserve failures | 8G repaired hidden overlays on padless fields, computed display dialogue, duplicate donations and the last gallery flag. A pre-training level-44 Vegeta reached exactly 50 through three rounds and three capped practice wins. | Keep those regressions. Test other old rosters, edited packs and ordinary acquisition. |
-| Buu’s Fury continuity | Crossing, selected native events, fusion, credits and postgame work in targeted tests. The earlier ordinary replay diverged before the tournament. | Prove the intervening gameplay. A staged victory or a loaded ending cannot close that issue. |
+| Buu’s Fury continuity | Crossing, selected native events, fusion, credits and postgame work in targeted tests. R1 now reaches playable Gohan on Earth through ordinary tournament victories. | Prove the remaining intervening gameplay. Keep the R1 replay as a regression. |
 
 ## Completion standard
 
-Each package below is **open**. Split by region or actor family. Commit and push each verified change to `main`. Record the tested commit, pack versions, save generation, route, flags, level, expected behavior, result and regression test. Keep inputs, derived artwork, captures and saves private. Publish synthetic tests and button scripts. Preserve the first failing input and compare the previous good build before changing a test.
+R1 is **verified** for the specified slice and inventory. R2 through R9 remain **open**. Split by region or actor family. Commit and push each verified change to `main`. Record the tested commit, pack versions, save generation, route, flags, level, expected behavior, result and regression test. Keep inputs, derived artwork, captures and saves private. Publish synthetic tests and button scripts. Preserve the first failing input and compare the previous good build before changing a test.
 
 Use **blocked**, **implemented**, **verified** or **intentional adaptation** per issue. An intentional change needs a source comparison, a gameplay reason, a test for equivalent consequences and a note in the guide. An unexplained omission stays open. Require human visual review for artwork and controls.
 
 ### R1 · Recover a trustworthy replay and inventory
+
+**Verified.** [Results and commands](R1.md) cover the clock mismatch, fixed and adaptive inputs, pad reload, Classic comparison and exact scope. The [inventory](R1_INVENTORY.md) assigns the remaining evidence requests to later repairs.
 
 **First deliverable.** Record the journey from the last good Snake Way save through the tournament to the next controllable scene. Use the [Windows harness](../tests/legacy_two.py) and a matching Classic reference. Keep the campaign’s carried records. Log each input edge, map variant, position, active script node, menu, RNG state, party, XP, collision and fade. Compare at the first differing frame. Check inputs during fades, load lag, script context and changes in collision or rewards before extending delays. Fix the cause or replace stale inputs with a recorded reason.
 

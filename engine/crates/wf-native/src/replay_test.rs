@@ -1,0 +1,151 @@
+//! Read-only observations of a real Story session. The only control is a
+//! controller mask and a duration. See tests/tournament.py for the driver.
+use super::{default_args, lab, load_packs, make_app, storage, App};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{self, BufRead, Write},
+    path::Path,
+};
+use wf_app::story::StorySim;
+use wf_core::{content::GRID, legacy};
+
+fn observe(app: &App, frame: usize, mask: u16, prev: u16) -> Value {
+    let sim = app
+        .sim
+        .as_any()
+        .unwrap()
+        .downcast_ref::<StorySim>()
+        .unwrap();
+    assert!(sim.errors.is_empty(), "frame {frame}: {:?}", sim.errors);
+    let w = sim.world();
+    let h = sim.host();
+    let field = w.field.as_ref();
+    let party: Vec<_> = w
+        .story
+        .chars
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (i, c.flags, c.form, c.rec.level, c.rec.xp))
+        .collect();
+    let player = w.player_idx(0).map(|i| {
+        let p = w.pl_ref(i);
+        (
+            p.a.x >> 8,
+            p.a.y >> 8,
+            p.rec.hp,
+            p.rec.ep,
+            p.form,
+            p.a.facing as i32,
+            p.rec.level,
+            p.rec.xp,
+        )
+    });
+    let collision = w.col.as_ref().zip(player).map(|(col, p)| {
+        let walk = col.walk.as_deref().unwrap_or(&col.map.walk);
+        let (x, y) = (p.0 >> 3, p.1 >> 3);
+        [(0, 0), (0, -1), (1, 0), (0, 1), (-1, 0)].map(|(dx, dy)| {
+            if (x + dx) as usize >= GRID || (y + dy) as usize >= GRID {
+                return None;
+            }
+            walk.get((y + dy) as usize * GRID + (x + dx) as usize)
+                .copied()
+        })
+    });
+    let enemies: Vec<_> = w
+        .live_enemies()
+        .into_iter()
+        .map(|i| {
+            let e = w.en_ref(i);
+            (i, e.ty, e.a.x >> 8, e.a.y >> 8, e.hp1024)
+        })
+        .collect();
+    let flags: Vec<_> = (0..=13).chain([157]).filter(|&i| w.story.flag(i)).collect();
+    let menu = w.menu.stack.last().map(|m| {
+        format!("{m:?}")
+            .split(['(', ' ', '{'])
+            .next()
+            .unwrap()
+            .to_string()
+    });
+    json!({
+        "frame":frame, "tick":w.frame, "held":mask, "press":mask & !prev, "release":prev & !mask,
+        "area":field.map(|f| (f.area.world, f.area.area, f.area.variant)),
+        "fade":field.map(|f| &f.mode), "arrival":field.is_some_and(|f| f.arrival.is_some()),
+        "busy":field.is_some_and(|f| f.busy), "running":h.running(), "nodes":h.trace_nodes(),
+        "last":h.started.last(), "menu":menu, "rng":[w.rng.a,w.rng.b,w.rng.calls],
+        "years":wf_core::eras::has(&w.story, legacy::third::YEARS),
+        "current":w.story.current, "party":party, "player":player,
+        "collision":collision, "enemies":enemies, "flags":flags,
+    })
+}
+
+#[test]
+#[ignore = "requires imported packs and a private profile, see tests/tournament.py"]
+fn trace_story() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .unwrap();
+    let dir = Path::new(&std::env::var_os("WF_REPLAY_DIR").unwrap())
+        .canonicalize()
+        .unwrap();
+    let checks = root.join("checks");
+    assert!(dir != checks && dir.starts_with(&checks));
+    assert!(
+        !dir.join("saves").exists() && !dir.join("trace.jsonl").exists(),
+        "use a fresh test profile"
+    );
+    let mut a = default_args(dir.clone());
+    a.no_mods = true;
+    a.content = root.join("userdata/content");
+    if std::env::var_os("WF_CLASSIC").is_some() {
+        a.profile.root = dir.join("saves");
+        fs::create_dir_all(&a.profile.root).unwrap();
+        a.title_launch = true;
+    } else {
+        a.campaign = legacy::ID.into();
+        a.story_launch = Some(Some(0));
+        lab::configure(&mut a).unwrap();
+        fs::create_dir_all(&a.profile.root).unwrap();
+        fs::copy(dir.join("start.sav"), a.profile.root.join("slot1.sav")).unwrap();
+    }
+    let mut app = make_app(&a, load_packs(&a).unwrap()).unwrap();
+    let mut writer = storage::Writer::new(&app);
+    let mut log = io::BufWriter::new(fs::File::create_new(dir.join("trace.jsonl")).unwrap());
+    let (mut frame, mut prev) = (0, 0);
+    let mut row = observe(&app, 0, 0, 0);
+    println!("R1 {row}");
+    io::stdout().flush().unwrap();
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        if line == "picture" {
+            app.sim.view(&mut app.view);
+            let fit = app.render(0, 240, 160);
+            super::write_png(
+                &dir.join("frame.png"),
+                &app.renderer.fb,
+                fit.view_w as usize,
+                fit.view_h as usize,
+            );
+        } else {
+            for command in line.split_whitespace() {
+                let (mask, count) = command.split_once(',').unwrap();
+                let mask: u16 = mask.parse().unwrap();
+                let count: usize = count.parse().unwrap();
+                assert!(mask < 1024 && count > 0 && count <= 100_000 && frame + count <= 200_000);
+                for _ in 0..count {
+                    app.sim.step(&[mask], &mut Vec::new());
+                    frame += 1;
+                    writer.flush(&a.profile, &app).unwrap();
+                    row = observe(&app, frame, mask, prev);
+                    writeln!(log, "{row}").unwrap();
+                    prev = mask;
+                }
+            }
+        }
+        log.flush().unwrap();
+        println!("R1 {row}");
+        io::stdout().flush().unwrap();
+    }
+}

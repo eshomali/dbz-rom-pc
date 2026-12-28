@@ -50,7 +50,35 @@ def visits(path, active, context):
     return data
 
 
-def reconcile(paths, content, run=None):
+def tournament_case(active, report):
+    """Attach the R1 input runs to the one exact source gate they exercise."""
+    targets = [r for r in active if (r["game"], r["category"], r["id"]) == ("buu", "gate", "1-15.0.2")]
+    require(len(targets) == 1 and "level=65" in targets[0]["source"], "missing tournament gate")
+    require(report["adaptive"] == report["fixed"], "cold outcomes differ")
+    for key in ("party", "flags", "player", "years"):
+        require(report["pad"][key] == report["fixed"][key], "pad outcome differs")
+    visits = []
+    for name in ("adaptive", "fixed", "pad", "classic"):
+        row = report[name]
+        classic = name == "classic"
+        xp = 7325 if classic else 22829
+        require(row["gate"][1:] == [[1, 15, 1], 0, 65, xp] and 157 in row["flags"],
+                "unexpected door or leader in tournament trace")
+        times = [row["events"][i] for i in ("517", "99", "101", "102", "103")]
+        require(0 < times[0] <= row["gate"][0] < times[1] < times[2] < times[3] < times[4] < row["frames"],
+                "incomplete tournament sequence")
+        require(row["areas"][-1] == [2, 1, 1] and 13 in row["flags"] and row["years"] is (not classic)
+                and row["party"][0][3:] == [65, xp + 450] and row["player"][:2] == [150, 112],
+                "unexpected tournament outcome")
+        visits.append(dict(route=name, frame=row["gate"][0], level=65, xp=xp, finish=row["frames"]))
+    gate = targets[0]
+    gate["tournament"] = visits
+    gate["evidence"] += (" R1 input runs walked through the gate at 22,829 XP in Trilogy and 7,325 in Classic. "
+                         "Both cold routes and a mansion Continue reached playable Gohan.")
+    gate["state"] += " / after the duel, before the cave"
+
+
+def reconcile(paths, content, run=None, tournament=None):
     paths = list(paths)
     reference = audit(paths, content)
     original = reference["records"]
@@ -76,6 +104,8 @@ def reconcile(paths, content, run=None):
     if run:
         measured = visits(run, active, cases)
         prompts = story_review.reconcile(narrative, extras, measured)
+    if tournament:
+        tournament_case(active, json.loads(tournament.read_bytes()))
     for row in prompts["rows"]:
         row["owner"] = "R7" if row["kind"] == "Journal" else "R3"
     counts = defaultdict(Counter)
@@ -88,7 +118,7 @@ def reconcile(paths, content, run=None):
                    by_game=dict(counts), unresolved_by_owner=dict(Counter(
                        r["owner"] for r in active if r["status"] == readiness_cases.OPEN)),
                    story=prompts["summary"], art=art["totals"], travel=travel["counts"],
-                   custom_files=len(layers.edits), measured=bool(run))
+                   custom_files=len(layers.edits), measured=bool(run), tournament=bool(tournament))
     return dict(schema=1, summary=summary, historical=reference, active=active,
                 scope=("Static reconciliation of the launcher stack. Playable means the specified interaction "
                        "was exercised in the documented 8C–8G tests. Adaptations cover only the cited guided "
@@ -118,11 +148,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", nargs=3, type=Path, metavar="IMAGE")
     parser.add_argument("--content", type=Path, default=ROOT / "userdata/content")
+    parser.add_argument("--tournament", type=Path, help="private results.json from tests/tournament.py")
     parser.add_argument("--run", "--measurements", type=Path,
                         help="reference Windows log containing both routes, Journal and gate probes")
     args = parser.parse_args(argv)
     try:
-        report = reconcile(args.images, args.content, args.run)
+        report = reconcile(args.images, args.content, args.run, args.tournament)
         dest = export(report, ROOT / "checks")
     except Invalid as exc:
         parser.error(str(exc))

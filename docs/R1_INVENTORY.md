@@ -7,11 +7,14 @@ From the repository root with the three local source paths in `$games`, run
 ```powershell
 python -B -m tools.audit.readiness @games
 python -B -m tools.audit.readiness @games --run $windowsLog
+python -B -m tools.audit.readiness @games --run $windowsLog --tournament $results
 python -B -m unittest discover -s tests -p "test_*.py"
 ```
 
 The second command attaches a Windows log from both routes, the two Journal runs and
-the door probes. It supplies past measurements. It cannot validate an edited pack.
+the door probes. The third also attaches [R1 results](R1.md) to the specific walked
+gate in 1-15. The other 25 native gates retain staged evidence only. Past measurements
+cannot validate an edited pack.
 Use the installed Trilogy content and Pillow for the art inspection.
 The output folder under `checks/readiness-*` is private. Open `index.html` locally to search
 source IDs, filter by repair package and read each requested trace. Keep

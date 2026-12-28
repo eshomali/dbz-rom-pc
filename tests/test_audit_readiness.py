@@ -20,6 +20,24 @@ def classified():
 
 
 class Inventory(unittest.TestCase):
+    def test_only_the_walked_gate_gets_tournament_evidence(self):
+        def result(xp, years=True):
+            return dict(gate=[11, [1, 15, 1], 0, 65, xp], flags=[13, 157], frames=100, years=years,
+                        events=dict(zip(("517", "99", "101", "102", "103"), [10, 20, 30, 40, 50])),
+                        areas=[[2, 1, 1]], player=[150, 112], party=[[0, 0, 2, 65, xp + 450]])
+
+        active = [dict(classified(), game="buu", category="gate", id=key, source="level=65")
+                  for key in ("1-15.0.2", "2-90.0.0")]
+        report = {name: result(22829) for name in ("adaptive", "fixed", "pad")}
+        report["classic"] = result(7325, False)
+        readiness.tournament_case(active, report)
+        self.assertEqual(len(active[0]["tournament"]), 4)
+        self.assertNotIn("tournament", active[1])
+        for name, change in [("pad", dict(years=False)), ("classic", dict(gate=[11, [1, 15, 1], 0, 64, 7325])),
+                             ("fixed", dict(frames=10)), ("classic", dict(areas=[[1, 20, 1]]))]:
+            with self.assertRaises(Invalid):
+                readiness.tournament_case(active, {**report, name: {**report[name], **change}})
+
     def test_exact_coverage(self):
         baseline = [["legacy1", "example", "a"], ["legacy1", "example", "b"]]
         a, b = classified(), dict(classified(), id="b")

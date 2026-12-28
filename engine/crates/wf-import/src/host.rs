@@ -296,6 +296,14 @@ impl StoryHost {
         Session { data: data.clone(), world, config: Default::default(), prev: [0; MAX_PLAYERS], outcome: wf_core::battle::Outcome::Running, hook: None, presenter: Default::default() }
     }
 
+    /// Numeric script locations for comparing input replays without copying script text.
+    pub fn trace_nodes(&self) -> Vec<(u16, u16)> {
+        self.rt.state().frames.iter().filter_map(|f| match f {
+            wf_script_rhai::Frame::Event { event, node, .. } => Some((*event, *node)),
+            _ => None,
+        }).collect()
+    }
+
     /// the running thread's frames, queue and blocked action (debugging: SEGMENT_HOST)
     pub fn thread_summary(&self) -> String {
         let t = self.rt.state();

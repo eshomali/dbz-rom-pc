@@ -41,6 +41,8 @@ mod lab;
 #[cfg(test)]
 mod legacy_test;
 #[cfg(test)]
+mod replay_test;
+#[cfg(test)]
 mod third_test;
 mod online;
 mod replays;

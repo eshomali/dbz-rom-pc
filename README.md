@@ -36,7 +36,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8G** — [Open the Journal](docs/PHASE_8G.md) in Legacy II or on a postgame revisit with **Backspace → Up → X**. Track 25 Golden Capsules, seven rescues, three sparring rounds and four trophies. Hercule has a guest circuit and a level-50 finale. The guide explains adapted content and how to save partial progress.
 
-**Before Phase 8H** — [Repair and verification plan](docs/PRE_8H_REPAIR_PLAN.md) · [Door and level checks](docs/PRE_8H_GATES.csv). The plan tracks the tournament replay failure, missing world connections, art, story, combat, rewards, saves and Windows checks. Comprehensive playthroughs are on hold.
+**R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the active inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. The [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv) track the remaining work. Comprehensive playthroughs are on hold.
 
 ## Build on Windows x64
 
