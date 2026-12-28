@@ -40,6 +40,8 @@ mod controls;
 mod lab;
 #[cfg(test)]
 mod legacy_test;
+#[cfg(test)]
+mod third_test;
 mod online;
 mod replays;
 mod storage;
@@ -1442,7 +1444,7 @@ impl ApplicationHandler for Shell {
         let attrs = Window::default_attributes()
             .with_title(if self.args.campaign == wf_core::legacy::ID {
                 if lab::has_second(&self.args.content) {
-                    "Legacy I + II  |  X interact  |  Z blast  |  Backspace flight  |  Enter menu"
+                    "Legacy I + II + Buu's Fury  |  X interact  |  Z blast  |  Enter menu"
                 } else {
                     "Legacy I  |  X interact  |  Z blast  |  Backspace flight  |  Enter menu"
                 }

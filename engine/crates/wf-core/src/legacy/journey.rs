@@ -24,6 +24,7 @@ const SALE: [(&str, i32, u32); 3] = [
 type Entry = (&'static str, Change, usize);
 
 pub(super) fn install(data: &mut GameData) -> Result<(), String> {
+    super::third::install(data)?;
     // Keep the Classic guest and its no-XP flag intact. Only this campaign
     // has a persistent Piccolo with his own moves, XP, gear and party slot.
     let mut form = data.form(49).ok_or("Missing Piccolo")?.clone();
@@ -172,7 +173,7 @@ fn unlock(s: &mut Story, id: Fighter, event: &str, form: i32, skills: &[i32]) {
 }
 pub(super) fn reward(s: &mut Story, key: &str, data: &GameData, rng: &mut Rng) {
     match key {
-        "ii.loss" => unlock(s, FutureTrunks, key, 22, &[7, 4, 20]),
+        "ii.loss" => unlock(s, FutureTrunks, key, 56, &[7, 4, 20]),
         "ii.return" => {
             let ok = eras::return_to_earth(s);
             debug_assert!(ok);
@@ -289,7 +290,7 @@ pub(super) fn valid(s: &Story) -> bool {
     if !done(s, "ii.training")
         || done(s, second::EXIT) != past
         || !l.roster.contains_key(&FutureTrunks)
-        || l.roster.len() != if done(s, "ii.home") { 5 } else { 2 }
+        || !past && l.roster.len() != if done(s, "ii.home") { 5 } else { 2 }
         || ![
             (eras::RETURNED, "ii.return"),
             (RETURN, "ii.south"),
@@ -320,6 +321,9 @@ pub(super) fn valid(s: &Story) -> bool {
     {
         return false;
     }
+    if past {
+        return super::third::valid(s);
+    }
     for &(who, _) in &TEAM {
         let Some(m) = l.roster.get(&who) else {
             if who == Goku || done(s, "ii.home") {
@@ -344,7 +348,7 @@ pub(super) fn valid(s: &Story) -> bool {
             }
             FutureTrunks => {
                 m.learned.contains_key(&20) == done(s, "ii.loss")
-                    && (form == 21 || form == 22 && done(s, "ii.loss"))
+                    && (form == 55 || form == 56 && done(s, "ii.loss"))
             }
             Piccolo => form == PICCOLO && m.learned.contains_key(&8) == done(s, "ii.union"),
             _ => false,
@@ -360,9 +364,6 @@ pub(super) fn valid(s: &Story) -> bool {
         if m.absent_until.as_deref() != expected {
             return false;
         }
-    }
-    if past {
-        return s.current == 0 && current(s).is_none() && s.chars[0].rec.level >= 60 && s.chars[1].rec.level >= 55;
     }
     lead(s).is_some_and(|id| eligible(s, id)) && current(s).is_some_and(|i| i >= super::steps().count())
 }

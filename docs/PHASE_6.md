@@ -2,7 +2,7 @@
 
 Open **Play Legacy I.exe → Legacy I → New adventure**. Press **Backspace**, leave **Objective** selected and press **X**. Walk right to Roshi and press **X** to talk. Read the prompt and press **X** again to accept or **Z** to leave. A gold diamond marks an object. An arrow points to a person. The compass beside the objective gives direction and distance in pixels.
 
-The guided campaign starts on Kame Island at level 1. Its 64 story objectives and 20 optional objectives include 22 combat encounters. Winning the final battle on Namek leads directly into the opening of Legacy II as Future Trunks. Speak to Gohan, then use the blue save point. With [Phase 7](PHASE_7.md) installed the launcher shows **Legacy I + II**. Use **Backspace → Continue → X** here to begin the next chapter. Without the expansion, this is the last stop.
+The guided campaign starts on Kame Island at level 1. Its 64 story objectives and 20 optional objectives include 22 combat encounters. Winning the final battle on Namek leads directly into the opening of Legacy II as Future Trunks. Speak to Gohan, then use the blue save point. With [Phase 7](PHASE_7.md) installed the launcher shows **Trilogy**. Use **Backspace → Continue → X** here to begin the next chapter. Without the expansion, this is the last stop.
 
 ## Install once
 

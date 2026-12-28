@@ -1019,7 +1019,7 @@ impl Launcher {
         let b = &self.settings.battle;
         let t = |s: &str| s.to_string();
         match row {
-            Row::Story if self.trilogy => (t("Legacy I + II"), t("Kame to Cell")),
+            Row::Story if self.trilogy => (t("Trilogy"), t("Kame to Buu")),
             Row::Story if self.legacy => (t("Legacy I"), t("Earth to Namek")),
             Row::Story if self.era_test => (t("Era Test"), t("I > II > III")),
             Row::Story if self.samples => (t("Legacy Trials"), String::new()),
@@ -1101,7 +1101,7 @@ impl Launcher {
             let rows = self.rows();
             self.cursor = self.cursor.min(rows.len().saturating_sub(1));
             let (title, note) = match self.screen {
-                Screen::Story if self.trilogy => ("Legacy I + II", "Backspace for flight"),
+                Screen::Story if self.trilogy => ("Trilogy", "Backspace for flight"),
                 Screen::Story if self.legacy => ("Legacy I", "Backspace for flight"),
                 Screen::Story if self.era_test => ("Era Test", "Save before crossing"),
                 Screen::Story if self.samples => ("Legacy Trials", "X to interact"),

@@ -103,7 +103,7 @@ impl Saves {
 pub fn save_data(w: &World, flag: bool) -> SaveData {
     // the field writes the fighters back into the story every frame: it is current
     let mut story = w.story.clone();
-    story.capture_moves();
+    if crate::legacy::third::active(w) {crate::legacy::third::capture(&mut story)} else {story.capture_moves()}
     let (mut x, mut y) = (0, 0);
     if let Some(i) = w.player_idx(0) {
         if let crate::world::Body::Player(p) = &w.ents[i].body {
@@ -271,7 +271,10 @@ pub fn summary(w: &World, d: &SaveData) -> Summary {
         exists: true,
         chapter: w.data.field.as_ref().and_then(|f| f.lab.as_ref())
             .map_or_else(|| chapter(&code, s), |lab| {
-                if lab.legacy.is_some() { return lab.chapter + crate::legacy::chapter(s) as i32 }
+                if lab.legacy.is_some() {
+                    if crate::eras::has(s, crate::eras::SECOND) && d.world != crate::lab::WORLD {return chapter(&code, s)}
+                    return lab.chapter + crate::legacy::chapter(s) as i32
+                }
                 if !lab.era_test { return lab.chapter }
                 if crate::eras::has(s, crate::eras::SECOND) { return chapter(&code, s) }
                 lab.chapter + i32::from(crate::eras::has(s, crate::eras::FIRST))

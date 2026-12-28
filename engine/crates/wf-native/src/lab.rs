@@ -9,6 +9,7 @@ use wf_core::lab::{self, Campaign, WORLD};
 use wf_core::{era_test, eras, legacy, samples};
 use wf_core::menu::{save::{SaveData, Saves}, title::Boot};
 
+mod fields;
 const SCHEMA: u64 = 3;
 
 pub struct Lab {
@@ -16,6 +17,7 @@ pub struct Lab {
     fingerprint: String,
     expansion: Option<String>,
     xp: Vec<i64>,
+    pub(crate) pads: Vec<fields::Pad>,
 }
 
 fn digest(value: &Value) -> String {
@@ -121,7 +123,8 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     } else {
         Vec::new()
     };
-    a.profile.lab = Some(Lab { pack, fingerprint, expansion, xp });
+    let pads = if expansion.is_some() { fields::index(&base)? } else { Vec::new() };
+    a.profile.lab = Some(Lab { pack, fingerprint, expansion, xp, pads });
     Ok(())
 }
 
@@ -235,28 +238,25 @@ impl Lab {
     fn record(&self, d: &SaveData, schema: u64) -> Result<Value, String> {
         let test = self.pack.id == era_test::ID;
         let one = self.pack.id == legacy::ID;
-        let past = one && d.world == 1 && self.expansion.is_some();
+        let past = one && d.world != WORLD && self.expansion.is_some();
         let index = match (d.world, d.area, d.variant) {
-            (1, 1, 1) if past => 3,
-            (1, 10, 1) if past => 4,
+            _ if past => 0, // The native field is checked against its own trigger below.
             (1, 1, 1) if test => 3,
             (1, 10, 1) if test => 4,
             (WORLD, n, 1) if test && (1..=3).contains(&n) => (n-1) as usize,
             (WORLD, n, 1) if !test && (1..=self.pack.rooms.len() as i32).contains(&n) => (n - 1) as usize,
             _ => return Err("unknown Trilogy room".into()),
         };
-        let opening;
-        let room = if past {
-            opening = era_test::campaign();
-            &opening.rooms[index]
-        } else { &self.pack.rooms[index] };
+        let room = &self.pack.rooms[index];
         let s = &d.story;
         let trial = self.pack.id == samples::ID;
-        let near = if one && !past {
+        let near = if past {
+            schema == SCHEMA && fields::near(&self.pads, d)
+        } else if one {
             let bounds = &self.pack.source[index]["bounds"];
             schema == SCHEMA && [d.x,d.y].iter().enumerate()
                 .all(|(i,&n)| (0..bounds[i].as_i64().unwrap_or(0)).contains(&(n as i64)))
-        } else if (test || past) && index >= 3 {
+        } else if test && index >= 3 {
             let tolerance = if index == 3 { 0 } else { 32 };
             schema == SCHEMA && d.x.abs_diff(room.spawn.0) <= tolerance && d.y.abs_diff(room.spawn.1) <= tolerance
         } else if trial || test {
@@ -280,24 +280,31 @@ impl Lab {
         if schema == 1 {
             body["area"] = json!(d.area);
         } else {
-            body["room"] = json!(room.id);
+            body["room"] = if past { json!(fields::name(d.world,d.area,d.variant)) } else {json!(room.id)};
             body["history"] = json!(lab::history(s));
         }
         if one {
             if eras::has(s, legacy::second::JOURNEY) {
                 body["expansion"] = json!(self.expansion.as_ref().ok_or("Install the Legacy II pack")?);
             }
-            if past != eras::has(s, eras::SECOND) || !legacy::valid(s, index, &self.xp) {
+            let third = eras::has(s, eras::SECOND);
+            let trip = third && !past && s.flag(legacy::third::CLEAR) && (0..=4).contains(&s.current);
+            if (past != third && !trip) || past && (!legacy::third::field_ready(s, d.world)) || !legacy::valid(s, index, &self.xp) {
                 return Err(if eras::has(s,legacy::second::JOURNEY) { "invalid Legacy II progress" } else { "invalid Legacy I progress" }.into())
+            }
+            // Preserve the original disk IDs while the field uses distinct
+            // form controllers for the two Trunks records.
+            if self.expansion.is_some() && matches!(s.chars[9].form, 55 | 56) {
+                body["story"]["chars"][9]["form"] = json!(s.chars[9].form - 34);
             }
             // Phase 6 wrote the display label into the canonical record.
             // Preserve it for the training handoff, including older backups.
             let chapter = legacy::chapter(s);
-            body["chapter"] = json!(if chapter == 4 && !eras::has(s, legacy::second::JOURNEY) {
+            body["chapter"] = json!(if trip { "III  Revisit" } else if past { legacy::third::chapter(s) } else if chapter == 4 && !eras::has(s, legacy::second::JOURNEY) {
                 "II  Future"
             } else { legacy::CHAPTERS[chapter] });
             body["history"] = json!(eras::history(s));
-            body["leader"] = json!(samples::leader(s).ok_or("unknown fighter")?);
+            body["leader"] = json!(legacy::third::leader(s).ok_or("unknown fighter")?);
             body["progress"] = json!(s.ledger());
         } else if test {
             if !era_test::valid(s, index, &self.xp) { return Err("inconsistent era or party".into()) }
@@ -319,6 +326,14 @@ impl Lab {
         let check = digest(&body);
         body["checksum"] = json!(check);
         Ok(body)
+    }
+
+    pub fn checkpoint_pad(&self, w: &wf_core::world::World) -> bool {
+        let Some(f) = &w.field else {return false};
+        let Some(i) = w.player_idx(0) else {return false};
+        let a = &w.pl_ref(i).a;
+        self.pads.iter().any(|pad| pad.party && pad.contains(
+            (f.area.world, f.area.area, f.area.variant), a.x >> 8, a.y >> 8, 0))
     }
 
     pub fn encode(&self, raw: &[u8]) -> Result<Vec<u8>, String> {
@@ -344,9 +359,9 @@ impl Lab {
         v["checksum"] = check;
         // v1 saved numeric area ids. Convert in memory, leave disk alone
         // until the player saves again and the normal backup has succeeded.
-        let opening = self.expansion.is_some() && matches!(v["room"].as_str(), Some("iii.snake_way" | "iii.grand_kai"));
-        let area = if opening {
-            if v["room"] == "iii.snake_way" { 4 } else { 5 }
+        let field = if self.expansion.is_some() { v["room"].as_str().and_then(fields::location) } else { None };
+        let area = if let Some((_,n,_)) = field {
+            n
         } else if schema == 1 {
             match v["area"].as_i64() {
                 Some(n @ 1..=2) => n as i32,
@@ -356,17 +371,23 @@ impl Lab {
             self.pack.rooms.iter().position(|r| v["room"] == r.id).ok_or("unknown Trilogy room")? as i32 + 1
         };
         let (x, y) = serde_json::from_value(v["spawn"].clone()).map_err(|_| "invalid spawn")?;
-        let (world, area) = if self.pack.id == era_test::ID || opening {
-            era_test::location((area-1) as usize).ok_or("unknown era location")?
-        } else { (WORLD, area) };
+        let (world, area, variant) = if let Some(loc) = field {loc} else if self.pack.id == era_test::ID {
+            let (w,a) = era_test::location((area-1) as usize).ok_or("unknown era location")?;
+            (w,a,1)
+        } else { (WORLD, area,1) };
         let mut d = SaveData {
-            world, area, variant: 1, x, y,
+            world, area, variant, x, y,
             flag: v["flag"].as_bool().ok_or("invalid flag")?,
             story: serde_json::from_value(v["story"].clone()).map_err(|_| "invalid story")?,
         };
         if schema >= 3 {
             let ledger = serde_json::from_value(v["progress"].clone()).map_err(|_| "invalid Trilogy ledger")?;
             d.story.progress.0 = Some(Box::new(ledger));
+        }
+        if self.expansion.is_some() {
+            if let Some(c) = d.story.chars.get_mut(9) {
+                if matches!(c.form,21 | 22) { c.form += 34 }
+            }
         }
         if self.record(&d, schema)? != v { return Err("inconsistent Trilogy record".into()) }
         let mut saves = Saves::default();

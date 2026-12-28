@@ -307,6 +307,7 @@ pub fn lab_world(app: &crate::App) -> Option<&World> {
 
 pub(crate) fn lab_marker(w: &World) -> Option<(i32, i32, i32)> {
     let field = w.field.as_ref()?;
+    if wf_core::legacy::third::at_gate(w) { return Some((0,0,0)) }
     if field.area.world != wf_core::lab::WORLD || !matches!(field.mode, wf_core::field::Mode::Normal)
         || field.busy || wf_core::menu::active(w)
     {

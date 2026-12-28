@@ -637,6 +637,7 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             unit()
         }
         0x95 => {
+            wf_core::legacy::third::prepare(h.w, arg(a, 0));
             // set_character keeps the player object in its place of the world list (`0x08010692` changes its sprite
             // and form in place; e_7_2_1 f1387, dbx_004_6-1 f17398: the game's list order is unchanged)
             switch_character(h.w, arg(a, 0))?;
@@ -647,6 +648,7 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         }
         0x96 => done(h.w.story.chars.get(arg(a, 0) as usize).is_some_and(|c| c.flags & 1 != 0) as i32),
         0x97..=0x9a => {
+            if n == 0x97 { wf_core::legacy::third::prepare(h.w, arg(a, 0)); }
             if let Some(c) = h.w.story.chars.get_mut(arg(a, 0) as usize) {
                 match n {
                     0x97 => c.flags |= 1,
@@ -665,6 +667,7 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         0x9c => done(char_sprite(h.w, arg(a, 0)).unwrap_or(0)),
         0x9d => {
             let (c, sprite) = (arg(a, 0), arg(a, 1));
+            wf_core::legacy::third::prepare(h.w, c);
             let Some(form) = h.w.data.forms.iter().find(|f| f.char_ == c && f.gfx == sprite).map(|f| f.id) else { return unit() };
             if let Some(cs) = h.w.story.chars.get_mut(c as usize) {
                 cs.form = form;
@@ -945,6 +948,7 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             unit()
         }
         0xd1 => {
+            wf_core::legacy::third::credits(h.w);
             if h.w.data.menu.is_some() {
                 wf_core::menu::credits::open_credits(h.w);
             } else {
@@ -1092,6 +1096,7 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             unit()
         }
         0xf3 => {
+            if !wf_core::legacy::third::first_level_grant(h.w) { return unit() }
             let c = arg(a, 0);
             let target = arg(a, 1).min(200);
             let character = h.w.data.chars.iter().find(|x| x.index == c).ok_or("character")?;
@@ -1270,11 +1275,13 @@ pub fn switch_character(w: &mut World, c: i32) -> Result<(), String> {
 
 /// learn / forget / replace skill, set skill level (0xA4 / 0xA5 / 0xA6 / 0xE9) on the story record and the fighter
 fn skill_edit(w: &mut World, n: u8, c: i32, x: i32, y: i32) {
+    if !wf_core::legacy::third::edit(w, c, n, x) { return }
+    let rank = wf_core::legacy::third::rank(w, c, x);
     let Some(cs) = w.story.chars.get_mut(c as usize) else { return };
     match n {
         0xa4 => {
             cs.skills.push(x);
-            cs.skill_levels.push(0);
+            cs.skill_levels.push(rank);
         }
         0xa5 => {
             if let Some(k) = cs.skills.iter().position(|&s| s == x) {

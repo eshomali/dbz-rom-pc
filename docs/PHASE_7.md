@@ -1,8 +1,8 @@
 # Phase 7 · Legacy II and the crossing to Other World
 
-**Play Trilogy.exe → Legacy I + II** opens the connected campaign. Choose **Continue 1** to use an existing first slot, or **New adventure** to start on Kame Island. If you have already finished Legacy I, speak to Gohan in Future Training if his marker is still visible. When the objective bar offers **Continue II**, press **Backspace → Continue → X**. The first fight is a spar with Gohan.
+**Play Trilogy.exe → Trilogy** opens the connected campaign. Choose **Continue 1** to use an existing first slot, or **New adventure** to start on Kame Island. If you have already finished Legacy I, speak to Gohan in Future Training if his marker is still visible. When the objective bar offers **Continue II**, press **Backspace → Continue → X**. The first fight is a spar with Gohan.
 
-The connected route supports saves through Grand Kai’s mansion. Keep a manual Legacy II save before leaving for Other World. Use the separate **Play Buu's Fury.exe** launcher for the full standalone game. Phase 8 covers the rest of that story in the connected slot.
+The Phase 7 route ends its verification at Grand Kai’s mansion. [Phase 8](PHASE_8.md) extends the connected slot to the later Buu’s Fury chapters and postgame. The separate **Play Buu's Fury.exe** launcher still opens Classic.
 
 ## Local installation
 

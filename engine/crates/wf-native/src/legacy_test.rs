@@ -420,3 +420,69 @@ fn play(extend: bool) {
         sandbox
     );
 }
+
+/// Follow only the main story with normal buttons, leaving both sets of
+/// optional paths for the postgame test. No quest or reward setters.
+pub(super) fn direct(app: App, lab: &lab::Lab) -> Vec<u8> {
+    let mut sim = Run { app, buttons: vec![] };
+    sim.hold(0, 155);
+    for _ in 0..=legacy::all_steps().count() {
+        sim.ready();
+        let Some(goal) = sim.hud().goal else {
+            assert_eq!(sim.hud().room, 42);
+            sim.fly(0, 0);
+            continue;
+        };
+        assert!(!sim.hud().side);
+        sim.complete(goal);
+        if goal.id == legacy::second::EXIT {
+            let w = sim.world();
+            assert!(wf_core::eras::has(&w.story, wf_core::eras::SECOND));
+            eprintln!(
+                "Direct route: {} completed tasks, {} buttons",
+                w.story.ledger().unwrap().quests.len(),
+                sim.buttons.len()
+            );
+            let mut saves = Saves::default();
+            saves.set(0, Some(save_data(w, true)));
+            return lab.encode(&saves.slot_bytes(0)).unwrap();
+        }
+    }
+    panic!("No third era");
+}
+
+pub(super) fn deferred(app: App, lab: &lab::Lab) {
+    let mut sim = Run { app, buttons: vec![] };
+    sim.hold(0, 155);
+    assert!(wf_core::legacy::third::at_gate(sim.world()));
+    sim.press(SELECT);
+    sim.ready();
+    let mut trips = 0;
+    let mut wins = 0;
+    let mut saves = Saves::default();
+    for _ in 0..=legacy::all_steps().count() {
+        let h = sim.hud();
+        let w = sim.world();
+        saves.set(0, Some(save_data(w, true)));
+        let bytes = saves.slot_bytes(0);
+        assert_eq!(lab.decode(&lab.encode(&bytes).unwrap()).unwrap(), bytes);
+        if let Some(goal) = h.goal {
+            assert!(h.side);
+            sim.complete(goal);
+            wins += usize::from(goal.level != 0);
+        } else if legacy::flight(&w.story, h.room, 2, 0, true)[2].count > 0 {
+            sim.fly(2, 0);
+            trips += 1;
+        } else {
+            break;
+        }
+    }
+    let book = sim.world().story.ledger().unwrap();
+    assert_eq!(book.quests.len(), legacy::all_steps().count());
+    assert!(book.quests.values().all(|q| *q == wf_core::campaign::Quest::Complete));
+    assert_eq!(trips, 13);
+    eprintln!(
+        "Revisited {trips} paths, {wins} field fights, {} total tasks",
+        book.quests.len()
+    );
+}

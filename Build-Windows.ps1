@@ -1,6 +1,6 @@
 # Build the Windows engine, importer and double-click launcher.
 [CmdletBinding()]
-param([switch]$Test, [switch]$TestLegacyOne, [switch]$TestLegacyTwo)
+param([switch]$Test, [switch]$TestLegacyOne, [switch]$TestLegacyTwo, [switch]$TestLegacyThree)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -71,6 +71,10 @@ try {
     if ($TestLegacyTwo) {
         & cargo.exe test --locked --release -p wf-native --bin buus-fury -- play_legacy_two --ignored --nocapture
         if ($LASTEXITCODE -ne 0) { throw 'Legacy II playthrough failed.' }
+    }
+    if ($TestLegacyThree) {
+        & cargo.exe test --locked --release -p wf-native --bin buus-fury -- play_third --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw 'Trilogy event and ending tests failed.' }
     }
     $trilogy = "$root\Play Trilogy.exe"
     $launcher = "$root\Play Buu's Fury.exe"

@@ -31,7 +31,7 @@ def main(controls, source=None):
     check(slot.read_bytes() == old, "Playthrough overwrote the Legacy I slot")
     check(rows[-1]["field"]["area"] == "1-1", "No Snake Way arrival")
     check({0, 1, 4, 9, 10} <= {r["story"]["current"] for r in rows}, "Missing fighter")
-    check({2, 16, 17, 22, 28, 54} <= {r["players"][0]["form"] for r in rows if r["players"]}, "Forms")
+    check({2, 16, 17, 56, 28, 54} <= {r["players"][0]["form"] for r in rows if r["players"]}, "Forms")
     crossing = read(checkpoint, "iii.snake_way")
     check(crossing["fingerprint"] == earlier["fingerprint"] and len(crossing["expansion"]) == 40,
           "Invalid pack binding")

@@ -4,6 +4,7 @@ mod install;
 mod journey;
 mod route;
 pub mod second;
+pub mod third;
 use crate::{
     campaign::{
         Fighter::{FutureTrunks, Goku},
@@ -71,6 +72,7 @@ pub enum Change {
     Leader(usize),
     Buy(usize),
     Depart,
+    Home,
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Panel {
@@ -105,6 +107,9 @@ fn series(s: &Story) -> (usize, &'static [Step], &'static [route::Path]) {
     }
 }
 fn on_side(s: &Story, i: usize) -> bool {
+    if eras::has(s, eras::SECOND) {
+        return true;
+    }
     let (base, main, _) = series(s);
     i >= base + main.len()
 }
@@ -169,6 +174,11 @@ fn unlocked(s: &Story, room: usize) -> bool {
     steps().any(|q| q.room == room && s.ledger().is_some_and(|b| b.quests.contains_key(q.id)))
 }
 fn side_index(s: &Story, n: usize) -> Option<usize> {
+    if eras::has(s, eras::SECOND) {
+        let path = SIDES.iter().chain(second::SIDES).nth(n)?;
+        let key = path.steps.iter().find(|q| !done(s, q.id))?.id;
+        return all_steps().position(|q| q.id == key);
+    }
     let (base, _, sides) = series(s);
     let path = sides.get(n)?;
     if !done(s, path.after) || (base == 0 && eras::has(s, eras::FIRST)) || (base != 0 && journey::future(s)) {
@@ -178,7 +188,11 @@ fn side_index(s: &Story, n: usize) -> Option<usize> {
     all_steps().position(|q| q.id == key)
 }
 fn following(s: &Story, i: usize) -> Option<usize> {
-    let (base, main, sides) = series(s);
+    let (base, main, sides) = if i < steps().count() {
+        (0, STORY, SIDES)
+    } else {
+        series(s)
+    };
     let mut end = base + main.len();
     if i < end {
         return (i + 1 < end).then_some(i + 1);
@@ -198,9 +212,10 @@ pub fn safe(s: &Story) -> bool {
 pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     let Some(l) = s.ledger() else { return false };
     let two = eras::has(s, second::JOURNEY);
+    let third = eras::has(s, eras::SECOND);
     if !safe(s)
         || !eras::has(s, eras::START)
-        || !s.valid_party()
+        || (!third && !s.valid_party())
         || s.chars.len() != 10 + usize::from(done(s, "ii.home"))
         || (!eras::has(s, eras::SECOND) && !unlocked(s, room))
     {
@@ -224,14 +239,15 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
         || hero.learned.contains_key(&20) != done(s, "i.rage")
         || eras::has(s, "i.rage") != done(s, "i.rage")
         || hero.restriction.is_some() != (done(s, "i.ginyu") && !done(s, "i.restore"))
-        || (s.chars[0].form == 2) != (chapter(s) == 1 || eras::has(s, eras::SECOND))
-        || (s.chars[0].form != 0 && s.chars[0].form != 2 && !(s.chars[0].form == 3 && done(s, "i.rage")))
+        || !third
+            && ((s.chars[0].form == 2) != (chapter(s) == 1)
+                || !matches!(s.chars[0].form, 0 | 2) && !(s.chars[0].form == 3 && done(s, "i.rage")))
     {
         return false;
     }
     for id in l.roster.keys() {
         let r = &s.chars[id.slot()].rec;
-        if xp.partition_point(|v| *v <= r.xp) as i32 != r.level {
+        if r.xp < 0 || xp.partition_point(|v| *v <= r.xp) as i32 != r.level {
             return false;
         }
     }
@@ -270,7 +286,8 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     }
     let focus = current(s);
     count == l.quests.len()
-        && active <= if finished && !two { 1 } else { 2 }
+        && (!third || focus.is_none() || s.flag(third::CLEAR))
+        && active <= if third || finished && !two { 1 } else { 2 }
         && all_steps()
             .enumerate()
             .all(|(i, _)| s.flag(shown(i)) == (focus == Some(i)) && !s.flag(battle(i)))
@@ -340,11 +357,30 @@ fn reward(w: &mut World, i: usize) {
     }
     if let Some(j) = after {
         activate(s, j);
-        journey::assign(s);
+        if !eras::has(s, eras::SECOND) {
+            journey::assign(s)
+        }
     }
 }
 pub(crate) fn arrive(w: &mut World, from: AreaId, to: AreaId) -> bool {
     if to.world != WORLD {
+        if third::active(w)
+            && w.story.flag(third::CLEAR)
+            && from.world == WORLD
+            && (to.world, to.area) == (4, 1)
+            && w.field.as_ref().is_some_and(|f| f.journey == Panel::Fade(Change::Home))
+        {
+            if let Some(i) = current(&w.story) {
+                w.story.set_flag(shown(i), false);
+                w.story
+                    .ledger_mut()
+                    .unwrap()
+                    .quests
+                    .remove(all_steps().nth(i).unwrap().id);
+            }
+            w.field.as_mut().unwrap().journey = Panel::Closed;
+            return true;
+        }
         return from.world == WORLD
             && to.world == 1
             && to.area == 1
@@ -367,7 +403,7 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
         return;
     }
     match change {
-        Change::Fly | Change::Depart => {}
+        Change::Fly | Change::Depart | Change::Home => {}
         Change::Begin => {
             if active.is_none()
                 && done(s, "ii.training")
@@ -394,7 +430,11 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
             }
         }
         Change::Side(n) => {
-            if let (Some(i), Some(j)) = (active, side_index(s, n)) {
+            if eras::has(s, eras::SECOND) && active.is_none() && s.flag(third::CLEAR) {
+                if let Some(j) = side_index(s, n) {
+                    activate(s, j)
+                }
+            } else if let (Some(i), Some(j)) = (active, side_index(s, n)) {
                 s.set_flag(shown(i), false);
                 activate(s, j);
                 journey::assign(s);
@@ -456,8 +496,11 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
     let (base, _, sides) = series(s);
     let focus = current(s);
     let dest = focus.and_then(|i| all_steps().nth(i)).map_or(room, |q| q.room);
-    let trips: Vec<_> = sides
+    let post = eras::has(s, eras::SECOND);
+    let trips: Vec<_> = SIDES
         .iter()
+        .filter(|_| post)
+        .chain(sides)
         .enumerate()
         .filter_map(|(n, path)| {
             let q = all_steps().nth(side_index(s, n)?)?;
@@ -466,7 +509,7 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         .collect();
     let room_count = NAMES.len() + if base == 0 { 0 } else { second::AREAS.len() };
     let previous: Vec<_> = (0..room_count)
-        .filter(|&i| unlocked(s, i))
+        .filter(|&i| post || unlocked(s, i))
         .map(|i| (name(i), Change::Fly, i))
         .collect();
     let option = |i, name, choices: &[(&'static str, Change, usize)]| {
@@ -496,7 +539,9 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         side,
         option(3, "Revisit", &previous),
     ];
-    if base != 0 {
+    if post {
+        rows.push(option(4, "Return", &[("West City", Change::Home, room)]));
+    } else if base != 0 {
         rows.push(option(4, "Party", &journey::party(s, room)));
         let offers = journey::offers(s, room);
         let mut shop = option(5, "Shop", &offers);
@@ -591,6 +636,12 @@ pub(crate) fn tick(w: &mut World) {
     if k == 0 && w.field.as_ref().is_some_and(|f| f.journey == Panel::Closed) {
         return;
     }
+    if k & input::SELECT != 0 && third::at_gate(w) {
+        let start = w.data.field.as_ref().unwrap().lab.as_ref().unwrap().pads[0];
+        w.input[0] = Default::default();
+        fade(w, Change::Fly, 0, start);
+        return;
+    }
     let Some(h) = hud(w) else { return };
     if h.combat {
         return;
@@ -634,6 +685,13 @@ pub(crate) fn tick(w: &mut World) {
                 };
             } else if k & input::A != 0 {
                 if let Some((change, room)) = opt.travel {
+                    if change == Change::Home {
+                        w.input[0] = Default::default();
+                        w.field.as_mut().unwrap().journey = Panel::Fade(change);
+                        let (x, y) = third::WEST;
+                        crate::field::warp_fade_slow(w, 4, 1, 1, x, y);
+                        return;
+                    }
                     let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
                     let p = if row == 0 {
                         current(&w.story).map_or(lab.pads[room], |i| {

@@ -198,9 +198,14 @@ impl Recovery {
         }
         // For the era test, a new checkpoint is due only on a real era
         // change. Keep it while the player walks between ordinary rooms.
-        let stage = if opening { -1 } else if test { wf_core::eras::stage(&w.story) } else { f.area.area };
+        let stage = if opening {
+            if f.area.world == wf_core::lab::WORLD { return }
+            wf_core::legacy::third::recovery_stage(&w.story)
+        } else if test { wf_core::eras::stage(&w.story) } else { f.area.area };
         let current = (i, stage);
         if self.room == Some(current) { return }
+        if opening && stage < -1 && self.room.is_some() && (w.scene.depth > 0
+            || !profile.lab.as_ref().is_some_and(|lab|lab.checkpoint_pad(w))) { return }
         if self.old[i].is_none() {
             self.old[i] = read(&sibling(&path(&profile.root, i), ".checkpoint")).ok();
         }
@@ -208,7 +213,7 @@ impl Recovery {
             if prior == i && area != stage {
                 let mut saves = Saves::default();
                 let mut snapshot = wf_core::menu::save::save_data(w, true);
-                if opening {
+                if opening && stage == -1 {
                     if (f.area.world, f.area.area) != (1, 1) { return }
                     (snapshot.x, snapshot.y) = wf_core::eras::SNAKE_WAY;
                 } else if test {

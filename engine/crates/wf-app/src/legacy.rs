@@ -13,7 +13,7 @@ const ICE: u32 = 0xff83eaff;
 const PAPER: u32 = 0xfffffcf0;
 
 pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, vy: i32) {
-    let Some(info) = legacy::hud(world) else { return };
+
     let (width, height) = (w as i32, h as i32);
     let block = |fb: &mut [u32], x, y, r, b, color| fill_rect(fb, w, h, x, y, r, b, color);
     let text = |fb: &mut [u32], x, y, s: &str, color| draw_text(fb, w, h, x, y, s, color);
@@ -23,6 +23,14 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         block(fb, x + 1, y + 1, r - 2, 1, accent);
         block(fb, x + 1, y + 2, r - 2, b - 3, BLUE);
     };
+    if legacy::third::at_gate(world) {
+        let x = width / 2 - 108;
+        frame(fb, x, height - 19, 216, 15, ICE);
+        text(fb, x + 7, height - 15, "Backspace  Revisit Legacy I + II", PAPER);
+        return;
+    }
+    let Some(info) = legacy::hud(world) else { return };
+    let post = legacy::third::active(world);
     let accent = if info.side { ICE } else { GOLD };
     let (hx, hy) = (info.hero.0 + 7 - vx, info.hero.1 + 3 - vy);
     let top = if hy > height - 31 { 28 } else { height - 18 };
@@ -32,7 +40,7 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         let (x, y) = (width / 2 - 110, (height - size) / 2);
         frame(fb, x, y, 220, size, ICE);
         text(fb, x + 9, y + 8, "FLIGHT", GOLD);
-        let chapter = legacy::CHAPTERS[legacy::chapter(&world.story)];
+        let chapter = if post { "III  Revisit" } else { legacy::CHAPTERS[legacy::chapter(&world.story)] };
         text(fb, x + 211 - text_width(chapter), y + 8, chapter, ICE);
         for (i, entry) in options.iter().enumerate() {
             let line = y + 22 + i as i32 * 17;
@@ -147,7 +155,7 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
     }
     let x = width / 2 - 114;
     frame(fb, x, top, 228, 14, accent);
-    let end = if info.extended {
+    let end = if post { "Backspace  Side trips" } else if info.extended {
         "Backspace  Continue II"
     } else {
         "II  Training reached"

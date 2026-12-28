@@ -1014,6 +1014,11 @@ pub fn load_area_with(
     let to = AreaId { variant, ..to };
     let from = w.field.as_ref().map(|f| f.area).unwrap_or_default();
     let had_area = w.field.as_ref().is_some_and(|f| f.loads > 0);
+    if had_area && to.world == crate::lab::WORLD && from.world != crate::lab::WORLD
+        && crate::legacy::third::active(w) {
+        crate::story::sync_from_players(w);
+        w.field.as_mut().unwrap().journey = crate::legacy::Panel::Closed;
+    }
     if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD {
         crate::story::sync_from_players(w);
         if crate::legacy::enabled(&w.data) {
