@@ -1,0 +1,121 @@
+"""Synthetic R1 checks. Never depend on a player's images, logs or installed packs."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools.inventory.rom import Invalid
+from tools.audit import readiness, readiness_art as art, readiness_cases as cases, readiness_layers as layers
+from tools.audit.readiness_view import render
+
+
+def edge(u, v, **kwargs):
+    return {**dict([("from", u)], to=v, kind="door", at=[10, 20], rect=[0, 0, 10, 10],
+                   gate=None, review=False, condition=None), **kwargs}
+
+
+def classified():
+    return dict(game="legacy1", category="example", id="a", status="unresolved",
+                owner="R2", evidence="reference", state="first", variant="base", trace="walk")
+
+
+class Inventory(unittest.TestCase):
+    def test_exact_coverage(self):
+        baseline = [["legacy1", "example", "a"], ["legacy1", "example", "b"]]
+        a, b = classified(), dict(classified(), id="b")
+        readiness.validate(baseline, [b, a])
+        for records in [[a, a], [a], [a, dict(b, trace="")], [a, dict(b, owner="")],
+                        [a, dict(b, status="installed")], [a, dict(b, id="c")]]:
+            with self.assertRaises(Invalid):
+                readiness.validate(baseline, records)
+
+    def test_unknown_native_not_silently_accepted(self):
+        def step(text):
+            return ["legacy2", "event_step", "w.001", "review", text, ""]
+        sites, unknown = cases.native_index([step("code calls=5 39x1 82x2 98x1 123x1")])
+        self.assertEqual(unknown, {"w.001": [82, 98, 123]})
+        self.assertEqual(sites[39], ["w.001"])
+        for text in ("code calls=1 145x1", "code calls=3 82x1"):
+            with self.assertRaises(Invalid):
+                cases.native_index([step(text)])
+
+    def test_register_separates_labels_and_guest(self):
+        keys = cases.register()
+        self.assertEqual(len(keys), 48)
+        for site, item in [("008.000", "Label1"), ("008.001", "II01"), ("250.001", "Label2"),
+                           ("067.000", "II20")]:
+            self.assertEqual(keys["legacy2", site]["Key"], item)
+        self.assertEqual(keys["buu", "20-4.1"]["Reference level"], "175")
+
+    def test_viewer_keeps_metadata_inert(self):
+        trap = "</script><script>alert(1)</script>"
+        html = render({"example": trap})
+        self.assertNotIn(trap, html)
+        data = html.split('id="data">')[1].split("</script>")[0]
+        self.assertEqual(json.loads(data)["example"], trap)
+
+    def test_preserve_shared_flags_not_double_awards(self):
+        pickup = dict(flag=79, area=13, xy=[4, 2], kind="field",
+                      alternatives=[dict(flag=79, area=14, xy=[2, 8])])
+        optional = dict(capsules=dict(awards=[pickup]), trophies=dict(sources=[]))
+        index, _ = cases.items(optional, {"legacy2": {"balls": []}})
+        self.assertEqual(index[(13, 17, 4, 2)], (79, False))
+        self.assertEqual(index[(14, 17, 2, 8)], (79, True))
+
+
+class Travel(unittest.TestCase):
+    def test_require_reciprocal_present_day_and_closest_story_roots(self):
+        rows = [edge(u, v) for u, v in [(10, 20), (20, 10), (20, 30), (30, 20), (20, 40),
+                                         (50, 51), (51, 50), (20, 1), (1, 20)]]
+        links, roots = layers.passages(rows, [10, 30])
+        self.assertEqual(roots, {10: [10], 30: [30], 20: [10, 30]})
+        self.assertEqual([e["mounted"] for e in links], [True] * 4 + [False] * 5)
+
+    def test_all_exclusions_and_reverse_dependency(self):
+        for pair in [(55, 58), (66, 96), (117, 118), (186, 187), (211, 212), (230, 232)]:
+            self.assertTrue(layers.excluded(edge(*pair)))
+            self.assertTrue(layers.excluded(edge(*reversed(pair))))
+        for first in [edge(55, 50, rect=[0, 392, 10, 400]), edge(101, 98, rect=[400, 0, 450, 12]),
+                      edge(55, 56, condition=0), edge(30, 35, gate={"matched": True, "clear": 0}),
+                      edge(30, 35, gate={"matched": False}), edge(30, 35, review=True)]:
+            links, roots = layers.passages([first, edge(first["to"], first["from"])], [first["from"]])
+            self.assertFalse(roots)
+            self.assertEqual(links[1]["reason"], "no eligible reverse")
+
+    def test_crop_and_landing_preserve_reference(self):
+        raw = edge(50, 55, rect=[0, 300, 17, 350], kind="edge")
+        links, _ = layers.passages([raw, edge(55, 50)], [50])
+        self.assertEqual(links[0]["threshold"], [0, 300, 17, 321])
+        self.assertEqual(links[0]["landing"], [18, 30])
+        self.assertEqual(raw["rect"][3], 350)
+        self.assertEqual(raw["at"], [10, 20])
+
+
+class Overlays(unittest.TestCase):
+    def test_icon_priority(self):
+        for old, new in [(7, 1211), (404, 1004), (709, 1209), (129, 129)]:
+            step = {"id": "test", "icon": old}
+            self.assertEqual(art.icon(step, {}), new)
+            self.assertEqual(art.icon(step, {"test": 900}), 900)
+
+    def test_layer_order_differs_from_lab_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i, name in enumerate(layers.ORDER):
+                folder = root / name
+                folder.mkdir()
+                (folder / "pack.json").write_text(json.dumps(dict(id=name, revision=1, inputs=["a"])))
+                if name in ("legacy-two", "legacy-two-overrides", "legacy-travel"):
+                    (folder / "source.json").write_text(str(i))
+            stack = layers.Layers(root)
+            # Last content pack wins for ordinary files. The lab reads its own pair.
+            self.assertEqual(stack.winners["source.json"], "legacy-two-overrides")
+            self.assertEqual(stack.lab("legacy-travel", "source.json")[1], "legacy-travel")
+            self.assertEqual(len(stack.edits), 1)
+            (root / "legacy-art-overrides/new.png").touch()
+            with self.assertRaises(Invalid):
+                layers.Layers(root)
+
+
+if __name__ == "__main__":
+    unittest.main()
