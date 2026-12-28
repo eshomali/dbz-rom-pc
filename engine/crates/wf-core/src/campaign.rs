@@ -73,6 +73,28 @@ pub struct Move {
     pub partner: Option<Fighter>,
 }
 
+impl Move {
+    fn valid_for(&self, id: Fighter, skill: i32) -> bool {
+        if skill <= 0 || self.partner == Some(id) || !(0..=self.rank).contains(&self.selected_rank)
+            || self.event.as_ref().is_some_and(|e| e.trim().is_empty())
+        {
+            return false;
+        }
+        use Fighter::*;
+        match skill {
+            // The fallback must always be usable by a present fighter.
+            7 => self.event.is_none() && self.partner.is_none(),
+            // Fusion Dance requires both the lesson and a compatible partner.
+            12 => self.event.is_some() && matches!((id, self.partner),
+                (Goku, Some(Vegeta)) | (Vegeta, Some(Goku))
+                | (Goten, Some(KidTrunks)) | (KidTrunks, Some(Goten))),
+            // Instant Transmission and each Super Saiyan stage have story gates.
+            14 | 20..=22 => self.event.is_some(),
+            _ => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Restriction {
     pub until: String,
@@ -115,6 +137,7 @@ impl Story {
     /// Register once. A later appearance binds to the same character slot.
     /// The template defines base stats and an initial appearance, never identity.
     pub fn register(&mut self, id: Fighter, template: &Character) -> bool {
+        self.capture_moves();
         let Some(book) = self.ledger_mut() else { return false };
         if book.roster.contains_key(&id) { return false }
         let mut member = Member::default();
@@ -129,13 +152,13 @@ impl Story {
             skills: vec![7], skill_levels: vec![0], skill_cur: vec![0], flags: 1,
             ..Default::default()
         };
+        self.apply_party();
         true
     }
 
     pub fn learn(&mut self, id: Fighter, skill: i32, rule: Move) -> bool {
         let Some(m) = self.ledger_mut().and_then(|l| l.roster.get_mut(&id)) else { return false };
-        if skill <= 0 || m.learned.contains_key(&skill) || rule.partner == Some(id)
-            || !(0..=rule.rank).contains(&rule.selected_rank) { return false }
+        if m.learned.contains_key(&skill) || !rule.valid_for(id, skill) { return false }
         m.learned.insert(skill, rule);
         true
     }
@@ -173,13 +196,20 @@ impl Story {
         let Some(book) = self.progress.0.as_deref() else { return };
         for (&id, member) in &book.roster {
             let cs = &mut self.chars[id.slot()];
-            let selected = cs.skills.get(cs.sel as usize).copied();
+            // While away the live skill list is empty. Keep the cursor in
+            // preferred-loadout coordinates so a return can restore the move.
+            let selected = if cs.skills.is_empty() {
+                member.loadout.get(cs.sel as usize)
+            } else {
+                cs.skills.get(cs.sel as usize)
+            }.copied();
             cs.flags = (cs.flags & !1) | u8::from(member.absent_until.is_none());
             cs.skills = member.loadout.iter().copied().filter(|&s| book.available(id, s)).collect();
             if cs.skills.is_empty() && book.available(id, 7) { cs.skills.push(7); }
             cs.skill_levels = cs.skills.iter().map(|s| member.learned[s].rank).collect();
             cs.skill_cur = cs.skills.iter().map(|s| member.learned[s].selected_rank).collect();
-            cs.sel = cs.skills.iter().position(|&s| Some(s) == selected).unwrap_or(0) as i32;
+            let choices = if cs.in_party() { &cs.skills } else { &member.loadout };
+            cs.sel = choices.iter().position(|&s| Some(s) == selected).unwrap_or(0) as i32;
         }
     }
 
@@ -243,7 +273,9 @@ impl Story {
     pub fn catch_up(&mut self, id: Fighter, event: &str, floor: i32, curve: Curve<'_>,
                     template: &Character, rng: &mut Rng) -> bool {
         let Some(book) = self.ledger_mut() else { return false };
-        if !book.roster.contains_key(&id) || !book.rewards.insert(format!("catchup.{event}.{}", id.slot())) {
+        if !curve.is_trilogy() || curve.at(floor).is_none() || event.is_empty()
+            || !book.roster.contains_key(&id) || !book.rewards.insert(format!("catchup.{event}.{}", id.slot()))
+        {
             return false;
         }
         curve.raise(&mut self.chars[id.slot()].rec, floor, template, rng)
@@ -277,8 +309,7 @@ impl Story {
                 || !cs.in_party() && cs.equip != EMPTY
                 || member.loadout.is_empty() || member.loadout.len() > 4
                 || !member.learned.contains_key(&7)
-                || member.learned.iter().any(|(&s, m)| s <= 0 || m.partner == Some(id)
-                    || !(0..=m.rank).contains(&m.selected_rank))
+                || member.learned.iter().any(|(&s, m)| !m.valid_for(id, s))
                 || member.loadout.iter().enumerate().any(|(i, s)|
                     !member.learned.contains_key(s) || member.loadout[..i].contains(s))
             {

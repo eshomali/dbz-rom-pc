@@ -69,7 +69,7 @@ def main():
         check(len(rows) == frames // step, f"Incomplete run {name}")
         return [json.loads(row) for row in rows]
 
-    def read(path, room, cash, history):
+    def read(path, room, cash, history, *, spent=0, worn=True):
         slot = json.loads(path.read_bytes())
         checksum = slot.pop("checksum")
         check(digest(slot) == checksum, f"Checksum mismatch in {path}")
@@ -98,12 +98,11 @@ def main():
             active = i == current
             earned = len(history) >= 2 - i
             check(movers[who]["absent_until"] == (None if active else gate), "Absence lost")
-            check(hero["equip"] == [int(active), 44, 77, 112], "Equipment transfer failed")
+            check(hero["equip"] == [int(active and worn), 44, 77, 112], "Equipment transfer failed")
             check(hero["form"] == form, "Wrong character binding")
             check((rec["level"], rec["xp"]) == ((3, 30) if earned else (1, 0)), "Wrong XP")
-            check(rec["points"] == i + int(earned), "Point budget changed")
-            if not i:
-                check(rec["str_"] == 7, "Starting strength allocation was lost")
+            check(rec["points"] == i + int(earned) - i * spent, "Point budget changed")
+            check(rec["str_"] == (4 + spent if i else 7), "Strength allocation changed")
             keys = [7, skill] if earned else [7]
             check(movers[who]["loadout"] == keys, "Lost preferred skills")
             check(set(map(int, movers[who]["learned"])) == set(keys), "Learned moves changed")
@@ -197,6 +196,37 @@ def main():
         play(f"quick-{i}", QUICK, f"N120,{SAVE}", 390)
         read(path, "lab.home", 0, [])
         check(hashes(slots[:i-1]) == previous, "Quick start overwrote an occupied slot")
+
+    # Use real field and menu inputs to customize a second slot. Rejoin after
+    # a restart and inspect the inactive fighter in the intermediate checkpoint.
+    saved_first = hashes([first])
+    slot2 = "Enter,ArrowDown,ArrowDown,Enter"
+    slot3 = "Enter,ArrowDown,ArrowDown,ArrowDown,Enter"
+    spend = "N150,R42,N180,l3,N60,S3,N120,A3,N90,R3,N40,A3,N60,B3,N90"
+    build = play("spend-point", slot2, f"{spend},{SAVE}", 1170)
+    check(build[-1]["players"][0]["skill"] == 6, "Field skill selection failed")
+    trained = read(second, "lab.away", 10, outbound, spent=1)
+    check(trained["story"]["chars"][1]["sel"] == 1, "Selected skill lost on save")
+    # Inspect both Journal tabs, return to Home, then switch back at Away.
+    revisit = "N150,S3,N90,l3,N90,R3,N90,B3,N95,L42,N150,R42,N150"
+    joined = play("rejoin", slot2, f"{revisit},{SAVE}", 1230)
+    check(joined[3]["players"][0]["skill"] == 6, "Selected skill lost on load")
+    check(any(state(row)[:3] == ("lab.home", 30, 3) for row in joined), "No handoff")
+    check(joined[-1]["players"][0]["skill"] == 6, "Selected skill lost on rejoin")
+    inactive = read(second.with_suffix(".sav.checkpoint.bak"), "lab.home", 30, both, spent=1)
+    check(inactive["story"]["chars"][1]["sel"] == 1, "Inactive fighter lost their skill choice")
+    after = read(second, "lab.away", 30, both, spent=1)
+    check(after["story"]["chars"][1]["rec"] == trained["story"]["chars"][1]["rec"],
+          "Handoff changed the player's build")
+
+    # The same button path unequips at Home and equips at Away.
+    saved_second = hashes([second])
+    toggle = "N140,S3,N80,r3,N90,r3,N90,A3,N90,A3,N90,A3,N90,B3,N90"
+    play("unequip", slot3, f"{toggle},R42,N165,{SAVE}", 1290)
+    read(third, "lab.away", 10, outbound, worn=False)
+    play("equip", slot3, f"{toggle},L42,N165,{SAVE}", 1320)
+    read(third, "lab.home", 30, both)
+    check(hashes([first]) == saved_first and hashes([second]) == saved_second, "Slot interference")
 
     print("Checking incompatible, missing and damaged inputs", flush=True)
     current = first.read_bytes()

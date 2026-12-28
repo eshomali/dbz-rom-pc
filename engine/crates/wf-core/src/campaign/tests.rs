@@ -45,14 +45,13 @@ fn locked_moves_and_forced_forms_restore_only_on_their_event() {
     let mut s = party();
     assert!(s.learn(Goku, 14, Move { event: Some("travel".into()), ..Move::default() }));
     assert!(s.learn(Goku, 20, Move { rank: 2, selected_rank: 2, event: Some("form".into()), partner: None }));
-    assert!(s.learn(Gohan, 17, Move { partner: Some(Goku), ..Move::default() }));
+    assert!(!s.learn(Goku, 22, Move::default()));
     assert!(!s.set_loadout(Goku, &[14]));
     assert!(!s.set_loadout(Goku, &[7, 7]));
     assert!(!s.set_loadout(Goku, &[7, 20]));
     s.event("travel");
     s.event("form");
     assert!(s.set_loadout(Goku, &[14, 20]));
-    assert!(s.set_loadout(Gohan, &[17]));
     s.chars[0].skill_cur[1] = 1;
     assert!(s.restrict_moves(Goku, "end", vec![14, 20], Some(5)));
     assert_eq!(s.chars[0].skills, [7]);
@@ -64,12 +63,35 @@ fn locked_moves_and_forced_forms_restore_only_on_their_event() {
     assert_eq!(s.chars[0].form, 2);
     assert_eq!(s.chars[0].skills, [14, 20]);
     assert_eq!(s.chars[0].skill_cur, [0, 1]);
+    s.chars[0].sel = 1;
     assert!(s.handoff(Gohan, "return", true));
-    assert_eq!(s.chars[1].skills, [7]);
-    assert!(!s.set_loadout(Gohan, &[17]));
+    assert!(s.chars[0].skills.is_empty());
+    assert!(s.valid_party());
+    s.event("other");
     s.event("return");
-    assert_eq!(s.chars[1].skills, [17]);
+    assert_eq!(s.chars[0].sel, 1);
     assert_eq!(s.chars[0].skill_cur, [0, 1]);
+    assert!(s.valid_party());
+}
+
+#[test]
+fn fusion_requires_a_lesson_and_the_right_partner_in_the_party() {
+    let mut s = party();
+    let dance = |partner| Move { event: Some("lesson".into()), partner, ..Move::default() };
+    assert!(!s.learn(KidTrunks, 12, dance(None)));
+    assert!(!s.learn(KidTrunks, 12, dance(Some(FutureTrunks))));
+    assert!(!s.learn(KidTrunks, 12, Move { partner: Some(Goten), ..Move::default() }));
+    assert!(s.learn(KidTrunks, 12, dance(Some(Goten))));
+    assert!(s.register(Goten, &template()));
+    assert!(!s.set_loadout(KidTrunks, &[12]));
+    s.event("lesson");
+    assert!(s.set_loadout(KidTrunks, &[12]));
+    assert!(s.handoff(Goten, "reunite", false));
+    assert!(s.handoff(KidTrunks, "reunite", false));
+    assert_eq!(s.chars[KidTrunks.slot()].skills, [7]);
+    assert!(!s.set_loadout(KidTrunks, &[12]));
+    s.event("reunite");
+    assert_eq!(s.chars[KidTrunks.slot()].skills, [12]);
     assert!(s.valid_party());
 }
 

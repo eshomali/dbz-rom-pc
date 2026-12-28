@@ -114,6 +114,15 @@ function Wait-TrilogySave([string]$Path, [string]$Room, [int]$Cash) {
         if (Test-Path -LiteralPath $Path -PathType Leaf) {
             $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
             if ($record.campaign -eq 'trilogy-lab' -and $record.room -eq $Room -and $record.story.zenie -eq $Cash) {
+                $index = [int]($Room -eq 'lab.away')
+                $fighter = $record.story.chars[$index]
+                $expected = if ($index -eq 1) { 'shared.actor.gohan' } else { 'shared.actor.goku' }
+                $level = if ($Cash -eq 0) { 1 } else { 3 }
+                if ($record.schema -ne 3 -or $record.leader -ne $expected -or
+                    $record.story.current -ne $index -or $fighter.rec.level -ne $level -or
+                    $fighter.equip[0] -ne 1 -or $record.story.equipment.Count -ne 1) {
+                    throw "Incorrect party, equipment or level at $Room"
+                }
                 return
             }
         }

@@ -71,7 +71,7 @@ Read the [upstream mod guide](https://github.com/prof64/buus-fury-decomp/blob/4c
 
 ## Verify gameplay
 
-With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command checks campaign isolation, recovery and migration. The last two exercise Classic and the lab launcher in visible Windows sessions. Leave the test windows alone while each runs. All tests use isolated profiles under `checks` and disable mods.
+With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command checks RPG progression, skill selection, gear transfers, campaign isolation, recovery and migration. The last two exercise Classic and the lab launcher in visible Windows sessions. Leave the test windows alone while each runs. All tests use isolated profiles under `checks` and disable mods.
 
 ```powershell
 python -B tests/regression.py
