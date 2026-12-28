@@ -1,5 +1,7 @@
 //! Private-content integration checks. Start from a real III slot, then
 //! exercise individual native events. These are not a timed longplay.
+mod gates;
+
 use super::{default_args, lab, load_packs};
 use std::{path::Path, sync::Arc};
 use wf_app::{launcher, story::StorySim};
@@ -179,6 +181,8 @@ fn play_third() {
     let mut bad = Saves::default();
     bad.set(0, Some(misplaced));
     assert!(lab.encode(&bad.slot_bytes(0)).is_err(), "early Earth leader");
+    gates::check(&mut sim);
+    assert_eq!(sim.world().story, before);
     event(&mut sim, 102);
     assert_eq!(sim.world().story.chars[0].skills.iter().filter(|&&m| m == 20).count(), 1);
     event(&mut sim, 103);
@@ -320,6 +324,7 @@ fn play_third() {
             &mut sim
         } else {
             stock = launcher::story_sim(&packs, &[], None, a.seed).unwrap();
+            gates::classic(&mut stock);
             &mut stock
         };
         let w = &mut run.session.world;

@@ -145,7 +145,29 @@ def _level_condition(rom, pos):
     return slot, threshold, clear
 
 
-def _auxiliary(rom, index, area, zones, refs, items, links):
+# Mounted pairs exercised by the Windows field tests. An isolated label or
+# a one-way record in the travel pack cannot establish a playable entrance.
+DOORS = {55: 56, 98: 107, 173: 174, 184: 196, 317: 318}
+
+
+def _doors(content):
+    path = content / "legacy-travel/travel.json"
+    if not path.is_file():
+        return set()
+    candidates = [r for r in json.loads(path.read_bytes())
+                  if not r["review"] and r["condition"] is None]
+    pairs = {(r["from"], r["to"]) for r in candidates}
+    result = set()
+    for r in candidates:
+        gate = r["gate"]
+        a, b = r["from"], r["to"]
+        if (DOORS.get(a) == b and (b, a) in pairs and gate
+                and gate["matched"] and gate["clear"] is None):
+            result.add((a, gate["local"], gate["slot"], gate["level"]))
+    return result
+
+
+def _auxiliary(rom, index, area, zones, refs, items, links, doors):
     """Keep interpretations tentative even when the referenced target exists."""
     for i, slot in enumerate(rom.indirect(area + 16, rom.byte(area + 3), 8)):
         obj = rom.pointer(slot + 4)
@@ -216,8 +238,12 @@ def _auxiliary(rom, index, area, zones, refs, items, links):
             detail += f"level>={minimum} auxiliary={index:03}.{ordinal:03}"
             if clear is not None:
                 detail += f" flag_clear={clear}"
-            detail += " · source condition absent from guided travel"
-            state = "gap"
+            if (index, local_id, required, minimum) in doors and clear is None:
+                detail += f" · guided field passage to {DOORS[index]}"
+                state = "installed"
+            else:
+                detail += " · source condition absent from guided travel"
+                state = "gap"
         else:
             detail += f"label={level} slot={actor} display={rom.byte(pos + 5)} · no matching level predicate"
         yield "gate", f"{index:03}.{i:03}", state, detail, " ".join(links)
@@ -284,6 +310,7 @@ def rows(rom, content, steps):
     steps = [*steps, *rounds(steps)]
     path = content / "legacy-two/journey.json"
     journey = json.loads(path.read_bytes()) if path.is_file() else {}
+    doors = _doors(content)
     known = set()
     yield from _story(rom, journey, known)
     targets = defaultdict(list)
@@ -314,7 +341,7 @@ def rows(rom, content, steps):
         maps[layout].append((index, status, links))
         yield "area", f"{index:03}", status, detail, " ".join(links)
         yield from _placements(rom, index, area, source, targets[index], encounters, class_refs, refs)
-        yield from _auxiliary(rom, index, area, zones, refs, items, links)
+        yield from _auxiliary(rom, index, area, zones, refs, items, links, doors)
         for offset in (12, 36, 40, 48, 52):
             if events.LO <= rom.word(area + offset) - BUS < events.HI:
                 detail = _inline(rom, rom.pointer(area + offset))

@@ -24,10 +24,10 @@ Press **Backspace** outside combat. Use **Up / Down** to select a row, **Left / 
 | --- | --- |
 | Objective | Land within reach of the next marker. Press X to read the prompt and X again to accept. Victory requires defeating the field opponent. Dismiss any level messages and press X to continue. |
 | Rest / save | Heal the active fighter and land at a blue pad. Press X there to save. Resting alone leaves the manual slot unchanged. |
-| Side trip / Resume | Start a trip or return to the main story. Completed steps persist when you leave and return. Each finished trip pays 25 Zeni once. |
+| Side trip / Resume | Start a trip or return to the main story. Completed steps persist when you leave and return. Each finished trip pays [125 Zeni](PHASE_8F.md) once. |
 | Revisit | Return to visited areas in the active timeline. The future has a separate set of destinations. |
 | Party | Switch among available fighters. The active fighter carries the shared gear. Each keeps a separate build, moves, health and energy. Some scenes require a specific fighter. |
-| Shop | After meeting Bulma in West City, buy a rice ball for 8 Zeni, a burger for 15 or a steak for 30. Only affordable items that fit in the bag appear. The shop closes in the future. |
+| Shop | After meeting Bulma in West City, buy a rice ball for 125 Zeni, a burger for 350 or a steak for 1,550. Only affordable items that fit in the bag appear. The shop closes in the future. |
 
 | Chapter | What changes |
 | --- | --- |
@@ -36,11 +36,11 @@ Press **Backspace** outside combat. Use **Up / Down** to select a row, **Left / 
 | II.3 · Cell Games | Reunite Piccolo with Kami, confront Imperfect Cell, recover the plans and cure Goku. Cell changes after each absorption. Train Gohan, enter the tournament, take over from Goku and defeat Cell after Goku’s sacrifice. |
 | II.4 · Homecoming | Return as Trunks to fight both Androids and Cell in his own time. Give the report. Finish any pending side trips and save before accepting **Leave for Other World** at the sky platform. |
 
-The six trips cover the lost record, jungle rescue, sparring ring, controller plans, New Namek and snow rescue. Check the journal for completed steps. The trips award food, collectible records or extra points for Vegeta, Trunks, Piccolo and Gohan. You can resume unfinished Legacy II trips after Trunks returns. Accepting the final departure closes them.
+The six trips cover the lost record, jungle rescue, sparring ring, controller plans, New Namek and snow rescue. Check the journal for completed steps. The trips award food, collectible records or extra points for Vegeta, Trunks, Piccolo and Gohan. You can resume unfinished Legacy II trips after Trunks returns. After departure, unfinished trips reopen on the postgame revisit.
 
 ## Crossing and recovery
 
-Goku enters Snake Way with his halo, Kamehameha and Instant Transmission. The crossing raises Goku to at least level 60 and Gohan to at least 55, awards 100 Zeni and retains the party records and quest history. Classic world flags begin clean. Area changes make a separate recovery checkpoint. The Snake Way checkpoint stays available as you walk to the mansion, where you can save normally.
+Goku enters Snake Way with his halo, Kamehameha and Instant Transmission. On a new run Goku earns level 60 and Gohan earns 55 before the crossing. Older saves keep these minimums. The crossing awards 100 Zeni and retains the party records and quest history. Classic world flags begin clean. Area changes make a separate recovery checkpoint. The Snake Way checkpoint stays available as you walk to the mansion, where you can save normally.
 
 To resume from a checkpoint, close the game, back up your saves and run this command for slot 1. Recovery validates the record and keeps a copy of a different readable manual save.
 

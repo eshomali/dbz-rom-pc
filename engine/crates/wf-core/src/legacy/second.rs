@@ -495,7 +495,7 @@ pub const MAIN: &[Step] = &[
         "Tao has Grandpa's Dragon Ball!\nGet it back before he escapes.",
     )
     .enemy(44)
-    .fight(40),
+    .fight(48),
     beat(
         "ii.ball.5",
         320,

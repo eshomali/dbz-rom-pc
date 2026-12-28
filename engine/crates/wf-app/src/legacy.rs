@@ -75,10 +75,21 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         if let Some(goal) = info.goal {
             let x = width / 2 - 113;
             let y = if hy > height - 53 { 26 } else { height - 48 };
+            let mut note = if y == 26 { y + 45 } else { y - 16 };
             if legacy::travel::can_walk_next(world, &info) {
-                let note = if y == 26 { y + 45 } else { y - 16 };
                 frame(fb, x, note, 226, 14, ICE);
                 text(fb, x + 7, note + 4, "S+X  Finish here and walk", ICE);
+                note += if y == 26 { 16 } else { -16 };
+            }
+            if let Some(award) = legacy::balance::training(goal.id) {
+                use legacy::balance::Training;
+                let bonus = match award {
+                    Training::Team(xp) => format!("Team +{xp} XP each"),
+                    Training::Personal(who, xp) => format!("{who:?} +{xp} XP"),
+                };
+                frame(fb, x, note, 226, 14, GOLD);
+                text(fb, x + 7, note + 4, &bonus, GOLD);
+                text(fb, x + 216 - text_width("ON FINISH"), note + 4, "ON FINISH", PAPER);
             }
             frame(fb, x, y, 226, 43, accent);
             text(fb, x + 7, y + 6, goal.label, accent);

@@ -12,6 +12,7 @@ use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 
 mod art;
 mod combat;
+mod economy;
 mod story;
 mod travel;
 
@@ -84,6 +85,30 @@ impl Run {
         assert_eq!(self.hud().panel, Panel::Closed);
     }
     fn complete(&mut self, goal: &legacy::Step, lab: &lab::Lab) {
+        travel::observe(self.world(), lab, goal.id);
+        let payment = economy::before(self, goal, lab);
+        let hud = self.hud();
+        let row = |i| legacy::flight(&self.world().story, hud.room, 4, i, hud.extended).get(4).copied();
+        let leaders = match row(0) {
+            Some(option) if option.name == "Party" => (0..option.count)
+                .map(|i| row(i).unwrap().value).collect::<Vec<_>>().join(","),
+            _ => self.world().story.current.to_string(),
+        };
+        eprintln!("Party {} {leaders}", goal.id);
+        let levels = |w: &World, when: &str| {
+            let s = &w.story;
+            let team: Vec<_> = [0usize, 1, 4, 9, 10].iter()
+                .map(|&slot| {
+                    if s.ledger().unwrap().roster.keys().any(|id| id.slot() == slot) {
+                        s.chars[slot].rec.xp
+                    } else {
+                        -1
+                    }
+                })
+                .collect();
+            eprintln!("Progress {} {when} {} {} {:?}", goal.id, s.current, s.zenie, team);
+        };
+        levels(self.world(), "in");
         if goal.level > 0 {
             self.fly(1, 0);
         }
@@ -115,6 +140,21 @@ impl Run {
                 self.hold(0, 150);
             } else {
                 self.ready();
+            }
+        }
+        levels(self.world(), "out");
+        economy::after(self, goal, payment);
+        let s = &self.world().story;
+        if matches!(goal.id, "i.frieza.final" | legacy::second::EXIT) {
+            let book = s.ledger().unwrap();
+            for key in &book.rewards {
+                if key.starts_with("catchup.") {
+                    assert!(
+                        matches!(key.as_str(), "catchup.era.i-to-ii.9" | "catchup.ii.home.1"
+                            | "catchup.ii.home.4" | "catchup.ii.home.10"),
+                        "unexpected level floor outside recruitment at {key}"
+                    );
+                }
             }
         }
     }
@@ -349,7 +389,7 @@ fn play(extend: bool) {
             assert_eq!(sim.world().story.current, 10);
             snapshot(&sim);
             sim.fly(5, 0);
-            assert_eq!(sim.world().story.zenie, wallet - 8);
+            assert_eq!(sim.world().story.zenie, wallet - 125);
             assert_eq!(sim.world().story.supply(1), stock + 1);
             switched = true;
             bought = true;

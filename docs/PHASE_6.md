@@ -27,7 +27,7 @@ The launcher reads the installed packs. It does not need the cartridges connecte
 | Flight menu outside battle | Backspace |
 | System menu | Esc |
 
-**Flight** lets you land near the current objective. Walk the last stretch and interact to advance. Select **Rest / save** to recover health and energy at this area's blue pad. Press **X** there to save. **Side trip** and **Revisit** use Left and Right to change destinations. During an outing, **Resume** takes you back to the main quest. You can pick up an unfinished outing again. A completed outing pays 25 Zeni once. Finish any remaining trips before the final Frieza battle.
+**Flight** lets you land near the current objective. Walk the last stretch and interact to advance. Select **Rest / save** to recover health and energy at this area's blue pad. Press **X** there to save. **Side trip** and **Revisit** use Left and Right to change destinations. During an outing, **Resume** takes you back to the main quest. You can pick up an unfinished outing again. A completed outing pays [125 Zeni](PHASE_8F.md) once. Finish trips before the final Frieza battle or revisit them after the Trilogy credits.
 
 | Chapter | Changes to the party and world |
 | --- | --- |

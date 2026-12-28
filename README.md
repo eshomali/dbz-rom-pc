@@ -32,6 +32,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8E** — [Play the revised fights](docs/PHASE_8E.md). Watch the round indicator for Vegeta’s second form, No. 17’s pursuit, Trunks’ duel with Cell and the Cell Games. Fighters switch automatically during the Junior encounters. Save at a pad before starting a fight.
 
+**Phase 8F** — [Check earned levels and doors](docs/PHASE_8F.md). New Trilogy saves earn combat and training XP. Objectives show individual and team bonuses. The guide covers the five playable Legacy II level gates, reserve help after the credits, shop prices and the first level-65 door in Buu’s Fury.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

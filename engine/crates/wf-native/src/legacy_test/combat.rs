@@ -30,6 +30,23 @@ fn expected_xp(goal: &legacy::Step, n: usize) -> i64 {
         "ii.duel" | "ii.fall" | "ii.track" | "ii.virus" => 0,
         "ii.juniors" if n == 0 => 0,
         "i.vegeta" | "ii.seventeen" | "ii.perfect" if n + 1 < stage_count(goal.id) => 0,
+        "i.landing" => 15,
+        "i.raditz" => 70,
+        "i.princess" => 50,
+        "i.bubbles" => 150,
+        "i.gregory" | "i.ginyu" => 90,
+        "i.nappa" => 270,
+        "i.vegeta" => 240,
+        "i.restore" => 320,
+        "i.frieza.third" => 300,
+        "i.frieza.final" => 840,
+        "i.detour.wing" | "i.detour.guard" => 75,
+        "ii.spar" | "ii.pepper" => 150,
+        "ii.scout" => 310,
+        "ii.frieza" => 350,
+        "ii.yamcha" => 360,
+        "ii.victory" => 1070,
+        id if id.starts_with("i.") || id.starts_with("ii.future.") => i64::from(10 * goal.level),
         _ => i64::from(10 + 3 * goal.level),
     }
 }
@@ -93,7 +110,8 @@ impl Run {
         assert_eq!(stages(id), count, "{id}");
         let s = &self.world().story;
         let initial = s.current;
-        let mut history = s.ledger().unwrap().clone();
+        let history = s.ledger().unwrap().clone();
+        let mut earned: Vec<_> = s.chars.iter().map(|c| c.rec.xp).collect();
         assert_eq!(history.quests[id], Quest::Active);
         let wallet = s.zenie;
         self.press(A);
@@ -105,12 +123,15 @@ impl Run {
             let foe = w.en_ref(i).ty;
             let pl = w.pl_ref(w.player_idx(0).unwrap());
             let xp = pl.rec.xp;
+            eprintln!("Level {id} {n} {who} {} {} {xp}", goal.level, pl.rec.level);
             let gain = xp_gain(expected_xp(goal, n), i64::from(pl.eff.xp_mult));
             let kills = w.stats.kills;
             let hp = pl.rec.hp;
             let damage = w.stats.damage_taken;
             let cost = w.stats.ep_spent;
-            history.rewards.insert(format!("catchup.{id}.{who}"));
+            assert_eq!(xp, earned[who], "unearned XP on entry at {id}/{n}");
+            assert!(pl.rec.level >= goal.level, "under target at {id}/{n}");
+            earned[who] += gain;
             let book = w.story.ledger().unwrap();
             assert_eq!(book.quests, history.quests, "early completion at {id}/{n}");
             assert_eq!(book.rewards, history.rewards, "early reward at {id}/{n}");
@@ -163,7 +184,7 @@ impl Run {
         }
         let payout = match id {
             "i.frieza.final" => 40,
-            "ii.tien" | "ii.cooler" => 25,
+            "ii.tien" | "ii.cooler" => 125,
             _ => 0,
         };
         assert_eq!(s.zenie, wallet + payout, "payment at {id}");

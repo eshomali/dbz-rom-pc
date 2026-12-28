@@ -94,7 +94,13 @@ def main(controls, source=None):
     check(story["current"] == 0 and story["chars"][0]["form"] == 2 and
           story["chars"][0]["skills"] == [7, 15, 14] and story["chars"][0]["rec"]["level"] >= 60 and
           story["chars"][1]["rec"]["level"] >= 55, "Other World party")
-    check(story["zenie"] == earlier["story"]["zenie"] + 30 + 6*25 - 8 + 100, "Spent or granted twice")
+    if "legacy.earned_xp" in earlier["progress"]["events"]:
+        check([story["chars"][i]["rec"]["xp"] for i in (0, 1, 4, 9, 10)]
+              == [17854, 15124, 14067, 15178, 14597], "Wrong full-route XP distribution")
+        check({k for k in book["rewards"] if k.startswith("catchup.")} ==
+              {"catchup.era.i-to-ii.9", "catchup.ii.home.1", "catchup.ii.home.4", "catchup.ii.home.10"},
+              "Automatic level grant outside recruitment")
+    check(story["zenie"] == earlier["story"]["zenie"] + 400 + 6*125 - 125 + 100, "Spent or granted twice")
     check(story["supplies"][1] == earlier["story"]["supplies"][1]+1, "Shop item missing")
     check(story["equipment"] == earlier["story"]["equipment"], "Changed equipment")
     saved = checkpoint.read_bytes()

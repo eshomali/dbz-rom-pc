@@ -80,7 +80,12 @@ def main():
         final = long_profile / "saves/legacy-one/slot1.sav"
         doc = read(final, "ii.future.training")
         check(doc["history"] == ["era.i-to-ii"] and doc["story"]["current"] == 9, "Future leader")
-        check(doc["story"]["zenie"] == 215, "Side rewards or crossing bonus")
+        check(doc["story"]["zenie"] == 7 * 125 + 40, "Side rewards or crossing bonus")
+        check("legacy.earned_xp" in doc["progress"]["events"] and
+              [doc["story"]["chars"][i]["rec"]["xp"] for i in (0, 9)] == [4500, 4350],
+              "Expected Goku's full-route XP and Trunks' starting XP")
+        check({k for k in doc["progress"]["rewards"] if k.startswith("catchup.")} == {"catchup.era.i-to-ii.9"},
+              "Automatic level grant outside recruitment")
         check(len(doc["progress"]["quests"]) == 84 and
               set(doc["progress"]["quests"].values()) == {"complete"}, "Unfinished quests")
         check(any(r["field"]["area"] == "i.area.30" and r["players"][0]["skills"] == [7]

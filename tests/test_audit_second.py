@@ -1,6 +1,9 @@
 """Synthetic ALFE fixtures. These checks do not load local packs."""
 from collections import Counter
+import json
+from pathlib import Path
 import struct
+from tempfile import TemporaryDirectory
 import unittest
 
 from tools.audit import second
@@ -26,7 +29,7 @@ class SecondAuditTests(unittest.TestCase):
         struct.pack_into("<I", data, 32, BUS + 56)
         struct.pack_into("<HHBBBB", data, 56, 72, 32, 0, 7, 30, 3)
         struct.pack_into("<HHBBBB", data, 64, 72, 32, 11, 2, 30, 255)
-        rows = list(second._auxiliary(Image(data), 6, 0, {}, Counter(), Counter(), ["same.area"]))
+        rows = list(second._auxiliary(Image(data), 6, 0, {}, Counter(), Counter(), ["same.area"], set()))
         self.assertEqual(len(rows), 2)
         self.assertEqual(len({r[1] for r in rows}), 2)
         self.assertTrue(all(r[0] == "gate" and r[2] == "review" and r[4] == "same.area" for r in rows))
@@ -40,6 +43,22 @@ class SecondAuditTests(unittest.TestCase):
             data[6] = 1
             with self.assertRaisesRegex(Invalid, "mismatched"):
                 second._level_condition(Image(data), 0)
+
+    def test_field_passage_requires_a_return_and_resolved_condition(self):
+        with TemporaryDirectory() as folder:
+            content = Path(folder)
+            path = content / "legacy-travel/travel.json"
+            path.parent.mkdir()
+            self.assertFalse(second._doors(content))
+            gate = dict(local=0, slot=4, level=35, matched=True, clear=None)
+            route = {"from": 55, "to": 56, "condition": None, "review": False, "gate": gate}
+            back = {**route, "from": 56, "to": 55, "gate": None}
+            for pair in ([route], [route, {**back, "review": True}],
+                         [{**route, "gate": {**gate, "clear": 5}}, back]):
+                path.write_text(json.dumps(pair))
+                self.assertFalse(second._doors(content))
+            path.write_text(json.dumps([route, back]))
+            self.assertEqual(second._doors(content), {(55, 0, 4, 35)})
 
     def test_direct_event_prefix_is_not_a_complete_list(self):
         start = events.LO

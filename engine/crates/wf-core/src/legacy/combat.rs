@@ -95,7 +95,7 @@ pub(super) fn experience(goal: &Step, stage: usize) -> i64 {
         "ii.track" | "ii.virus" | "ii.duel" | "ii.fall" => 0,
         "ii.juniors" if stage > 0 => i64::from(10 + goal.level * 3),
         _ if stage + 1 < stages(goal.id) => 0,
-        _ => i64::from(10 + goal.level * 3),
+        _ => super::balance::enemy(goal.id, goal.level),
     }
 }
 pub(super) fn install(data: &mut GameData) -> Result<(), String> {
@@ -124,16 +124,12 @@ pub(super) fn start(w: &mut World, i: usize, stage: usize) {
         s.set_flag(super::shown(i), false);
         s.set_flag(COMBAT, true);
     }
-    let fighter = s
-        .ledger()
-        .unwrap()
-        .roster
-        .keys()
-        .copied()
-        .find(|f| f.slot() == s.current as usize)
-        .unwrap();
-    let hero = w.data.chars.iter().find(|c| c.index == s.current).unwrap();
-    s.catch_up(fighter, q.id, q.level, w.data.curve(), hero, &mut w.rng);
+    if s.chars[s.current as usize].rec.level < q.level && !super::eras::has(s, super::balance::TRAINING) {
+        let fighter = s.ledger().unwrap().roster.keys().copied()
+            .find(|f| f.slot() == s.current as usize).unwrap();
+        let hero = w.data.chars.iter().find(|c| c.index == s.current).unwrap();
+        s.catch_up(fighter, q.id, q.level, w.data.curve(), hero, &mut w.rng);
+    }
     s.set_flag(flag, true);
 }
 

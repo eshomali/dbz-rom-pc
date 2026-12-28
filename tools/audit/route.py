@@ -101,7 +101,7 @@ def objective(step):
     if step["icon"]:
         desc.append(f'sprite {step["icon"]}')
     if step["level"]:
-        desc.append(f'fight floor {step["level"]}')
+        desc.append(f'fight target {step["level"]}')
     if step["after"]:
         desc.append("after " + step["after"])
     return "objective", step["id"], "linked", " · ".join(desc), source

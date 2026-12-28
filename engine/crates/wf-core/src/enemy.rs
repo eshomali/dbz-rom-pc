@@ -3584,6 +3584,7 @@ fn on_death(w: &mut World, i: usize) {
         }
     }
     let exp = w.data.enemy(ty).map(|t| t.exp).unwrap_or(0);
+    let exp = crate::legacy::balance::training_xp(w, ty, exp);
     if death == "GotoState" {
         // the death node GotoState: the defeat's death effect (its first update gives the XP) is made at the state's
         // SelfDestruct, not at the hit (battles too) (MEASURED run 2 21-4, cut 1,599,700: the KO punch f220, ParentCountDown f221,

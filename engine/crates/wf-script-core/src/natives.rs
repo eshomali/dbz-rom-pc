@@ -141,6 +141,13 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         0x19 => done(h.w.rng.rand(arg(a, 0) as u32)),
         0x1a => done(h.w.rng.chance((arg(a, 0).wrapping_mul(0x28F5D) >> 8) as i64) as i32),
         0x1b => done(h.w.story.flag(arg(a, 0)) as i32),
+        // The 20-4 postgame wall's entry script reads the unrelated 8-2
+        // clear bit. Match its own level trigger and unlock on Trilogy
+        // loads. Keep the other entrance and all Classic scripts intact.
+        0x1c if c.script == ScriptKey::Inline(0x0808_D090)
+            && arg(a, 0) == 163
+            && h.w.field.as_ref().is_some_and(|f| (f.area.world, f.area.area) == (20, 4))
+            && wf_core::legacy::third::active(h.w) => done(!h.w.story.flag(186) as i32),
         0x1c => done(!h.w.story.flag(arg(a, 0)) as i32),
         0x1d | 0x1e => {
             h.w.story.set_flag(arg(a, 0), n == 0x1d);

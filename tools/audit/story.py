@@ -23,7 +23,7 @@ def _attach_steps(result, steps):
                 "story evidence does not follow the authored route")
         row.update(order=index, label=step["label"], location=step["location"],
                    path=step["path"], anchor=step["anchor"], args=list(step["args"]),
-                   fight_floor=step["level"])
+                   fight_target=step["level"])
     return result
 
 
@@ -35,7 +35,7 @@ def audit(paths):
         images[game] = image
     require({"legacy1", "legacy2"} <= images.keys(), "both standalone Legacy images are required")
     routes = route.read_routes()
-    result = dict(schema=1, buu_identity_checked="buu" in images)
+    result = dict(schema=2, buu_identity_checked="buu" in images)
     for game, reader in (("legacy1", story_first), ("legacy2", story_second)):
         steps = routes[game]
         result[game] = _attach_steps(reader.reconcile(images[game], steps), steps)

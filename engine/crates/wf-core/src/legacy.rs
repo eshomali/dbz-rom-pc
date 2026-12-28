@@ -1,6 +1,7 @@
 //! Guided Legacy I and II adventure. The persistent ledger owns the story. The
 //! temporary panel holds only input focus and a proposed fade transition.
 pub mod art;
+pub mod balance;
 pub mod combat;
 mod install;
 mod journey;
@@ -176,6 +177,7 @@ pub fn begin(s: &mut Story) {
     // Grow the extra party slot on recruitment so pre-II saves remain identical.
     s.chars.truncate(10);
     s.event(eras::START);
+    s.event(balance::TRAINING);
     activate(s, 0);
 }
 pub fn chapter(s: &Story) -> usize {
@@ -377,8 +379,9 @@ fn reward(w: &mut World, i: usize) {
     s.set_flag(shown(i), false);
     s.set_flag(WON, false);
     if on_side(s, i) && after == next(s) {
-        s.add_zenie(25)
+        s.add_zenie(balance::SIDE_Z)
     }
+    balance::grant(s, goal.id, &w.data, &mut w.rng);
     if eras::has(s, second::JOURNEY) {
         journey::reward(s, goal.id, &w.data, &mut w.rng);
     }
@@ -621,10 +624,8 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         if offers.is_empty() {
             shop.value = if !journey::open(s) {
                 "Closed"
-            } else if s.zenie < 8 {
-                "Need 8 Z"
             } else {
-                "Bag full"
+                journey::unavailable(s)
             };
         }
         rows.push(shop);

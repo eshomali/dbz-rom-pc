@@ -30,9 +30,9 @@ const RESERVE: &str = "ii.reserve";
 const RETURN: &str = "ii.future.revisit";
 const PICCOLO: i32 = 54;
 const SALE: [(&str, i32, u32); 3] = [
-    ("Rice ball  8 Z", 1, 8),
-    ("Burger  15 Z", 3, 15),
-    ("Steak  30 Z", 7, 30),
+    ("Rice ball  125 Z", 1, 125),
+    ("Burger  350 Z", 3, 350),
+    ("Steak  1550 Z", 7, 1550),
 ];
 type Entry = (&'static str, Change, usize);
 
@@ -113,6 +113,16 @@ pub(super) fn offers(s: &Story, room: usize) -> Vec<Entry> {
             ))
         })
         .collect()
+}
+// Offers are ordered by price. A full cheap stack can leave room for
+// the next item even when the current wallet cannot pay for it.
+pub(super) fn unavailable(s: &Story) -> &'static str {
+    match SALE.iter().position(|&(_, item, _)| s.supply(item) < i32::from(crate::story::SUPPLY_MAX)) {
+        Some(0) => "Need 125 Z",
+        Some(1) => "Need 350 Z",
+        Some(2) => "Need 1550 Z",
+        _ => "Bag full",
+    }
 }
 pub(super) fn buy(s: &mut Story, id: usize) {
     if !offers(s, 0).iter().any(|v| v.1 == Change::Buy(id)) {
@@ -231,7 +241,7 @@ pub(super) fn reward(s: &mut Story, key: &str, data: &GameData, rng: &mut Rng) {
                 s.set_loadout(id, &[7, skill]);
             }
         }
-        "ii.city" => s.add_zenie(30),
+        "ii.city" => s.add_zenie(400),
         "ii.gravity" => unlock(s, Vegeta, key, 28, &[7, 2, 20]),
         "ii.training.end" => {
             // Three years of practice. Keep points and equipment the player

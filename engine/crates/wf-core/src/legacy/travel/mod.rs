@@ -362,7 +362,10 @@ pub fn markers<'a>(w: &'a World, h: &'a Hud) -> impl Iterator<Item = Marker> + '
                     };
                     format!("{key}  Fly {dir}")
                 }
-                None => format!("{key}  {verb}  {}", link.title()),
+                None => match link.gate.and_then(|g| g.helper(&w.story)) {
+                    Some(name) => format!("{key}  {name} helps / {}", link.title()),
+                    None => format!("{key}  {verb}  {}", link.title()),
+                },
             }
         });
         Marker {

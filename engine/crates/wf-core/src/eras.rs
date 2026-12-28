@@ -74,7 +74,9 @@ impl Crossing {
                 let Some(trunks) = template(FutureTrunks) else {
                     return false;
                 };
-                s.catch_up(Goku, FIRST, 30, data.curve(), goku, rng);
+                if s.chars[Goku.slot()].rec.level < 30 {
+                    s.catch_up(Goku, FIRST, 30, data.curve(), goku, rng);
+                }
                 s.learn(Goku, 15, Move::default());
                 s.learn(Goku, 20, gated(NAMEK));
                 if !s.set_loadout(Goku, &[7, 20, 15]) || !s.register(FutureTrunks, trunks) {
@@ -99,8 +101,12 @@ impl Crossing {
                 {
                     return false;
                 }
-                s.catch_up(Gohan, SECOND, 55, data.curve(), gohan, rng);
-                s.catch_up(Goku, SECOND, 60, data.curve(), goku, rng);
+                if s.chars[Gohan.slot()].rec.level < 55 {
+                    s.catch_up(Gohan, SECOND, 55, data.curve(), gohan, rng);
+                }
+                if s.chars[Goku.slot()].rec.level < 60 {
+                    s.catch_up(Goku, SECOND, 60, data.curve(), goku, rng);
+                }
                 // The opening removes the transformation from the active list.
                 // Keep its unlock and rank on the persistent fighter.
                 if s.chars[Goku.slot()].rec.level < 60

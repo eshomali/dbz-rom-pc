@@ -23,10 +23,26 @@ impl Gate {
     fn meets(self, current: i32, level: i32) -> bool {
         current == LEADS[self.slot].0.slot() as i32 && level >= self.level
     }
+    // Neither Legacy-only fighter can lead the native team after the
+    // credits. They can help on revisits, at their own earned level. In
+    // particular, Kid Trunks must never supply Future Trunks' level.
+    pub(super) fn helper(self, s: &Story) -> Option<&'static str> {
+        let (fighter, label) = LEADS[self.slot];
+        (matches!(fighter, Fighter::Piccolo | Fighter::FutureTrunks)
+            && eras::has(s, eras::SECOND)
+            && s.flag(third::CLEAR)
+            && s.ledger()?.roster.get(&fighter)?.absent_until.is_some()
+            && !s.chars.get(fighter.slot())?.in_party())
+        .then_some(label)
+    }
     pub(super) fn locked(self, s: &Story) -> Option<String> {
         let (fighter, label) = LEADS[self.slot];
-        let level = s.chars.get(fighter.slot()).map_or(0, |c| c.rec.level);
-        (!self.meets(s.current, level)).then(|| format!("{label} Lv {}", self.level))
+        let allowed = s.ledger().is_some_and(|b| b.roster.contains_key(&fighter))
+            && s.chars.get(fighter.slot()).is_some_and(|c| {
+                c.in_party() && self.meets(s.current, c.rec.level)
+                    || self.helper(s).is_some() && c.rec.level >= self.level
+            });
+        (!allowed).then(|| format!("{label} Lv {}", self.level))
     }
 }
 #[derive(Deserialize)]
@@ -192,6 +208,37 @@ pub fn extra_maps(pack: &Campaign) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_registered_legacy_reserves_help_on_cleared_revisits() {
+        let mut s = Story::default();
+        s.progress.0 = Some(Default::default());
+        s.chars.resize(11, Default::default());
+        s.current = Fighter::KidTrunks.slot() as i32;
+        s.chars[Fighter::KidTrunks.slot()].rec.level = 100;
+        for slot in [1, 3] {
+            let gate = Gate {
+                slot,
+                level: 50,
+                matched: true,
+                clear: None,
+            };
+            let id = LEADS[slot].0;
+            s.ledger_mut().unwrap().roster.entry(id).or_default().absent_until = Some("ii.reserve".into());
+            s.chars[id.slot()].rec.level = 50;
+            s.set_flag(third::CLEAR, false);
+            assert!(gate.locked(&s).is_some());
+            s.ledger_mut().unwrap().events.insert(eras::SECOND.into());
+            assert!(gate.locked(&s).is_some());
+            s.set_flag(third::CLEAR, true);
+            assert!(gate.locked(&s).is_none());
+            s.chars[id.slot()].rec.level = 49;
+            assert!(gate.locked(&s).is_some());
+            s.chars[id.slot()].rec.level = 50;
+            s.ledger_mut().unwrap().roster.remove(&id);
+            assert!(gate.locked(&s).is_some());
+        }
+    }
+
     #[test]
     fn needs_the_actual_lead_and_level() {
         for (slot, current) in [1, 10, 4, 9, 0].into_iter().enumerate() {

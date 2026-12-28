@@ -41,7 +41,10 @@ def check(paths):
                       "325.11": "ii.fall", "325.12": "ii.victory"}, "review Cell Games anchors")
     require(len(subset("legacy2", "gate", "review")) == 3, "review unmatched labels")
     checks = subset("legacy2", "gate", "gap")
-    require(len(checks) == 19 and sum("flag_clear" in d for _, d, _ in checks) == 4,
+    mounted = subset("legacy2", "gate", "installed")
+    require(sorted(int(k.split(".")[0]) for k, _, _ in mounted) == [55, 98, 173, 184, 317],
+            "review Legacy II field passages")
+    require(len(checks) == 14 and sum("flag_clear" in d for _, d, _ in checks) == 4,
             "review Legacy II gate predicates")
     require(any(k == "323.000" and "Goku level>=40" in d and "flag_clear=195" in d and link == "ii.games"
                 for k, d, link in checks), "Cell Games check changed")

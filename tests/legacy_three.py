@@ -25,7 +25,7 @@ def nested_visit(root, source):
     play(profile, "resume", CONTINUE, "N175," + flight(4) + path)
     done = read(slot, "i.area.04")
     check(done["progress"]["quests"] == {**q, "i.detour.nest": "complete"}, "Wrong resumed quest")
-    check(done["story"]["zenie"] == half["story"]["zenie"] + 25, "Wrong side quest reward")
+    check(done["story"]["zenie"] == half["story"]["zenie"] + 125, "Wrong side quest reward")
     print("Passed partial quest and reward")
 
 
