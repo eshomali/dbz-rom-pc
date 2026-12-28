@@ -438,6 +438,7 @@ pub struct Launcher {
     pub slots: Vec<Option<String>>,
     /// An unreadable profile must never appear to have free slots.
     pub saves_error: Option<String>,
+    lab: bool,
     pub mods: Vec<ModEntry>,
     /// native shells: Quit, Fullscreen, "Open mods folder"; web: "Add mod folder"
     pub native: bool,
@@ -597,6 +598,7 @@ impl Launcher {
             settings,
             slots: vec![None; SLOTS],
             saves_error: None,
+            lab: false,
             mods: Vec::new(),
             native,
             bindings: Bindings::default(),
@@ -616,6 +618,12 @@ impl Launcher {
         }
     }
 
+    /// Limit the development campaign to its own story and slots.
+    pub fn set_lab(&mut self, pack: &wf_core::lab::Campaign) -> Result<(), String> {
+        self.lab = true;
+        pack.install(Arc::make_mut(self.data.as_mut().ok_or("missing game data")?))
+    }
+
     /// Slot files (bytes as written from [`saves_of`]; empty = no game) -> the Story page's summaries.
     pub fn set_slots(&mut self, files: &[Vec<u8>]) {
         self.saves_error = None;
@@ -629,6 +637,7 @@ impl Launcher {
 
     fn rows(&self) -> Vec<Row> {
         match self.screen {
+            Screen::Main if self.lab => vec![Row::Story, Row::Quit],
             Screen::Main => {
                 let mut v = vec![Row::Story, Row::Battle, Row::Online, Row::Replays, Row::Mods, Row::Settings];
                 if self.native {
@@ -639,7 +648,13 @@ impl Launcher {
             Screen::Story => {
                 let mut v = vec![Row::TitleScreen];
                 v.extend((0..SLOTS).map(Row::Slot));
-                v.push(Row::NewGame);
+                if !self.lab || self.slots.iter().any(Option::is_none) {
+                    v.push(Row::NewGame);
+                }
+                if self.lab {
+                    v.push(Row::Back);
+                    return v;
+                }
                 // link play: the title's Multiplayer pages with a friend (both pick the same room)
                 v.push(Row::LinkMode);
                 if self.settings.link_mode != 0 {
@@ -992,6 +1007,7 @@ impl Launcher {
         let b = &self.settings.battle;
         let t = |s: &str| s.to_string();
         match row {
+            Row::Story if self.lab => (t("Trilogy Lab"), String::new()),
             Row::Story => (t("Story"), String::new()),
             Row::Battle => (t("Battle"), String::new()),
             Row::Online => (t("Online"), String::new()),
@@ -999,13 +1015,14 @@ impl Launcher {
             Row::Mods => (t("Mods"), String::new()),
             Row::Settings => (t("Settings"), String::new()),
             Row::Quit => (t("Quit"), String::new()),
-            Row::TitleScreen if self.settings.link_mode != 0 => (t("Title screen"), t("Multiplayer with a friend")),
+            Row::TitleScreen if !self.lab && self.settings.link_mode != 0 => (t("Title screen"), t("Multiplayer with a friend")),
             Row::TitleScreen => (t("Title screen"), t("New Game / Continue")),
             Row::LinkMode => (
                 t("Link play"),
                 format!("< {} >", ["Off", "Host a room", "Join a room"][self.settings.link_mode.min(2) as usize]),
             ),
             Row::LinkRoom => (t("Room"), format!("< {:04} >", self.settings.link_room)),
+            Row::NewGame if self.lab => (t("Quick start"), t("Level 1 / first free slot")),
             Row::NewGame => (t("Quick start"), t("Snakeway, no prologue")),
             Row::Slot(i) => (format!("Continue {}", i + 1), self.slots.get(i).cloned().flatten().unwrap_or_else(|| t("- empty -"))),
             Row::Fighter => (t("Character"), format!("< {} >", self.picks.get(self.pick_idx()).map(|p| p.character.as_str()).unwrap_or("?"))),
@@ -1066,6 +1083,7 @@ impl Launcher {
             let rows = self.rows();
             self.cursor = self.cursor.min(rows.len().saturating_sub(1));
             let (title, note) = match self.screen {
+                Screen::Story if self.lab => ("Trilogy Lab", "X saves on blue"),
                 Screen::Story => ("Story", "Save at the save points"),
                 Screen::Mods if self.mods.is_empty() => ("Mods", "No mods yet"),
                 Screen::Mods => ("Mods", "Applies to the next game"),

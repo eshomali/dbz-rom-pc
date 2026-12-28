@@ -36,6 +36,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod lab;
 mod online;
 mod replays;
 mod storage;
@@ -63,7 +64,11 @@ struct Args {
     rom: Option<PathBuf>,
     content: PathBuf,
     data: PathBuf,
+    campaign: String,
+    campaign_pack: Option<PathBuf>,
+    profile: storage::Profile,
     restore: Option<String>,
+    recover: Option<String>,
     area: String,
     players: usize,
     mode: ViewMode,
@@ -162,7 +167,11 @@ fn parse_args() -> Args {
         rom: None,
         content: data.join("content"),
         data,
+        campaign: "classic".into(),
+        campaign_pack: None,
+        profile: storage::Profile::default(),
         restore: None,
+        recover: None,
         area: "8-3".into(),
         players: 1,
         mode: ViewMode::Pc { zoom: 0 },
@@ -243,7 +252,10 @@ fn parse_args() -> Args {
                     a.content = a.data.join("content");
                 }
             }
+            "--campaign" => a.campaign = next(&mut i),
+            "--campaign-pack" => a.campaign_pack = Some(next(&mut i).into()),
             "--restore-slot" => a.restore = Some(next(&mut i)),
+            "--recover-slot" => a.recover = Some(next(&mut i)),
             "--launcher" => a.launcher = Some(true),
             "--no-launcher" => a.launcher = Some(false),
             "--launcher-keys" => a.launcher_keys = next(&mut i).split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
@@ -470,14 +482,17 @@ fn spawn_extract(rom: Vec<u8>, content: PathBuf, data: PathBuf) -> mpsc::Receive
 
 /// The simulation: `wf-core`'s battle by default, the frontend demo world with `--demo`.
 fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
+    if let Some(lab) = &a.profile.lab {
+        return lab.app(a, packs);
+    }
     if let (true, Some((host, room))) = (a.title_launch, &a.link) {
-        return wf_app::link::link_title_app(packs, &storage::load(&a.data.join("saves"))?, a.seed, link_config(a, *host, room));
+        return wf_app::link::link_title_app(packs, &storage::load(&a.profile)?, a.seed, link_config(a, *host, room));
     }
     if a.title_launch {
-        return wf_app::launcher::title_app(packs, &storage::load(&a.data.join("saves"))?, a.seed);
+        return wf_app::launcher::title_app(packs, &storage::load(&a.profile)?, a.seed);
     }
     if let Some(slot) = a.story_launch {
-        return wf_app::launcher::story_app(packs, &storage::load(&a.data.join("saves"))?, slot, a.seed);
+        return wf_app::launcher::story_app(packs, &storage::load(&a.profile)?, slot, a.seed);
     }
     if let Some(cfg) = &a.battle_cfg {
         return App::battle(packs, cfg.clone());
@@ -688,7 +703,14 @@ fn link_config(a: &Args, host: bool, room: &str) -> wf_app::link::LinkConfig {
 
 fn new_launcher(a: &Args, packs: &Packs) -> wf_app::launcher::Launcher {
     let mut l = wf_app::launcher::Launcher::new(packs, load_settings(&a.data), true);
-    match storage::load(&a.data.join("saves")) {
+    if let Some(lab) = &a.profile.lab {
+        if let Err(error) = l.set_lab(&lab.pack) {
+            l.saves_error = Some(error.clone());
+            l.message = error;
+            return l;
+        }
+    }
+    match storage::load(&a.profile) {
         Ok(slots) => l.set_slots(&slots),
         Err(error) => {
             eprintln!("Story saves unavailable: {error}");
@@ -728,7 +750,7 @@ fn apply_choice(a: &mut Args, l: &wf_app::launcher::Launcher, c: &wf_app::launch
         Choice::Title => {
             a.title_launch = true;
             // the launcher's Story > Link play (host / join a room): the title with link play, like `--link`
-            match l.settings.link_mode {
+            match if a.profile.lab.is_some() { 0 } else { l.settings.link_mode } {
                 1 | 2 => a.link = Some((l.settings.link_mode == 1, format!("LINK{:04}", l.settings.link_room))),
                 _ if !a.link_cli => a.link = None,
                 _ => {}
@@ -1083,7 +1105,7 @@ impl Shell {
             if sys_quit.0 || sys_quit.1 {
                 r.ctl.finalize(&r.app);
                 replays::service(&r.store, &mut r.ctl, &mut r.app, &mut r.replay_menu);
-                if !r.saves.window_flush(&self.args.data.join("saves"), &r.app, true) { return; }
+                if !r.saves.window_flush(&self.args.profile, &r.app, true) { return; }
                 if r.online.in_match || r.online.lobby.is_some() {
                     r.online.leave(&mut r.app, &mut r.ctl);
                 }
@@ -1191,7 +1213,7 @@ impl Shell {
                     r.keys.consumed();
                 }
                 // (after the frame's steps: a safe point for a dev reload; the restarted scene records afresh)
-                if r.saves.window_flush(&self.args.data.join("saves"), &r.app, false)
+                if r.saves.window_flush(&self.args.profile, &r.app, false)
                     && dev_poll(&mut r.dev, &self.args, &mut r.app) {
                     r.saves = storage::Writer::new(&r.app);
                     r.ctl = Control::new(&mut r.app, load_hotkeys(&self.args.data), now_unix());
@@ -1381,7 +1403,7 @@ impl ApplicationHandler for Shell {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("Buu's Fury")
+            .with_title(if self.args.profile.lab.is_some() { "Trilogy Lab  |  X saves  |  Right out, left back" } else { "Buu's Fury" })
             .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0));
         let win = Rc::new(el.create_window(attrs).expect("window"));
         if load_settings(&self.args.data).fullscreen {
@@ -1402,7 +1424,7 @@ impl ApplicationHandler for Shell {
         match ev {
             WindowEvent::CloseRequested => {
                 if let Phase::Ready(r) = &mut self.phase {
-                    if !r.saves.window_flush(&self.args.data.join("saves"), &r.app, true) { return; }
+                    if !r.saves.window_flush(&self.args.profile, &r.app, true) { return; }
                     r.ctl.finalize(&r.app);
                     replays::service(&r.store, &mut r.ctl, &mut r.app, &mut r.replay_menu);
                 }
@@ -1475,7 +1497,7 @@ impl ApplicationHandler for Shell {
                 if down && code == KeyCode::Escape && r.mods.shift && !r.online.in_match {
                     r.ctl.finalize(&r.app);
                     replays::service(&r.store, &mut r.ctl, &mut r.app, &mut r.replay_menu);
-                    if !r.saves.window_flush(&self.args.data.join("saves"), &r.app, true) { return; }
+                    if !r.saves.window_flush(&self.args.profile, &r.app, true) { return; }
                     self.enter_launcher();
                     return;
                 }
@@ -1612,6 +1634,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
     // the launcher: feed it `--launcher-keys`; a chosen game runs below, otherwise its picture is the shot
     if a.launcher == Some(true) || (!a.cli_mode && !a.launcher_keys.is_empty()) {
         let mut l = new_launcher(a, &packs);
+        if let Some(error) = l.saves_error.clone() { return Err(error) }
         let mut started = false;
         for (ki, k) in a.launcher_keys.clone().into_iter().enumerate() {
             let c = l.key(&k);
@@ -1654,7 +1677,6 @@ fn headless(a: &mut Args) -> Result<(), String> {
     app.original_pacing = a.original_pacing;
     app.auto_zoom.max = a.auto_zoom_max;
     let mut saves = storage::Writer::new(&app);
-    let save_dir = a.data.join("saves");
     let mut s = wf_app::session::Session::new(app, bank);
     eprintln!("content ready + world loaded in {:.0} ms (headless, muted)", t0.elapsed().as_secs_f64() * 1e3);
     let mut script: Vec<u16> = Vec::new();
@@ -1770,7 +1792,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
             }
         }
         // (between frames: a safe point for a dev reload; the restarted scene records afresh)
-        saves.flush(&save_dir, &s.app)?;
+        saves.flush(&a.profile, &s.app)?;
         if dev_poll(&mut dev, a, &mut s.app) {
             saves = storage::Writer::new(&s.app);
             ctl = Control::new(&mut s.app, Hotkeys::default(), now_unix());
@@ -1787,7 +1809,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
             }
         }
     }
-    saves.flush(&save_dir, &s.app)?;
+    saves.flush(&a.profile, &s.app)?;
     let step_ms = t1.elapsed().as_secs_f64() * 1e3 / frames.max(1) as f64;
     let (ww, wh) = a.size;
     let t2 = Instant::now();
@@ -1917,12 +1939,24 @@ s.textContent=await (await fetch('/state')).text();requestAnimationFrame(f)}f()<
 
 fn main() {
     let mut args = parse_args();
-    if let Some(slot) = &args.restore {
-        if let Err(e) = storage::restore(&args.data.join("saves"), slot) {
+    if let Err(error) = lab::configure(&mut args) {
+        eprintln!("{error}");
+        if !args.headless {
+            rfd::MessageDialog::new().set_title("Campaign unavailable")
+                .set_description(error).set_level(rfd::MessageLevel::Error).show();
+        }
+        std::process::exit(2);
+    }
+    if args.restore.is_some() && args.recover.is_some() {
+        eprintln!("Choose either a backup or a crossing checkpoint.");
+        std::process::exit(2);
+    }
+    if let Some(slot) = args.restore.as_ref().or(args.recover.as_ref()) {
+        if let Err(e) = storage::restore(&args.profile, slot, args.recover.is_some()) {
             eprintln!("Restore failed: {e}");
             std::process::exit(1);
         }
-        println!("Restored {slot} from backup.");
+        println!("Restored {slot} from {}.", if args.recover.is_some() { "checkpoint" } else { "backup" });
         return;
     }
     if let Some(name) = args.new_mod.clone() {

@@ -1,0 +1,10 @@
+{
+  "id": "trilogy-lab",
+  "version": 1,
+  "registry": 1,
+  "requires": "base",
+  "rooms": [
+    {"id": "lab.home", "name": "Home", "map": "area_02_012", "spawn": [116, 80]},
+    {"id": "lab.away", "name": "Away", "map": "area_04_023", "spawn": [116, 80]}
+  ]
+}

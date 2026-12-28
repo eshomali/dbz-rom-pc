@@ -8,6 +8,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 1** — [Read the inventory and conversion risks](docs/PHASE_1.md) or [run the offline inventory tool](docs/INVENTORY.md) against your own standalone US games. The tool reads metadata for planning. It does not install either Legacy campaign.
 
+**Phase 2** — [Try Trilogy Lab](docs/PHASE_2.md) to test a level-1 start, two linked rooms, manual saves, crossing checkpoints and three independent slots. It uses the Windows story engine and your installed base. The two rooms are a development fixture.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.
@@ -54,6 +56,7 @@ The restore command checks the backup and keeps any different, readable current 
 | `userdata/content/base` | Imported reference files. Re-importing replaces the base. |
 | `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
 | `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
+| [examples/trilogy-lab](examples/trilogy-lab) | Opt-in test campaign. Its manual slots and checkpoints live in `userdata/saves/trilogy/`. |
 | [examples/starter-stats](examples/starter-stats) | Optional JSON example. Sets Goku’s starting END to 30. Copy this folder into the mods directory to enable it. |
 
 Validate the example without installing it.
@@ -66,10 +69,11 @@ Read the [upstream mod guide](https://github.com/prof64/buus-fury-decomp/blob/4c
 
 ## Verify gameplay
 
-With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command exercises a save and restart in two visible test windows. Leave those windows alone while it runs. Both tests use isolated profiles under `checks` and disable mods.
+With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command checks campaign isolation, recovery and migration. The third exercises a save and restart in two visible test windows. Leave those windows alone while it runs. All tests use isolated profiles under `checks` and disable mods.
 
 ```powershell
 python -B tests/regression.py
+python -B tests/campaign.py
 pwsh -NoProfile -File .\tests\Window-Test.ps1 -RunName ("window-" + (Get-Date -Format yyyyMMddHHmmss))
 ```
 

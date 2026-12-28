@@ -1060,7 +1060,19 @@ pub fn boot(data: &Arc<crate::content::GameData>, w: &mut World) -> Option<World
     let rng0 = (w.rng.a, w.rng.b);
     let clock0 = w.g.clock(w.frame);
     let shown = w.menu.shown.clone();
+    let lab = data.field.as_ref().and_then(|field| field.lab.as_ref());
     let mut nw = match &b {
+        Boot::NewGame { slot } if lab.is_some() => {
+            saves.current = *slot;
+            let cfg = crate::field::FieldConfig {
+                world: crate::lab::WORLD, area: 1, variant: 1,
+                pos: Some(lab?.pads[0]), story: Some(crate::lab::new_story(data)), rng,
+                ..Default::default()
+            };
+            let mut nw = crate::field::create(Arc::clone(data), &cfg);
+            nw.opts.no_lag = w.opts.no_lag;
+            nw
+        }
         Boot::NewGame { slot } => {
             saves.current = *slot;
             let story = crate::story::Story::new_game(data);

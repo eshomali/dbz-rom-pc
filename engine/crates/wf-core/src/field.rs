@@ -1011,6 +1011,9 @@ pub fn load_area_with(
     let to = AreaId { variant, ..to };
     let from = w.field.as_ref().map(|f| f.area).unwrap_or_default();
     let had_area = w.field.as_ref().is_some_and(|f| f.loads > 0);
+    if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD && to.world == crate::lab::WORLD {
+        crate::lab::cross(&mut w.story, from.area, to.area);
+    }
     // a load inside a running event (script warp / scene load) keeps the field held until the event ends
     // also a script that holds an interrupted frame (a defeat callback's script: Pui Pui's warps to 8-28): its end still
     // completes that frame's update (Babidi's ship 8-27 -> 8-28: the new player's idle ticks twice when it ends)

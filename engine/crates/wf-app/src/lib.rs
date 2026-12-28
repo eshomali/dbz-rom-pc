@@ -221,6 +221,12 @@ impl App {
         };
         let f = fit(mode, win_w, win_h, world);
         self.renderer.render(&self.packs, &self.view, player, f.view_w as usize, f.view_h as usize);
+        if let Some(lab) = story::lab_world(self) {
+            if let Some((x, y, dir)) = story::lab_marker(lab) {
+                let (vx, vy, _, _) = self.renderer.origin;
+                story::draw_marker(&mut self.renderer.fb, f.view_w as usize, f.view_h as usize, x - vx, y - vy, dir);
+            }
+        }
         f
     }
 

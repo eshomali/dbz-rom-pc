@@ -283,6 +283,7 @@ pub struct Supply {
 
 #[derive(Clone, Debug, Default)]
 pub struct FieldData {
+    pub lab: Option<crate::lab::Installed>,
     pub areas: BTreeMap<(i32, i32), AreaDef>,
     pub maps: BTreeMap<String, MapDef>,
     pub supplies: Vec<Supply>,

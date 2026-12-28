@@ -100,6 +100,10 @@ impl Store {
 /// Carry out what the control layer asked for.
 pub fn service(store: &Store, ctl: &mut Control, app: &mut App, menu: &mut ReplayMenu) {
     for q in ctl.take_requests() {
+        if wf_app::story::lab_world(app).is_some() {
+            ctl.toast("Replays and save states are disabled in Trilogy Lab.");
+            continue;
+        }
         match q {
             Request::SaveReplay { id, bytes, .. } => store.save_replay(&id, &bytes, ctl.hotkeys.keep_replays),
             Request::SaveState { slot, bytes } => {

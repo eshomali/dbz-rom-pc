@@ -11,6 +11,22 @@ use wf_core::menu::{options::Settings, save::Saves};
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 const MAX_SIZE: u64 = 4 * 1024 * 1024;
 
+#[derive(Default)]
+pub struct Profile {
+    pub root: PathBuf,
+    pub lab: Option<crate::lab::Lab>,
+}
+
+impl Profile {
+    fn decode(&self, i: usize, bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+        if let Some(lab) = self.lab.as_ref().filter(|_| i < SLOTS) {
+            return lab.decode(&bytes);
+        }
+        validate(i, &bytes)?;
+        Ok(bytes)
+    }
+}
+
 fn path(root: &Path, i: usize) -> PathBuf {
     root.join(if i == SLOTS { "options.sav".into() } else { format!("slot{}.sav", i + 1) })
 }
@@ -112,17 +128,22 @@ pub(crate) fn publish(path: &Path, expected: Option<&[u8]>, next: Option<&[u8]>)
     }
 }
 
-pub fn restore(root: &Path, slot: &str) -> Result<(), String> {
+pub fn restore(profile: &Profile, slot: &str, checkpoint: bool) -> Result<(), String> {
     let i = match slot {
         "1" => 0, "2" => 1, "3" => 2, "options" => SLOTS,
         _ => return Err("choose --restore-slot 1, 2, 3 or options".into()),
     };
-    let path = path(root, i);
+    if checkpoint && (profile.lab.is_none() || i == SLOTS) {
+        return Err("--recover-slot requires a Trilogy slot from 1 to 3".into());
+    }
+    let path = path(&profile.root, i);
     let lock = File::options().read(true).write(true).create(true).truncate(false)
         .open(sibling(&path, ".lock")).map_err(|e| e.to_string())?;
     lock.try_lock().map_err(|_| "another session is saving")?;
-    let bytes = read(&sibling(&path, ".bak")).map_err(|e| e.to_string())?.ok_or("no backup")?;
-    validate(i, &bytes)?;
+    let suffix = if checkpoint { ".checkpoint" } else { ".bak" };
+    let bytes = read(&sibling(&path, suffix)).map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("no {suffix} file for {slot}"))?;
+    profile.decode(i, bytes.clone())?;
     if let Some(old) = read(&path).map_err(|e| e.to_string())? {
         if old == bytes { return Ok(()) }
         write_new(&unique(&path, "before-restore"), &old).map_err(|e| e.to_string())?;
@@ -130,19 +151,73 @@ pub fn restore(root: &Path, slot: &str) -> Result<(), String> {
     replace(&path, &bytes, || Ok(())).map_err(|e| e.to_string())
 }
 
-pub fn load(root: &Path) -> Result<Vec<Vec<u8>>, String> {
+pub fn load(profile: &Profile) -> Result<Vec<Vec<u8>>, String> {
     (0..=SLOTS).map(|i| {
-        let p = path(root, i);
+        let p = path(&profile.root, i);
         let name = p.file_name().unwrap().to_string_lossy();
         let Some(bytes) = read(&p).map_err(|e| format!("{name} unreadable: {e}"))? else {
             return Ok(Vec::new());
         };
-        validate(i, &bytes).map_err(|e| format!("{name}: {e}. Check the backup."))?;
-        Ok(bytes)
+        profile.decode(i, bytes).map_err(|e| format!("{name}: {e}. Check the backup."))
     }).collect()
 }
 
+/// Track a completed lab crossing independently from the player's manual
+/// generation. Never capture the title placeholder, fades or an active event.
+#[derive(Default)]
+struct Recovery {
+    room: Option<(usize, i32)>,
+    old: [Option<Option<Vec<u8>>>; SLOTS],
+    pending: Option<(usize, Vec<u8>)>,
+}
+
+impl Recovery {
+    fn observe(&mut self, profile: &Profile, w: &wf_core::world::World) {
+        let Some(f) = &w.field else { return };
+        if f.area.world != wf_core::lab::WORLD || wf_core::menu::title::on_title(w) {
+            self.room = None;
+            return;
+        }
+        let i = w.saves.current as usize;
+        if i >= SLOTS || f.busy || f.arrival.is_some() || wf_core::menu::active(w)
+            || !matches!(f.mode, wf_core::field::Mode::Normal)
+        {
+            return;
+        }
+        let current = (i, f.area.area);
+        if self.room == Some(current) { return }
+        if self.old[i].is_none() {
+            self.old[i] = read(&sibling(&path(&profile.root, i), ".checkpoint")).ok();
+        }
+        if let Some((prior, area)) = self.room.replace(current) {
+            if prior == i && area != f.area.area {
+                let mut saves = Saves::default();
+                saves.set(i, Some(wf_core::menu::save::save_data(w, true)));
+                self.pending = Some((i, saves.slot_bytes(i)));
+            }
+        }
+    }
+
+    fn flush(&mut self, profile: &Profile) -> Result<(), String> {
+        let Some((i, bytes)) = &self.pending else { return Ok(()) };
+        let lab = profile.lab.as_ref().ok_or("wrong checkpoint profile")?;
+        let file = sibling(&path(&profile.root, *i), ".checkpoint");
+        let next = lab.encode(bytes)?;
+        if self.old[*i].is_none() {
+            self.old[*i] = Some(read(&file).map_err(|e| format!("checkpoint: {e}"))?);
+        }
+        let old = self.old[*i].as_ref().and_then(Option::as_deref);
+        if let Some(b) = old { lab.decode(b).map_err(|e| format!("checkpoint: {e}"))?; }
+        publish(&file, old, Some(&next)).map_err(|e| format!("checkpoint: {e}"))?;
+        self.old[*i] = Some(Some(next));
+        self.pending = None;
+        eprintln!("saved crossing checkpoint ({})", file.display());
+        Ok(())
+    }
+}
+
 pub struct Writer {
+    recovery: Recovery,
     last: u32,
     files: Vec<Vec<u8>>,
     failed: Option<u32>,
@@ -151,28 +226,43 @@ pub struct Writer {
 impl Writer {
     pub fn new(app: &App) -> Self {
         let (last, files) = wf_app::launcher::saves_of(app).unwrap_or_default();
-        Self { last, files, failed: None }
+        Self { last, files, failed: None, recovery: Recovery::default() }
     }
 
-    fn pending(&self, app: &App) -> Option<u32> {
+    fn pending(&mut self, profile: &Profile, app: &App) -> Option<u32> {
         let story = app.sim.as_any()?.downcast_ref::<wf_app::story::StorySim>()?;
         let generation = story.session.world.saves.generation;
-        (generation != self.last).then_some(generation)
+        if profile.lab.is_some() {
+            self.recovery.observe(profile, &story.session.world);
+        }
+        (generation != self.last || self.recovery.pending.is_some()).then_some(generation)
     }
 
-    fn commit(&mut self, root: &Path, generation: u32, files: Vec<Vec<u8>>) -> Result<(), String> {
+    fn commit(&mut self, profile: &Profile, generation: u32, files: Vec<Vec<u8>>) -> Result<(), String> {
         if self.files.len() != SLOTS + 1 || files.len() != self.files.len() {
             return Err("unexpected save layout".into());
         }
         for (i, bytes) in files.iter().enumerate() {
             if self.files[i] == *bytes { continue }
             if !bytes.is_empty() { validate(i, bytes)?; }
-            let p = path(root, i);
+            let p = path(&profile.root, i);
             let old = &self.files[i];
-            // Options have an in-memory default before their first disk write.
-            let absent = i == SLOTS && read(&p).map_err(|e| e.to_string())?.is_none();
-            let expected = (!old.is_empty() && !absent).then_some(old.as_slice());
-            publish(&p, expected, (!bytes.is_empty()).then_some(bytes.as_slice()))
+            // Compare decoded snapshots, then compare the exact bytes again
+            // under the file lock. A migrated slot keeps its original backup.
+            let disk = read(&p).map_err(|e| e.to_string())?;
+            let current = match &disk {
+                Some(b) => profile.decode(i, b.clone())?,
+                None if i == SLOTS => old.clone(),
+                None => Vec::new(),
+            };
+            if current != *old && current != *bytes {
+                return Err(format!("{} changed on disk, reopen the game", p.display()));
+            }
+            let encoded = match &profile.lab {
+                Some(lab) if i < SLOTS && !bytes.is_empty() => lab.encode(bytes)?,
+                _ => bytes.clone(),
+            };
+            publish(&p, disk.as_deref(), (!encoded.is_empty()).then_some(encoded.as_slice()))
                 .map_err(|e| format!("{}: {e}", p.file_name().unwrap().to_string_lossy()))?;
             self.files[i] = bytes.clone();
         }
@@ -181,8 +271,13 @@ impl Writer {
         Ok(())
     }
 
-    pub fn flush(&mut self, root: &Path, app: &App) -> Result<(), String> {
-        let Some(generation) = self.pending(app) else { return Ok(()) };
+    pub fn flush(&mut self, profile: &Profile, app: &App) -> Result<(), String> {
+        let Some(generation) = self.pending(profile, app) else { return Ok(()) };
+        self.recovery.flush(profile)?;
+        if generation == self.last {
+            self.failed = None;
+            return Ok(());
+        }
         let (_, files) = wf_app::launcher::saves_of(app).ok_or("missing story session")?;
         let sim = app.sim.as_any().and_then(|s| s.downcast_ref::<wf_app::story::StorySim>())
             .ok_or("missing story session")?;
@@ -191,17 +286,17 @@ impl Writer {
                 return Err(format!("slot {} failed to serialize", i + 1));
             }
         }
-        self.commit(root, generation, files)?;
-        eprintln!("saved the story slots ({})", root.display());
+        self.commit(profile, generation, files)?;
+        eprintln!("saved the story slots ({})", profile.root.display());
         Ok(())
     }
 
     /// During play, offer immediate retry once per failed generation. A pending
     /// save is retried on exit, which requires confirmation to discard it.
-    pub fn window_flush(&mut self, root: &Path, app: &App, leaving: bool) -> bool {
-        let Some(generation) = self.pending(app) else { return true };
+    pub fn window_flush(&mut self, profile: &Profile, app: &App, leaving: bool) -> bool {
+        let Some(generation) = self.pending(profile, app) else { return true };
         if !leaving && self.failed == Some(generation) { return false }
-        while let Err(error) = self.flush(root, app) {
+        while let Err(error) = self.flush(profile, app) {
             self.failed = Some(generation);
             eprintln!("Save failed: {error}");
             let prompt = if leaving {

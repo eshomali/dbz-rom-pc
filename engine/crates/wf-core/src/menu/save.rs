@@ -256,7 +256,8 @@ pub fn summary(w: &World, d: &SaveData) -> Summary {
     }
     Summary {
         exists: true,
-        chapter: chapter(&code, s),
+        chapter: w.data.field.as_ref().and_then(|f| f.lab.as_ref())
+            .map_or_else(|| chapter(&code, s), |lab| lab.chapter),
         area_name,
         minutes: (s.play_frames / 3600) as i32,
         party,

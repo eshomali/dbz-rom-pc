@@ -24,6 +24,7 @@ pub mod fixed;
 pub mod fx;
 pub mod geom;
 pub mod input;
+pub mod lab;
 pub mod menu;
 pub mod modkit;
 pub mod nodes;

@@ -291,6 +291,53 @@ fn step_code(packs: &Packs) {
     }
 }
 
+/// A lab session stays isolated even while its placeholder title world is up.
+pub fn lab_world(app: &crate::App) -> Option<&World> {
+    let w = app.sim.as_any()?.downcast_ref::<StorySim>()?.world();
+    w.data.field.as_ref()?.lab.as_ref()?;
+    Some(w)
+}
+
+pub(crate) fn lab_marker(w: &World) -> Option<(i32, i32, i32)> {
+    let field = w.field.as_ref()?;
+    if field.area.world != wf_core::lab::WORLD || !matches!(field.mode, wf_core::field::Mode::Normal)
+        || field.busy || wf_core::menu::active(w)
+    {
+        return None;
+    }
+    let index = field.area.area.checked_sub(1)? as usize;
+    let &(x, y) = w.data.field.as_ref()?.lab.as_ref()?.pads.get(index)?;
+    Some((x + 4, y + 4, if index == 0 { 1 } else { -1 }))
+}
+
+/// Outline the manual save zone and the direction to the other room.
+pub(crate) fn draw_marker(fb: &mut [u32], w: usize, h: usize, x: i32, y: i32, dir: i32) {
+    use wf_render::font::{draw_text, fill_rect, text_width};
+    let dark = 0xff08_2445;
+    let blue = 0xff29_b8ff;
+    for dx in [-1, 1] {
+        for dy in [-1, 1] {
+            let (a, b) = (x + dx * 19, y + dy * 19);
+            for (size, color) in [(4, dark), (2, blue)] {
+                let pad = size / 2;
+                fill_rect(fb, w, h, a - pad - 9 * dx.max(0), b - pad, 9 + size, size, color);
+                fill_rect(fb, w, h, a - pad, b - pad - 9 * dy.max(0), size, 9 + size, color);
+            }
+        }
+    }
+    let label = "X SAVE";
+    let half = text_width(label) / 2;
+    fill_rect(fb, w, h, x - half - 3, y + 24, half * 2 + 6, 11, dark);
+    draw_text(fb, w, h, x - half, y + 26, label, 0xffa1_edff);
+    for i in [40, 47] {
+        for (size, color) in [(4, dark), (2, 0xffff_ce46)] {
+            for j in -5i32..=5 {
+                fill_rect(fb, w, h, x + dir * (i - j.abs()) - size / 2, y + j - size / 2, size, size, color);
+            }
+        }
+    }
+}
+
 impl Sim for StorySim {
     fn lag_hint(&self) -> u32 {
         // an area load in the last step: the GBA's load length into that area (measured on the real route,
