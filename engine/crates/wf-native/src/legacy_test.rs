@@ -86,7 +86,7 @@ impl Run {
         self.ready();
         assert_eq!(self.hud().panel, Panel::Closed);
     }
-    fn complete(&mut self, goal: &legacy::Step, lab: &lab::Lab) {
+    fn complete(&mut self, goal: &legacy::Step, lab: &lab::Lab, route: &str) {
         travel::observe(self.world(), lab, goal.id);
         if goal.id == legacy::second::EXIT && self.world().story.ledger().unwrap().quests.contains_key("ii.cooler") {
             optional::probe(self, lab);
@@ -100,8 +100,11 @@ impl Run {
                 .map(|i| row(i).unwrap().value).collect::<Vec<_>>().join(","),
             _ => self.world().story.current.to_string(),
         };
-        eprintln!("Party {} {leaders}", goal.id);
+        if route != "escape" {
+            eprintln!("Party {} {leaders}", goal.id);
+        }
         let levels = |w: &World, when: &str| {
+            if route == "escape" { return }
             let s = &w.story;
             let team: Vec<_> = [0usize, 1, 4, 9, 10].iter()
                 .map(|&slot| {
@@ -136,8 +139,11 @@ impl Run {
         assert!(self.hud().near, "Unreachable {}", goal.id);
         self.hold(0, 6);
         art::approach(self.world(), goal);
+        let actor = art::actors(self.world(), true);
+        let before = story::before(self, lab, goal, route);
         self.press(A);
         assert_eq!(self.hud().panel, Panel::Talk);
+        assert_eq!(art::actors(self.world(), true), actor);
         if goal.level > 0 {
             self.fight(goal, lab);
         } else {
@@ -148,6 +154,9 @@ impl Run {
                 self.ready();
             }
         }
+        story::after(self, lab, goal, route, before);
+        let next = art::actors(self.world(), false);
+        eprintln!("R3 actors {route} {} {actor} {next}", goal.id);
         levels(self.world(), "out");
         economy::after(self, goal, payment);
         side_paths::after(self, goal, lab);
@@ -315,7 +324,7 @@ fn play(extend: bool) {
                 }
             }
         }
-        sim.complete(goal, lab);
+        sim.complete(goal, lab, if extend { "full" } else { "main" });
         wins += usize::from(goal.level != 0);
         goals += 1;
         assert_ne!(sim.hud().goal.map(|g| g.id), Some(goal.id));
@@ -417,7 +426,7 @@ fn play(extend: bool) {
             continue;
         }
         visits.insert(goal.room);
-        sim.complete(goal, lab);
+        sim.complete(goal, lab, "full");
         wins += usize::from(goal.level != 0);
         goals += 1;
         if goal.id == legacy::second::EXIT {
@@ -477,7 +486,7 @@ pub(super) fn direct(app: App, lab: &lab::Lab) -> Vec<u8> {
             assert_eq!(legacy::flight(&sim.world().story, goal.room, 2, 0, true)[2].name, "Town task");
         }
         story::town(&sim, goal.id);
-        sim.complete(goal, lab);
+        sim.complete(goal, lab, "direct");
         if goal.id == legacy::second::EXIT {
             let w = sim.world();
             assert!(wf_core::eras::has(&w.story, wf_core::eras::SECOND));
@@ -511,7 +520,7 @@ pub(super) fn deferred(app: App, lab: &lab::Lab) {
         assert_eq!(lab.decode(&lab.encode(&bytes).unwrap()).unwrap(), bytes);
         if let Some(goal) = h.goal {
             assert!(h.side);
-            sim.complete(goal, lab);
+            sim.complete(goal, lab, "deferred");
             wins += usize::from(goal.level != 0);
         } else if legacy::flight(&w.story, h.room, 2, 0, true)[2].count > 0 {
             sim.fly(2, 0);

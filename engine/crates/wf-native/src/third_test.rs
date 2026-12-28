@@ -122,6 +122,31 @@ fn roundtrip(lab: &lab::Lab, bytes: Vec<u8>) {
     assert_eq!(lab.decode(&encoded).unwrap(), bytes);
 }
 
+// Run the same scripted checkpoints from an independent Classic New Game.
+// Compare only the original nine slots and the low story flag bank. Reserve
+// stats, quest receipts, earned ranks and map visit history belong to each run.
+fn compare(trilogy: &StorySim, classic: &StorySim, scene: u16) {
+    let story = |sim: &StorySim| {
+        let s = &sim.world().story;
+        let party: Vec<_> = s.chars.iter().take(9).enumerate()
+            .filter_map(|(i, c)| c.in_party().then_some(i)).collect();
+        let flags: Vec<_> = (0..512).filter(|&i| s.flag(i)).collect();
+        serde_json::json!({"leader": s.current, "party": party, "flags": flags})
+    };
+    let actual = story(trilogy);
+    let reference = story(classic);
+    assert_eq!(actual, reference, "Classic party or story flag drift at scene {scene}");
+    let s = &trilogy.world().story;
+    let goku = &s.ledger().unwrap().roster[&wf_core::campaign::Fighter::Goku];
+    if !s.chars[0].skills.is_empty() {
+        assert_eq!(goku.loadout, s.chars[0].skills, "stale Goku loadout after {scene}");
+    }
+    assert!(goku.learned.contains_key(&20), "lost Super Saiyan at {scene}");
+    eprintln!("R3 classic {}", serde_json::json!({
+        "scene": scene, "guided": actual, "classic": reference,
+    }));
+}
+
 #[test]
 #[ignore = "requires installed packs for Classic and both Legacy campaigns"]
 fn play_third() {
@@ -184,14 +209,21 @@ fn play_third() {
     assert!(lab.encode(&bad.slot_bytes(0)).is_err(), "early Earth leader");
     gates::check(&mut sim);
     assert_eq!(sim.world().story, before);
+    let mut reference = launcher::story_sim(&packs, &[], None, a.seed).unwrap();
+    compare(&sim, &reference, 38);
     event(&mut sim, 102);
+    event(&mut reference, 102);
+    compare(&sim, &reference, 102);
     assert_eq!(sim.world().story.chars[0].skills.iter().filter(|&&m| m == 20).count(), 1);
     event(&mut sim, 103);
+    event(&mut reference, 103);
+    compare(&sim, &reference, 103);
     let s = &sim.world().story;
     assert!(s.flag(13) && eras::has(s, third::YEARS));
     assert_eq!(s.current, 1);
     assert!(s.chars[1].in_party() && !s.chars[0].in_party());
     assert_eq!(s.chars[1].rec.level, before.chars[1].rec.level);
+    assert_eq!(s.chars[1].rec.points, before.chars[1].rec.points);
     assert!(s.chars[1].skills.contains(&17));
     let mut saves = Saves::default();
     let field = save_data(sim.world(), true);
@@ -236,6 +268,8 @@ fn play_third() {
         }
         let level = sim.world().story.chars[1].rec.level;
         event(&mut sim, n);
+        event(&mut reference, n);
+        compare(&sim, &reference, n);
         let s = &sim.world().story;
         assert_eq!(s.chars[9], stored);
         assert!(
@@ -289,7 +323,11 @@ fn play_third() {
             214 => {
                 assert_eq!(s.current, 2);
                 let saved = sim.save_mem();
+                let other = reference.save_mem();
                 event(&mut sim, 218);
+                event(&mut reference, 218);
+                compare(&sim, &reference, 218);
+                reference.load_mem(&other);
                 let s = &sim.world().story;
                 assert_eq!(s.current, 5);
                 assert!(s.chars[2].skills.contains(&12) && s.chars[3].skills.contains(&12));
@@ -318,6 +356,7 @@ fn play_third() {
             _ => {}
         }
     }
+    drop(reference);
     // Endgame fixture. The two campaigns run the same unedited ending.
     for trilogy in [false, true] {
         let mut stock;

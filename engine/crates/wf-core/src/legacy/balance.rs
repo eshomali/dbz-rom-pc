@@ -45,7 +45,8 @@ pub enum Training {
 pub fn training(id: &str) -> Option<Training> {
     use Training::*;
     Some(match id {
-        "i.bridge.cross" => Personal(Goku, 5),
+        "i.bridge.cross" | "i.detour.nest" => Personal(Goku, 5),
+        "i.hfil.training" => Personal(Goku, 50),
         "i.rescue.home" => Personal(Goku, 10),
         "i.fruit" | "i.kai" => Personal(Goku, 30),
         "i.seal.east" => Personal(Goku, 70),

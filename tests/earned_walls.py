@@ -324,6 +324,8 @@ def verify(sources, binary, out):
         report["runs"][run] = dict(start=start, parent=owners[start], final=final, frames=frames,
                                    buttons=digest(cold / "buttons.txt"), directory=cold.name,
                                    saves={k: frame for k, (frame, _) in saves.items()})
+        if (cold / "r3.jsonl").is_file():
+            report["runs"][run]["r3"] = digest(cold / "r3.jsonl")
         for key, (frame, data) in saves.items():
             accepted.setdefault(key, data)
             owners.setdefault(key, dict(run=run, frame=frame))

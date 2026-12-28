@@ -64,7 +64,9 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
                 if entry.count > 0 { PAPER } else { 0xff8a98ab },
             );
         }
-        let footer = if options[row].name == "Shop" {
+        let footer = if legacy::encounters::recap(world).is_some() {
+            "ARROWS PICK   X GO   A SCENES   Z BACK".into()
+        } else if options[row].name == "Shop" {
             format!("{} Z    X BUY    Z BACK", world.story.zenie)
         } else {
             "ARROWS  PICK    X  GO    Z  BACK".into()
@@ -156,6 +158,41 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
         return;
     }
+    if let Panel::Dialogue { step, complete, page } = info.panel {
+        if let Some((label, line, pages)) = legacy::encounters::dialogue(world, step, complete, page) {
+            let x = width / 2 - 113;
+            let y = if hy > height - 67 { 25 } else { height - 64 };
+            frame(fb, x, y, 226, 61, accent);
+            text(fb, x + 7, y + 6, label, GOLD);
+            text(fb, x + 175, y + 6, &format!("{}/{}", page + 1, pages), ICE);
+            for (i, row) in line.lines().enumerate() {
+                text(fb, x + 7, y + 18 + 10 * i as i32, row, PAPER);
+            }
+            let help = if complete { "< > SCENE    X NEXT    Z BACK" } else { "X NEXT    Z BACK" };
+            text(fb, x + 7, y + 49, help, ICE);
+        }
+        return;
+    }
+    if let Panel::Meeting { n, page } = info.panel {
+        if let Some((name, line, pages)) = legacy::encounters::page(world, n, page) {
+            let x = width / 2 - 113;
+            let y = if hy > height - 60 { 25 } else { height - 57 };
+            frame(fb, x, y, 226, 53, accent);
+            text(fb, x + 7, y + 6, &format!("{name}  {}/{}", page + 1, pages), GOLD);
+            text(fb, x + 126, y + 6, if page + 1 == pages { "X CLAIM  Z BACK" } else { "X NEXT   Z BACK" }, ICE);
+            for (i, row) in line.lines().enumerate() {
+                text(fb, x + 7, y + 19 + 10 * i as i32, row, PAPER);
+            }
+        }
+        return;
+    }
+    if let Panel::Flare { since } = info.panel {
+        let x = width / 2 - 49;
+        frame(fb, x, 26, 98, 19, GOLD);
+        text(fb, x + 15, 31, "SOLAR FLARE", GOLD);
+        block(fb, x + 4, 41, 2 * 45_u32.saturating_sub(world.frame.wrapping_sub(since)) as i32, 2, PAPER);
+        return;
+    }
     if let Panel::Inspect { page, .. } = info.panel {
         if let Some(note) = legacy::travel::reading(world, &info) {
             let x = width / 2 - 113;
@@ -175,12 +212,20 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
             let x = width / 2 - 113;
             let y = if hy > height - 53 { 26 } else { height - 48 };
             let mut note = if y == 26 { y + 45 } else { y - 16 };
+            if legacy::encounters::approach(world).is_some() {
+                frame(fb, x, note, 226, 14, ICE);
+                text(fb, x + 7, note + 4, "A  Read conversation", ICE);
+                note += if y == 26 { 16 } else { -16 };
+            }
             if legacy::travel::can_walk_next(world, &info) {
                 frame(fb, x, note, 226, 14, ICE);
                 text(fb, x + 7, note + 4, "S+X  Finish here and walk", ICE);
                 note += if y == 26 { 16 } else { -16 };
             }
             if let Some(award) = legacy::balance::training(goal.id) {
+                let award = if goal.id == "i.fruit" && wf_core::eras::has(&world.story, "i.palace.escape") {
+                    legacy::balance::Training::Personal(wf_core::campaign::Fighter::Goku, 80)
+                } else { award };
                 use legacy::balance::Training;
                 let bonus = match award {
                     Training::Team(xp) => format!("Team +{xp} XP each"),

@@ -235,6 +235,27 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
             }
             if !two {
                 pack.source.push(index);
+                if let Some(bytes) = storage::read(&dir.join("dialogue.json")).map_err(|e| e.to_string())? {
+                    if wf_rom::sha1_hex(&bytes) != "56b0bcf67c0e2c4a4b17a0f88fbd98ab526f975a" {
+                        return Err("Legacy I dialogue differs from the US source".into());
+                    }
+                    pack.source.last_mut().unwrap()["dialogue"] =
+                        serde_json::from_slice(&bytes).map_err(|_| "Invalid Legacy I dialogue")?;
+                    if let Some(data) = storage::read(&dir.join("dialogue-index.json")).map_err(|e| e.to_string())? {
+                        if wf_rom::sha1_hex(&data) != "bb1af46d0ad435424682fd31929af655ac38052c" {
+                            return Err("Legacy I dialogue index differs from the US source".into());
+                        }
+                        pack.source.last_mut().unwrap()["dialogue_index"] =
+                            serde_json::from_slice(&data).map_err(|_| "Invalid Legacy I dialogue index")?;
+                        if let Some(ending) = storage::read(&dir.join("dialogue-ending.json")).map_err(|e| e.to_string())? {
+                            if wf_rom::sha1_hex(&ending) != "ce589d8397d04833afc533c85aa86e9b7b82c016" {
+                                return Err("Legacy I ending differs from the US source".into());
+                            }
+                            pack.source.last_mut().unwrap()["dialogue_ending"] =
+                                serde_json::from_slice(&ending).map_err(|_| "Invalid Legacy I ending")?;
+                        }
+                    }
+                }
                 // Optional presentation data comes from the same checked US
                 // cartridge. Keep the existing map/save fingerprints stable.
                 if let Some(bytes) = storage::read(&dir.join("field-notes.json")).map_err(|e| e.to_string())? {

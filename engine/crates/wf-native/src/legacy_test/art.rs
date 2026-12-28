@@ -24,6 +24,31 @@ fn drawn(w: &World, entity: usize, sprite: i32) -> u16 {
         })
 }
 
+// A prior objective's actor must leave even on a same-room handoff.
+// Compare the live field entities, not just the marker in the saved ledger.
+pub(super) fn actors(w: &World, render: bool) -> i32 {
+    let Some(h) = legacy::hud(w) else { return 0 };
+    let mut actual = w.ents.iter().enumerate().filter_map(|(i, e)| match &e.body {
+        wf_core::world::Body::Npc(n) if !e.removed => Some((i, n)),
+        _ => None,
+    });
+    if let Some(q) = h.goal.filter(|q| q.room == h.room && !h.combat && !h.won && q.icon != 0) {
+        let sheet = if w.data.sprite(legacy::art::FIRST_PLAYER).is_some() {
+            legacy::art::icon(q)
+        } else {
+            q.icon
+        };
+        let (i, n) = actual.next().unwrap_or_else(|| panic!("missing marker {}", q.id));
+        assert_eq!(n.a.sprite, Some(sheet), "wrong actor {}", q.id);
+        assert_eq!(Some((n.a.x >> 8, n.a.y >> 8)), h.at, "misplaced {}", q.id);
+        assert!(actual.next().is_none(), "extra actor {}", q.id);
+        if render { drawn(w, i, sheet); }
+        return sheet;
+    }
+    assert!(actual.next().is_none(), "stale actor in room {}", h.room);
+    0
+}
+
 pub(super) fn approach(w: &World, goal: &legacy::Step) {
     let i = w.player_idx(0).unwrap();
     let player = w.pl_ref(i);

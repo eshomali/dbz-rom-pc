@@ -1,6 +1,6 @@
 # Before Phase 8H · Repair and verification plan
 
-**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. [R1](R1.md) verified the tournament route and produced the [inventory and trace list](R1_INVENTORY.md). [R2 field repairs](R2.md) now have Windows checks for all three eras. Keep a working Windows build available throughout.
+**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. [R1](R1.md) verified the tournament route and produced the [inventory and trace list](R1_INVENTORY.md). [R2 field repairs](R2.md) have Windows checks for all three eras. [R3 story repairs](R3.md) are in progress. Keep a working Windows build available throughout.
 
 **Goal.** A player can follow the story, explore, earn upgrades, save and return in one campaign. The right people, skills, costumes, opponents, exits and consequences appear at the right time. All eras share the native Buu’s Fury combat and visual language. Keep Classic independently playable.
 
@@ -59,6 +59,8 @@ For every row test the wrong fighter, absent or reserve fighter, level −1, exa
 **Pass when** each real gate has a legal approach and exit, an available fighter and an earned route to its level. Record earliest arrival and the cost of training for each branch. When a threshold is always met at recruitment, explicitly make it a character or story check or retune a meaningful challenge and update the sign. Avoid a mandatory dependency on an unavailable fighter, a missed one-time reward or a map behind its own gate.
 
 ### R3 · Restore story logic, actors and consequences
+
+[Current R3 results and open checks](R3.md) track the work below against the R1 baseline. See [Legacy I](R3_I.md) for the remaining 95 conversation entries, [Legacy II Journal](R3_II.md) for all 43 topic comparisons, [events and actors](R3_EVENTS.md) for the corrected list counts and [Buu’s Fury](R3_NATIVE.md) for carry and recovery checks. Original scene playback and actor behavior still need verification.
 
 **I.** Reconcile 75 quests, 115 tasks and 160 actions in the [first-game audit](../tools/audit/story_first.py). Start with q12–15, q71 and q74, then trace XP-only q06 and q26 for actual skippability. Inspect all 24 dependencies, especially merged hand-ins. Trace the 127 conversation entries without callers among 988 entries in 80 sets. Start with sets 05, 06, 32, 33, 34, 71 and 72 and scenes 01 and 13. Link actor, conversation branch, camera, reward and follow-up. Reconcile the original 75 NPC and 208 enemy positions. Test before, during, after and on return.
 

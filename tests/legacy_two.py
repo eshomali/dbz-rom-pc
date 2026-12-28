@@ -95,8 +95,12 @@ def main(controls, source=None):
           story["chars"][0]["skills"] == [7, 15, 14] and story["chars"][0]["rec"]["level"] >= 60 and
           story["chars"][1]["rec"]["level"] >= 55, "Other World party")
     if "legacy.earned_xp" in earlier["progress"]["events"]:
+        # Older I slots predate the egg hand-in's five XP. Both retain
+        # their actual starting XP and earn the same 13,354 in II.
+        start_xp = earlier["story"]["chars"][0]["rec"]["xp"]
+        check(start_xp in (4500, 4505), "Use the full Legacy I test route")
         check([story["chars"][i]["rec"]["xp"] for i in (0, 1, 4, 9, 10)]
-              == [17854, 15124, 14067, 15178, 14597], "Wrong full-route XP distribution")
+              == [start_xp + 13354, 15124, 14067, 15178, 14597], "Wrong full-route XP distribution")
         check({k for k in book["rewards"] if k.startswith("catchup.")} ==
               {"catchup.era.i-to-ii.9", "catchup.ii.home.1", "catchup.ii.home.4", "catchup.ii.home.10"},
               "Automatic level grant outside recruitment")

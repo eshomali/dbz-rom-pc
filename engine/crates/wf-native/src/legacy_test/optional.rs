@@ -11,7 +11,7 @@ use wf_core::{
 
 // Independent of the room table and its sorting. Reordering two labels
 // must not silently remap an existing save's receipts.
-const PAGES: [&[u16]; 4] = [
+const PAGES: [&[u16]; 7] = [
     &[
         206, 33, 134, 56, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235,
         236, 237, 238, 239, 240, 241, 242, 1,
@@ -19,6 +19,9 @@ const PAGES: [&[u16]; 4] = [
     &[211, 291, 292, 293, 294, 295, 296, 297, 298],
     &[212, 213, 214],
     &[302, 303, 305, 306, 400, 401, 402, 403, 404, 196],
+    &[4, 48, 34, 57, 58, 62, 65, 66, 23, 24, 22, 208, 210],
+    &[144, 154, 156, 157, 45, 215, 216, 217, 195],
+    &[91, 97, 112, 116, 93, 123],
 ];
 
 fn select(sim: &mut Run, page: usize, index: usize) {
@@ -136,6 +139,12 @@ fn drill(sim: &mut Run, id: u16) {
 fn reject_forged(sim: &Run, lab: &lab::Lab) {
     for key in [
         "optional.0206",
+        "optional.66",
+        "optional.123",
+        "optional.93",
+        "optional.210",
+        "optional.45",
+        "optional.156",
         "optional.999",
         "optional.1",
         "optional.298",
@@ -148,6 +157,82 @@ fn reject_forged(sim: &Run, lab: &lab::Lab) {
         saves.set(0, Some(d));
         assert!(lab.encode(&saves.slot_bytes(0)).is_err(), "accepted {key}");
     }
+}
+
+// The four original pages are still replayed separately by tests/journal.py.
+// Branch here so the added inputs never change that recording or its slot.
+fn visit_pages(sim: &mut Run, lab: &lab::Lab, post: bool) {
+    let start = sim.app.sim.snapshot().unwrap();
+    let offset = sim.buttons.len();
+    let room = sim.hud().room;
+    for (page, index) in [(4, 2), (4, 3), (4, 4), (4, 5), (4, 6), (4, 7), (4, 9), (4, 10),
+                          (4, 11), (4, 12), (5, 2), (5, 3), (5, 4), (6, 1), (6, 2),
+                          (6, 3), (6, 4), (6, 5)] {
+        blocked(sim, page, index);
+    }
+    for (page, ids) in PAGES.iter().enumerate().skip(4) {
+        assert!(legacy::optional::PAGES[page].starts_with("Memories of "));
+        let mut order = (0..ids.len()).collect::<Vec<_>>();
+        // The three generators may be shut off in any order.
+        if post && page == 6 {
+            order = vec![0, 3, 4, 5, 2, 1];
+        }
+        for index in order {
+            let id = ids[index];
+            if !post && (215..=217).contains(&id) {
+                let choice = (id - 215) as usize;
+                assert_ne!(sim.world().story.current, [1, 10, 4][choice]);
+                blocked(sim, page, index);
+                sim.fly(4, choice);
+                assert_eq!(sim.world().story.current, [1, 10, 4][choice]);
+            }
+            let before = sim.world().story.clone();
+            let entry = journal(&before, page, index);
+            assert_eq!(entry.locked, None, "visit {id}");
+            if matches!(id, 97 | 112 | 123) {
+                let last = if post { id == 97 } else { id == 123 };
+                assert_eq!(entry.result.contains("barrier came down"), last);
+            }
+            assert!(entry.result.lines().count() <= 2);
+            assert!(entry.result.lines().all(|s| s.len() <= 33));
+            enter(sim, page, index, lab);
+            assert!(!legacy::optional::guest(sim.hud().room));
+            sim.press(A);
+            if !sequence(id).is_empty() {
+                drill(sim, id);
+            }
+            assert_eq!(sim.hud().panel, Panel::Found);
+            assert_eq!(earnings(&sim.world().story), earnings(&before));
+            if matches!(id, 4 | 66 | 217) {
+                back(sim, B, room);
+                assert_eq!(earnings(&sim.world().story), earnings(&before));
+                enter(sim, page, index, lab);
+                sim.press(A);
+                if !sequence(id).is_empty() {
+                    drill(sim, id);
+                }
+            }
+            back(sim, A, room);
+            let mut expected = before;
+            assert!(expected.ledger_mut().unwrap().rewards.insert(format!("optional.{id}")));
+            let after = &sim.world().story;
+            assert_eq!(after.current, expected.current);
+            assert_eq!(after.ledger().unwrap().quests, expected.ledger().unwrap().quests);
+            assert_eq!(earnings(after), earnings(&expected), "duplicate payout at {id}");
+            assert_eq!(journal(after, page, index).locked, Some("Complete"));
+            if page == 6 {
+                let count = [97, 112, 123].into_iter().filter(|id| {
+                    expected.ledger().unwrap().rewards.contains(&format!("optional.{id}"))
+                }).count();
+                assert_eq!(journal(after, page, index).progress, format!("{count}/3 off"));
+            }
+            reload(sim, lab);
+            blocked(sim, page, index);
+            eprintln!("R3 visit {id} map {} postgame {post} slot {} saved once", entry.map, expected.current);
+        }
+    }
+    assert!(sim.app.sim.restore(&start));
+    sim.buttons.truncate(offset);
 }
 
 pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
@@ -169,7 +254,7 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
     }
     cancel(sim, lab);
     let mut count = 0;
-    for (page, ids) in PAGES.iter().enumerate() {
+    for (page, ids) in PAGES.iter().enumerate().take(4) {
         for (index, &id) in ids.iter().enumerate() {
             match id {
                 33 => blocked(sim, 0, 4),
@@ -247,11 +332,13 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
                 reload(sim, lab);
             }
             blocked(sim, page, index);
+            eprintln!("R3 outing {id} map {} postgame {post} paid {payment} once", journal(&sim.world().story, page, index).map);
             if let Some(old)=prior {sim.fly(4,old);}
             count += 1;
         }
     }
     assert_eq!(count, 52);
+    visit_pages(sim, lab, post);
     if post {
         // Keep the paid collection through West City and the return to
         // Kame Island, including the first legal save after the crossing.

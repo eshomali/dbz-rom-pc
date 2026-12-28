@@ -52,7 +52,7 @@ pub fn look(s: &Story, form: i32) -> Option<i32> {
 
 /// Map both the field marker and the spawned enemy to the same sheet. In
 /// particular the melee AI must find an actual raw 5 before starting a swing.
-pub(super) fn icon(goal: &Step) -> i32 {
+pub fn icon(goal: &Step) -> i32 {
     match goal.id {
         "i.bubbles" => 1010,
         "i.gregory" => 1054,

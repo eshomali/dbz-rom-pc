@@ -195,7 +195,7 @@ pub const STORY: &[Step] = &[
         Actor(1),
         213,
         "Meet at the crater",
-        "Hold S to guard. Keep Raditz\nbusy while I take aim.",
+        "A+Backspace casts Solar Flare.\nKeep Raditz busy while I aim.",
     ),
     step(
         "i.raditz",
@@ -220,7 +220,7 @@ pub const STORY: &[Step] = &[
         Actor(0),
         491,
         "Escape the palace",
-        "King Kai is at the far end.\nDon't let her stop you.",
+        "Fight her or fly past.\nBackspace to escape.",
     )
     .fight(5),
     step(

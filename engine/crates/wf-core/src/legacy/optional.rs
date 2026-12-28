@@ -13,8 +13,11 @@ pub const PAGES: &[&str] = &[
     "38   Missing Namekians",
     "Sparring",
     "Trophies + Hercule",
+    "Memories of West City",
+    "Memories of friends",
+    "Memories of the barrier",
 ];
-const START: [usize; 5] = [0, 30, 39, 42, 52];
+const START: [usize; 8] = [0, 30, 39, 42, 52, 65, 74, 80];
 
 struct Stop(u16, usize, Point, &'static str);
 const STOPS: &[Stop] = &[
@@ -72,13 +75,54 @@ const STOPS: &[Stop] = &[
     Stop(196, 67, (280, 592), "Hercule   The finale"),
 ];
 
+// Keep all historical room numbers and the four original pages stable.
+// These are optional visits. They remember local hand-ins, never award a
+// second copy of a story item or mutate a native III quest flag.
+const VISITS: &[Stop] = &[
+    Stop(4, 20, (168, 240), "School book"),
+    Stop(48, 65, (296, 1200), "Parade food"),
+    Stop(34, 65, (296, 1200), "Parade music"),
+    Stop(57, 65, (280, 960), "Parade rendezvous"),
+    Stop(58, 90, (256, 368), "Mayor's request"),
+    Stop(62, 90, (256, 456), "Village report"),
+    Stop(65, 121, (112, 128), "Recover the city key"),
+    Stop(66, 90, (280, 376), "Return the city key"),
+    Stop(23, 160, (104, 136), "Bulma's order"),
+    Stop(24, 91, (216, 112), "Electronics exchange"),
+    Stop(22, 160, (104, 136), "Return the parts"),
+    Stop(208, 146, (144, 144), "Check the scouter"),
+    Stop(210, 155, (272, 240), "Industrial spy"),
+    Stop(144, 263, (104, 196), "Meet at the Lookout"),
+    Stop(154, 147, (488, 576), "Find Roshi"),
+    Stop(156, 149, (384, 136), "Bulma's workshop"),
+    Stop(157, 160, (200, 220), "Watch the broadcast"),
+    Stop(45, 149, (384, 136), "Check the radar"),
+    Stop(215, 294, (136, 88), "Roshi and Gohan"),
+    Stop(216, 294, (136, 88), "Roshi and Piccolo"),
+    Stop(217, 294, (136, 88), "Roshi and Vegeta"),
+    Stop(195, 261, (760, 416), "Dende after the Games"),
+    Stop(91, 218, (288, 512), "Survey the barrier"),
+    Stop(97, 219, (33, 173), "North generator"),
+    Stop(112, 241, (94, 135), "Ice generator"),
+    Stop(116, 252, (288, 304), "Collect three parts"),
+    Stop(93, 247, (304, 312), "Fit the parts"),
+    Stop(123, 252, (230, 381), "Lab generator"),
+];
+
+fn stops() -> impl Iterator<Item = &'static Stop> {
+    STOPS.iter().chain(VISITS)
+}
+fn stop(index: usize) -> &'static Stop {
+    if index < STOPS.len() { &STOPS[index] } else { &VISITS[index - STOPS.len()] }
+}
+
 pub fn maps() -> impl Iterator<Item = String> {
-    STOPS.iter().map(|p| format!("l2_{:03}", p.1))
+    stops().map(|p| format!("l2_{:03}", p.1))
 }
 
 pub(super) fn install(field: &mut FieldData, strings: &mut Vec<Vec<u16>>) -> Result<Vec<Target>, String> {
     let mut targets = vec![];
-    for (i, (stop, map)) in STOPS.iter().zip(maps()).enumerate() {
+    for (i, (stop, map)) in stops().zip(maps()).enumerate() {
         let area = (BASE + i + 1) as i32;
         let name_id = strings.len() as i64;
         strings.push(stop.3.encode_utf16().collect());
@@ -118,10 +162,10 @@ pub(super) fn install(field: &mut FieldData, strings: &mut Vec<Vec<u16>>) -> Res
     Ok(targets)
 }
 pub fn is_field(room: usize) -> bool {
-    (BASE..BASE + STOPS.len()).contains(&room)
+    (BASE..BASE + STOPS.len() + VISITS.len()).contains(&room)
 }
 pub fn guest(room: usize) -> bool {
-    is_field(room) && room >= BASE + START[3] + 4
+    (BASE + START[3] + 4..BASE + START[4]).contains(&room)
 }
 fn receipt(id: u16) -> String {
     format!("optional.{id}")
@@ -155,6 +199,35 @@ fn fighter(id: u16) -> Option<Fighter> {
 fn needs(s: &Story, id: u16) -> Option<&'static str> {
     let yes = |flag| has(s, flag);
     Some(match id {
+        4 if !done(s, "ii.home") => "Go home first",
+        48 if !done(s, "ii.meal") => "Finish the jungle rescue",
+        34 if !yes(48) => "Bring the parade food",
+        34 if !done(s, "ii.music") => "Find the missing record",
+        57 if !yes(34) => "Bring the parade music",
+        58 if !yes(57) => "Meet at the parade",
+        62 if !yes(58) => "Speak to the mayor",
+        62 if !done(s, "ii.dino") => "Defend the nest",
+        65 if !yes(62) => "Hear the village report",
+        66 if !yes(65) => "Visit the village",
+        23 if !done(s, "ii.cargo") => "Return the crates",
+        24 if !yes(23) => "Collect Bulma's order",
+        22 if !yes(24) => "Visit the electronics shop",
+        208 if !yes(22) => "Return with the parts",
+        210 if !yes(208) => "Check the scouter",
+        210 if !done(s, "ii.gravity") => "Defeat the intruder",
+        144 if !done(s, "ii.cure") => "Wait for Goku's recovery",
+        154 if !done(s, "ii.perfect") => "Face Perfect Cell",
+        156 | 157 if !yes(154) => "Find Roshi first",
+        157 if !done(s, "ii.broadcast") => "Hear Cell's challenge",
+        45 if !yes(156) => "Visit the workshop",
+        45 if !eras::has(s, "ii.radar") => "Meet Dende first",
+        215..=217 if !done(s, "ii.training.end") => "Finish training first",
+        195 if !done(s, "ii.victory") => "Win the Cell Games",
+        91 if !done(s, "ii.track") => "Reach the north pass",
+        97 | 112 | 116 if !yes(91) => "Survey the barrier",
+        116 if !done(s, "ii.trail") => "Reach the mountain trail",
+        93 if !yes(116) => "Collect all three parts",
+        123 if !yes(93) => "Fit the parts",
         206 if !done(s, "ii.city") => "Reach West City",
         33 | 134 | 56 | 218..=242 | 1 if !yes(206) => "Meet the researcher first",
         56 if !yes(134) => "Speak to the angler first",
@@ -194,7 +267,7 @@ pub(super) fn valid(s: &Story) -> bool {
         .all(|key| {
             eras::has(s, second::JOURNEY)
                 && key.parse::<u16>().is_ok_and(|id| {
-                    key == id.to_string() && STOPS.iter().any(|p| p.0 == id) && needs(s, id).is_none()
+                    key == id.to_string() && stops().any(|p| p.0 == id) && needs(s, id).is_none()
                 })
         })
 }
@@ -223,6 +296,15 @@ fn blocked(s: &Story, id: u16) -> Option<&'static str> {
     if let Some(reason) = travel::journal_lock(s, id) {
         return Some(reason);
     }
+    // The cleared campaign uses the preserved roster, as with the trophies.
+    if !eras::has(s, eras::SECOND) {
+        match id {
+            215 if s.current != Gohan.slot() as i32 => return Some("Bring Gohan"),
+            216 if s.current != Piccolo.slot() as i32 => return Some("Bring Piccolo"),
+            217 if s.current != Vegeta.slot() as i32 => return Some("Bring Vegeta"),
+            _ => {}
+        }
+    }
     if fighter(id).is_some_and(|who| !eras::has(s, eras::SECOND) && s.current != who.slot() as i32) {
         return Some("Select this fighter in Party");
     }
@@ -238,10 +320,40 @@ pub struct Entry {
     pub result: &'static str,
 }
 fn entry(s: &Story, n: usize, page: usize) -> Entry {
-    let &Stop(id, map, _, title) = &STOPS[n];
+    let &Stop(id, map, _, title) = stop(n);
     let title = if practice(s, id) { "Extra practice" } else { title };
     let result = match id {
         214 if practice(s, id) => "Up to 500 XP per contender\nbelow Lv 50. No repeat prize.",
+        // These markers revisit a past scene. A late visit cannot put an
+        // earlier speaker back into the present or reissue a story item.
+        4 => "Gohan found his school book.\nThere was still time to study.",
+        48 => "The food arrived for the parade.\nAll they needed was music.",
+        34 => "The music started.\nThe parade could begin.",
+        57 => "The way to Piccolo opened.\nThe mayor needed help.",
+        58 => "The mayor asked for help.\nThe village was in trouble.",
+        62 => "The village was safe.\nThe city key was still missing.",
+        65 => "You found the city key.\nIt belonged to the mayor.",
+        66 => "The mayor got the key back.\nThe search was over.",
+        23 => "Bulma needed a scouter part.\nShe wrote a note for the shop.",
+        24 => "The clerk took the note and\nhanded over the part.",
+        22 => "Bulma fitted the new part.\nThe scouter worked again.",
+        208 => "The scouter picked up a signal\nnear the gravity room.",
+        210 => "The intruder dropped a red\naccess card.",
+        144 => "Goku was back at the Lookout.\nThe chamber was ready.",
+        154 => "Roshi had news about Cell.\nBulma was in her workshop.",
+        156 => "Bulma checked the equipment\nin her workshop.",
+        157 => "The Briefs family watched Cell\nannounce the Games.",
+        45 => "Bulma checked the radar.\nIt tracked all seven signals.",
+        215 => "Gohan practiced Roshi's guard.\nStep in and guard your flank.",
+        216 => "Piccolo took Roshi's lesson.\nKeep your distance and turn.",
+        217 => "Vegeta drilled with Roshi.\nTime a strike after the dodge.",
+        195 => "Dende was at the Lookout\nafter the Cell Games.",
+        91 => "Three generators fed the wall.\nEach had its own controls.",
+        97 | 112 | 123 if [97, 112, 123].into_iter().all(|g| g == id || has(s, g)) =>
+            "All three generators went off.\nThe barrier came down.",
+        97 | 112 | 123 => "Three switches clicked off.\nThe generator went quiet.",
+        116 => "You collected the three parts,\none at a time.",
+        93 => "Each part went into place.\nThe lab controls were ready.",
         206 => "Find 25 Golden Capsules.\nThree come from local people.",
         33 => "Take the autograph to the fan.",
         134 => "The angler needs fresh bait.",
@@ -262,6 +374,11 @@ fn entry(s: &Story, n: usize, page: usize) -> Entry {
         0 => format!("{}/25 capsules", total(s, 218..=242)),
         1 => format!("{}/7 rescued", total(s, 291..=297)),
         2 => format!("{}/3 rounds", total(s, 212..=214)),
+        6 => format!("{}/3 off", [97, 112, 123].into_iter().filter(|&g| has(s, g)).count()),
+        4 | 5 => {
+            let group = &VISITS[START[page] - STOPS.len()..START[page + 1] - STOPS.len()];
+            format!("{}/{} memories", group.iter().filter(|p| has(s, p.0)).count(), group.len())
+        }
         _ if trophies(s) < 4 => format!("{}/4 trophies", trophies(s)),
         _ => format!("Hercule Lv {}", guest_level(s)),
     };
@@ -288,6 +405,14 @@ pub fn sequence(id: u16) -> &'static [u16] {
         212 => &[LEFT, RIGHT, A],
         213 => &[UP, LEFT, DOWN, A],
         214 => &[DOWN, RIGHT, A, UP, A],
+        97 => &[LEFT, UP, RIGHT],
+        112 => &[UP, RIGHT, DOWN],
+        116 => &[LEFT, A, UP, A, RIGHT, A],
+        93 => &[DOWN, A, LEFT, A, UP, A],
+        123 => &[RIGHT, DOWN, LEFT],
+        215 => &[UP, LEFT, A],
+        216 => &[DOWN, RIGHT, LEFT, A],
+        217 => &[RIGHT, UP, A, LEFT, A],
         400 => &[RIGHT, LEFT, A],
         401 => &[UP, DOWN, LEFT, A],
         402 => &[LEFT, UP, RIGHT, DOWN, A],
@@ -300,7 +425,7 @@ fn home(s: &Story) -> usize {
     current(s).and_then(|i| all_steps().nth(i)).map_or(0, |q| q.room)
 }
 pub(super) fn claim(w: &mut World, index: usize, from: AreaId, to: AreaId) {
-    let Some(stop) = STOPS.get(index) else { return };
+    let Some(stop) = stops().nth(index) else { return };
     let s = &mut w.story;
     let id = stop.0;
     if from.area != (BASE + index + 1) as i32 || to.area != (home(s) + 1) as i32 || blocked(s, id).is_some() {
@@ -363,7 +488,7 @@ pub(super) fn tick(w: &mut World) -> bool {
                 page,
                 index: (index + if k & UP != 0 { count - 1 } else { 1 }) % count,
             };
-        } else if k & A != 0 && blocked(&w.story, STOPS[n].0).is_none() {
+        } else if k & A != 0 && blocked(&w.story, stop(n).0).is_none() {
             let spot = lab.legacy.as_ref().unwrap().outings[n];
             let landing = if has(&w.story, 1) {
                 (spot.at.0 - 24, spot.at.1)
@@ -375,7 +500,7 @@ pub(super) fn tick(w: &mut World) -> bool {
         }
     } else {
         let n = h.room - BASE;
-        let moves = sequence(STOPS[n].0);
+        let moves = sequence(stop(n).0);
         match h.panel {
             Panel::Drill { step, since } => {
                 let pressed = k & (input::DPAD | A);

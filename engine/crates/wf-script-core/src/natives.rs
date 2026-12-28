@@ -1360,6 +1360,9 @@ fn skill_edit(w: &mut World, n: u8, c: i32, x: i32, y: i32) {
         }
     }
     let skills = cs.skills.clone();
+    // The pre-edit capture preserves removed moves. Publish the resulting
+    // loadout now, including the last skill replacement in a script.
+    wf_core::legacy::third::capture(&mut w.story);
     if let Some(i) = fighter_of(w, c) {
         w.pl(i).skills = skills.clone();
         wf_core::player::sync_skill_level(w, i);

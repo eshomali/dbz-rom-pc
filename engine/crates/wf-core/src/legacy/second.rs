@@ -239,8 +239,8 @@ pub const MAIN: &[Step] = &[
         "ii.gravity",
         155,
         846,
-        "Test the drive",
-        "Vegeta takes the controls.\nPush past the safety limit.",
+        "Stop the spy robot",
+        "A spy is after the drive!\nVegeta, take out that robot.",
     )
     .enemy(74)
     .fight(35),
@@ -386,7 +386,7 @@ pub const MAIN: &[Step] = &[
         265,
         156,
         "Wake Goku",
-        "The medicine worked. Goku\ncan rejoin the team.",
+        "The medicine worked. Goku\nwill train with Gohan next.",
     ),
     beat(
         "ii.first.chamber",

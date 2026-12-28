@@ -154,11 +154,14 @@ pub(super) fn reload(sim: &mut Run, lab: &lab::Lab) {
         loaded.step(&[0]);
     }
     let back = &loaded.world;
+    art::actors(back, false);
     let hud = legacy::hud(back).unwrap();
     assert_eq!(hud.room, h.room);
     assert_eq!(hud.goal.map(|q| q.id), h.goal.map(|q| q.id));
     assert_eq!(back.story.current, w.story.current);
     assert_eq!(back.story.ledger().unwrap().quests, w.story.ledger().unwrap().quests);
+    assert_eq!(back.story.ledger().unwrap().events, w.story.ledger().unwrap().events);
+    assert_eq!(back.story.ledger().unwrap().roster, w.story.ledger().unwrap().roster);
     assert_eq!(earnings(&back.story), earnings(&w.story));
     check_list(back);
     loaded.step(&[SELECT]);

@@ -679,6 +679,12 @@ pub fn ctx_player(w: &World, i: usize) -> Option<usize> {
 // ---- update ----------------------------------------------------------------------------------------------------
 
 pub fn update(w: &mut World, i: usize) {
+    // The guided Solar Flare holds living opponents, never their death scripts.
+    if w.field.as_ref().is_some_and(|f| matches!(f.journey, crate::legacy::Panel::Flare { .. }))
+        && crate::legacy::combat::casting(w, i) && w.en_ref(i).hp1024 > 0
+    {
+        return;
+    }
     {
         let e = w.en(i);
         e.shown_prev = (e.ea.pos.raw, e.ea.pos.frame);

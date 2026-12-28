@@ -10,6 +10,42 @@ use std::{
 use wf_app::story::StorySim;
 use wf_core::{content::GRID, legacy};
 
+// Keep the original frame stream byte-for-byte comparable. The small
+// change log preserves the persistent party even during temporary removals.
+#[derive(Default)]
+struct Carry {
+    credits: bool,
+    last: Option<(i32, Vec<i32>, Vec<i32>, Vec<i32>, wf_core::story::CharState)>,
+}
+impl Carry {
+    fn record(&mut self, app: &App, frame: usize, file: &mut impl Write) {
+        let sim = app.sim.as_any().unwrap().downcast_ref::<StorySim>().unwrap();
+        let s = &sim.world().story;
+        let Some(member) = s.ledger().and_then(|b| b.roster.get(&wf_core::campaign::Fighter::Goku)) else {
+            return;
+        };
+        let Some(future) = s.chars.get(9) else { return };
+        let points = s.chars[1].rec.points;
+        let visible = &s.chars[0].skills;
+        let known = || member.learned.keys().copied();
+        let credits = wf_core::eras::has(s, legacy::third::CREDITS);
+        if self.credits == credits && self.last.as_ref().is_some_and(|(p, v, l, k, f)|
+            *p == points && v == visible && l == &member.loadout
+                && k.iter().copied().eq(known()) && f == future)
+        {
+            return;
+        }
+        let skills = known().collect::<Vec<_>>();
+        let row = json!({
+            "frame": frame, "gohan_points": points, "goku_visible": visible,
+            "goku_loadout": member.loadout, "goku_known": skills, "future": future, "credits": credits,
+        });
+        writeln!(file, "{row}").unwrap();
+        self.credits = credits;
+        self.last = Some((points, visible.clone(), member.loadout.clone(), skills, future.clone()));
+    }
+}
+
 fn observe(app: &App, frame: usize, mask: u16, prev: u16) -> Value {
     let sim = app
         .sim
@@ -169,6 +205,8 @@ fn trace_story() {
     let mut app = make_app(&a, load_packs(&a).unwrap()).unwrap();
     let mut writer = storage::Writer::new(&app);
     let mut log = io::BufWriter::new(fs::File::create_new(dir.join("trace.jsonl")).unwrap());
+    let mut carry = Carry::default();
+    let mut history = io::BufWriter::new(fs::File::create_new(dir.join("r3.jsonl")).unwrap());
     let (mut frame, mut prev) = (0, 0);
     let mut row = observe(&app, 0, 0, 0);
     println!("R1 {row}");
@@ -199,12 +237,14 @@ fn trace_story() {
                     frame += 1;
                     writer.flush(&a.profile, &app).unwrap();
                     row = observe(&app, frame, mask, prev);
+                    carry.record(&app, frame, &mut history);
                     writeln!(log, "{row}").unwrap();
                     prev = mask;
                 }
             }
         }
         log.flush().unwrap();
+        history.flush().unwrap();
         println!("R1 {row}");
         io::stdout().flush().unwrap();
     }

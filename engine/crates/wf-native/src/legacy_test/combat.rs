@@ -116,6 +116,7 @@ impl Run {
         let wallet = s.zenie;
         self.press(A);
         self.ready();
+        story::flash(self, id);
         for n in 0..count {
             let w = self.world();
             let i = check_spawn(w, goal, n, initial);

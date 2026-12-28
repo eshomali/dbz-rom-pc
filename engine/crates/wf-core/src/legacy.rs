@@ -3,6 +3,7 @@
 pub mod art;
 pub mod balance;
 pub mod combat;
+pub mod encounters;
 mod install;
 mod journey;
 pub mod optional;
@@ -71,6 +72,8 @@ pub struct Route {
     targets: Vec<Target>,
     rounds: Vec<Target>,
     outings: Vec<Target>,
+    meetings: Vec<encounters::Meeting>,
+    conversations: Vec<[Vec<String>; 2]>,
     network: travel::Network,
     extended: bool,
 }
@@ -90,6 +93,9 @@ pub enum Change {
     Buy(usize),
     Depart,
     Home,
+    Meet(usize),
+    FinishMeeting(usize),
+    Escape,
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Panel {
@@ -105,6 +111,9 @@ pub enum Panel {
     Found,
     Fade(Change),
     Inspect { zone: usize, page: usize },
+    Meeting { n: usize, page: usize },
+    Flare { since: u32 },
+    Dialogue { step: usize, complete: bool, page: usize },
 }
 pub fn enabled(d: &GameData) -> bool {
     d.field
@@ -281,8 +290,15 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     if !safe(s)
         || optional::is_field(room)
         || !optional::valid(s)
+        || !encounters::valid(s)
         || !eras::has(s, eras::START)
         || (!third && !s.valid_party())
+        || (!third && other_world(s) != matches!(room, 3 | 10..=15))
+        || (!third && confined(s) && if two {
+            room != second::room(324) && room != second::room(325)
+        } else {
+            room != 30
+        })
         || s.chars.len() != 10 + usize::from(done(s, "ii.home"))
         || (!eras::has(s, eras::SECOND) && !unlocked(s, room) && !travel::can_save(s, room))
     {
@@ -306,7 +322,11 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     if hero.learned.contains_key(&15) != done(s, "i.beam")
         || hero.learned.contains_key(&20) != done(s, "i.rage")
         || eras::has(s, "i.rage") != done(s, "i.rage")
+        || eras::has(s, "i.restored") != done(s, "i.restore")
+        || eras::has(s, "i.palace.escape") && !done(s, "i.princess")
         || hero.restriction.is_some() != (done(s, "i.ginyu") && !done(s, "i.restore"))
+        || hero.restriction.as_ref().is_some_and(|r|
+            r.until != "i.restored" || r.blocked != [15] || r.restore_form.is_some())
         || !third
             && ((s.chars[0].form == 2) != (chapter(s) == 1)
                 || !matches!(s.chars[0].form, 0 | 2) && !(s.chars[0].form == 3 && done(s, "i.rage")))
@@ -392,6 +412,11 @@ fn reward(w: &mut World, i: usize) {
         s.add_zenie(balance::SIDE_Z)
     }
     balance::grant(s, goal.id, &w.data, &mut w.rng);
+    if goal.id == "i.fruit" && eras::has(s, "i.palace.escape") {
+        // A player who flew past the palace earns the missing training XP
+        // by rescuing the spirits in HFIL, never from a phantom kill.
+        balance::grant(s, "i.hfil.training", &w.data, &mut w.rng);
+    }
     if eras::has(s, second::JOURNEY) {
         journey::reward(s, goal.id, &w.data, &mut w.rng);
     }
@@ -501,6 +526,16 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
             }
         }
         Change::Journal => {}
+        Change::Meet(n) => encounters::arrive(w, n, from, to, false),
+        Change::FinishMeeting(n) => encounters::arrive(w, n, from, to, true),
+        Change::Escape => {
+            if let Some(i) = active.filter(|&i| all_steps().nth(i).unwrap().id == "i.princess") {
+                if from.area == 12 && to.area == 13 && safe(s) {
+                    s.event("i.palace.escape");
+                    reward(w, i);
+                }
+            }
+        }
         Change::Claim(index) => optional::claim(w, index, from, to),
         Change::Leader(id) => journey::choose(s, id),
         Change::Buy(item) => journey::buy(s, item),
@@ -627,6 +662,10 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         side,
         option(3, "Revisit", &previous),
     ];
+    let meetings = encounters::choices(s);
+    if !meetings.is_empty() {
+        rows.push(option(4, "Meet", &meetings));
+    }
     if post {
         rows.push(option(4, "Return", &[("West City", Change::Home, room)]));
     } else if base != 0 {
@@ -747,13 +786,30 @@ pub(crate) fn tick(w: &mut World) {
     }
     let Some(h) = hud(w) else { return };
     if h.combat {
-        w.input[0].pressed &= !input::SELECT;
+        encounters::combat(w, &h);
         return;
     }
     let prev = h.panel;
     let mut panel = prev;
     match prev {
         Panel::Journal { .. } | Panel::Found | Panel::Drill { .. } => return,
+        Panel::Dialogue { step, complete, page } => {
+            panel = encounters::read(w, step, complete, page, k);
+        }
+        Panel::Flare { .. } => panel = Panel::Closed,
+        Panel::Meeting { n, page } => {
+            if k & input::B != 0 {
+                panel = Panel::Closed;
+            } else if k & input::A != 0 {
+                if encounters::page(w, n, page + 1).is_some() {
+                    panel = Panel::Meeting { n, page: page + 1 };
+                } else {
+                    w.input[0] = Default::default();
+                    fade(w, Change::FinishMeeting(n), h.room, h.hero);
+                    return;
+                }
+            }
+        }
         Panel::Closed if h.won && k & input::A != 0 => {
             advance(w, &h);
             return;
@@ -764,11 +820,23 @@ pub(crate) fn tick(w: &mut World) {
             && travel::reading(w, &h).is_some() => {
             panel = Panel::Inspect { zone: travel::reading(w, &h).unwrap().zone, page: 0 }
         }
+        Panel::Closed if k & input::A != 0 && w.input[0].held & input::L != 0
+            && encounters::nearby(w, &h).is_some() => {
+            panel = Panel::Meeting { n: encounters::nearby(w, &h).unwrap(), page: 0 };
+        }
         Panel::Inspect { .. } => panel = travel::turn_page(w, &h, k),
         Panel::Closed if k & input::A != 0 && travel::take(w, &h) => return,
         Panel::Closed if h.near && k & input::A != 0 => panel = Panel::Talk,
         Panel::Closed | Panel::Fade(_) => return,
         Panel::Talk => {
+            if k & input::L != 0 && encounters::approach(w).is_some() {
+                panel = encounters::approach(w).unwrap();
+            } else if k & input::SELECT != 0 && h.goal.is_some_and(|q| q.id == "i.princess") {
+                w.input[0] = Default::default();
+                let pad = w.data.field.as_ref().unwrap().lab.as_ref().unwrap().pads[12];
+                fade(w, Change::Escape, 12, pad);
+                return;
+            }
             if k & input::B != 0 {
                 panel = Panel::Closed
             } else if k & input::A != 0 {
@@ -779,7 +847,9 @@ pub(crate) fn tick(w: &mut World) {
         Panel::Flight { row, choice } => {
             let rows = flight(&w.story, h.room, row, choice, h.extended);
             let opt = rows[row];
-            if k & (input::SELECT | input::B) != 0 {
+            if k & input::L != 0 && encounters::recap(w).is_some() {
+                panel = encounters::recap(w).unwrap();
+            } else if k & (input::SELECT | input::B) != 0 {
                 panel = Panel::Closed
             } else if k & (input::UP | input::DOWN) != 0 {
                 panel = Panel::Flight {
@@ -817,7 +887,9 @@ pub(crate) fn tick(w: &mut World) {
                         return;
                     }
                     let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
-                    let p = if row == 0 {
+                    let p = if let Change::Meet(n) = change {
+                        lab.legacy.as_ref().unwrap().meetings[n].at
+                    } else if row == 0 {
                         current(&w.story).map_or(lab.pads[room], |i| {
                             let spot = lab.legacy.as_ref().unwrap().targets[i];
                             // Land within interaction range. A battle still starts
