@@ -37,6 +37,14 @@ def main():
     out = ROOT / "checks" / ("one-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     out.mkdir()
     print("Isolated run", out, flush=True)
+    # The north magazine used to intercept X at the island's save point.
+    pad_profile = out / "pad-profile"
+    rest = "E3,N6,D3,N6,A3,N148"
+    play(pad_profile, "island-pad", QUICK, f"N155,{SEARCH},{rest},{SAVE},N100")
+    island = read(pad_profile / "saves/legacy-one/slot1.sav", "i.area.00")
+    check(island["progress"]["quests"].get("i.island.north") == "active",
+          "Saving must not collect a nearby item")
+
     profile = out / "profile"
     slot = profile / "saves/legacy-one/slot1.sav"
     checkpoint = slot.with_suffix(".sav.checkpoint")
@@ -73,7 +81,15 @@ def main():
         doc = read(final, "ii.future.training")
         check(doc["history"] == ["era.i-to-ii"] and doc["story"]["current"] == 9, "Future leader")
         check(doc["story"]["zenie"] == 215, "Side rewards or crossing bonus")
-        check(set(doc["progress"]["quests"].values()) == {"complete"}, "Unfinished quests")
+        check(len(doc["progress"]["quests"]) == 84 and
+              set(doc["progress"]["quests"].values()) == {"complete"}, "Unfinished quests")
+        check(any(r["field"]["area"] == "i.area.30" and r["players"][0]["skills"] == [7]
+                  for r in rows if r["field"] and r["players"]), "Body swap failed to block the beam")
+        check(any(r["field"]["area"] == "i.area.40" and 15 in r["players"][0]["skills"]
+                  for r in rows if r["field"] and r["players"]), "Beam was not restored")
+        check(all(20 not in r["players"][0]["skills"] for r in rows
+                  if r["field"] and r["players"] and r["field"]["area"] < "i.area.40"),
+              "Super Saiyan learned too early")
         check({0, 2, 3, 21} <= {r["players"][0]["form"] for r in rows if r["players"]}, "Forms")
         check(all(r["field"] for r in rows), "Unexpected title screen")
         saved = final.read_bytes()

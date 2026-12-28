@@ -67,7 +67,7 @@ fn anchor(pack: &Campaign, goal: &Step) -> Result<Point, String> {
 
 // Choose a real strip of passable tiles. A scripted landing must never put
 // the player behind a solid wall or on top of a moving enemy.
-fn nearest(col: &MapCollision, (ax, ay): Point, run: i32) -> Result<Point, String> {
+fn nearest(col: &MapCollision, (ax, ay): Point, run: i32, avoid: &[Point]) -> Result<Point, String> {
     let w = col.world_w / 8;
     let h = col.world_h / 8;
     if !(4..=256).contains(&w)
@@ -82,7 +82,13 @@ fn nearest(col: &MapCollision, (ax, ay): Point, run: i32) -> Result<Point, Strin
     for y in 1..h - 1 {
         for x in 1 + run..w - 2 {
             let d = (x * 8 - ax).pow(2) + (y * 8 - ay).pow(2);
-            if d >= distance {
+            // X operates both a save pad and a nearby objective. Leave
+            // room for the full 15 px pad radius, even on the closest edge.
+            if d >= distance
+                || avoid
+                    .iter()
+                    .any(|&(tx, ty)| (x * 8).abs_diff(tx) <= REACH + 15 && (y * 8).abs_diff(ty) <= REACH + 15)
+            {
                 continue;
             }
             if (y - 1..=y + 1)
@@ -151,11 +157,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             return Err("Expected a 2D map".into());
         }
         let col = field.collision(m);
-        let (x, y) = nearest(&col, room.spawn, 0)?;
-        pads.push((x, y));
-        let mut save = pad(0, x, y, TriggerKind::SavePoint("s011".into()));
-        save.cond = Cond::FlagClear(COMBAT);
-        let mut objects = vec![save];
+        let mut objects = Vec::new();
+        let mut occupied = Vec::new();
         for (i, goal) in steps.iter().enumerate().filter(|(_, g)| g.room == index) {
             let p = anchor(pack, goal)?;
             let run = if goal.level > 0 { 10 } else { 6 };
@@ -165,13 +168,14 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                     if r < 6 && goal.level > 0 {
                         return None;
                     }
-                    let pos = nearest(&col, p, r).ok()?;
+                    let pos = nearest(&col, p, r, &[]).ok()?;
                     if r > 4 && goal.level == 0 && (pos.0.abs_diff(p.0) > 88 || pos.1.abs_diff(p.1) > 88) {
                         return None;
                     }
                     Some((pos, r * 8))
                 })
                 .ok_or_else(|| format!("No approach for {}", goal.id))?;
+            occupied.push((x, y));
             targets[i] = Target {
                 at: (x, y),
                 landing: (x - stride, y),
@@ -205,6 +209,11 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 ));
             }
         }
+        let (x, y) = nearest(&col, room.spawn, 0, &occupied)?;
+        pads.push((x, y));
+        let mut save = pad(0, x, y, TriggerKind::SavePoint("s011".into()));
+        save.cond = Cond::FlagClear(COMBAT);
+        objects.insert(0, save);
         let area = index as i32 + 1;
         let name_id = strings.len() as i64;
         strings.push(room.name.encode_utf16().collect());

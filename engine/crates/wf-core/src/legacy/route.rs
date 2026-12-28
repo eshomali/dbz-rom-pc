@@ -133,7 +133,7 @@ pub const STORY: &[Step] = &[
         Actor(0),
         61,
         "Clear the landing site",
-        "Strike up close. Use a ki\nblast when the path is clear.",
+        "X punches up close. Use Z\nfor a ki blast at range.",
     )
     .fight(1),
     step(
@@ -190,7 +190,7 @@ pub const STORY: &[Step] = &[
         Actor(1),
         213,
         "Meet at the crater",
-        "Keep Raditz busy. Guard when\nhe closes in. I'll take aim.",
+        "Hold S to guard. Keep Raditz\nbusy while I take aim.",
     ),
     step(
         "i.raditz",
@@ -298,7 +298,7 @@ pub const STORY: &[Step] = &[
         Approach,
         0,
         "Finish your training",
-        "Kamehameha is ready. Your\nfriends have called you back.",
+        "A selects Kamehameha.\nZ fires it. Time to return!",
     ),
     step(
         "i.revive",

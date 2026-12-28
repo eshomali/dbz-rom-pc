@@ -21,6 +21,7 @@ use route::{Anchor, SIDES, STORY};
 pub use route::{CHAPTERS, NAMES};
 
 pub const ID: &str = "legacy-one";
+const REACH: u32 = 28;
 const COMBAT: i32 = 10100;
 const WON: i32 = 10101;
 const fn shown(i: usize) -> i32 {
@@ -417,7 +418,7 @@ pub fn hud(w: &World) -> Option<Hud> {
     let a = &w.pl_ref(w.player_idx(0)?).a;
     let hero = (a.x >> 8, a.y >> 8);
     let pad = *lab.pads.get(room)?;
-    let near = at.is_some_and(|(x, y)| hero.0.abs_diff(x) <= 28 && hero.1.abs_diff(y) <= 28);
+    let near = at.is_some_and(|(x, y)| hero.0.abs_diff(x) <= REACH && hero.1.abs_diff(y) <= REACH);
     Some(Hud {
         goal,
         room,

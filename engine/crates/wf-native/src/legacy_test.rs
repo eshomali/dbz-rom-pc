@@ -218,6 +218,13 @@ fn play_legacy_one() {
         }
         sim.fly(0, 0);
         assert_eq!(sim.hud().room, goal.room);
+        let tracked = sim.hud();
+        let (x, y) = tracked.at.unwrap();
+        assert!(
+            tracked.pad.0.abs_diff(x) > 43 || tracked.pad.1.abs_diff(y) > 43,
+            "Save point overlaps {}",
+            goal.id
+        );
         for _ in 0..80 {
             if sim.hud().near {
                 break;
