@@ -519,7 +519,7 @@ fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
 /// the mod folders this run loads: `<content>/mods/*` (unless `--no-mods`, minus the ones disabled in Settings), then
 /// the `--mod` folders
 fn mod_list(a: &Args) -> Vec<PathBuf> {
-    if a.campaign == wf_core::samples::ID {
+    if matches!(a.campaign.as_str(), wf_core::samples::ID | wf_core::era_test::ID) {
         return vec![a.content.join("legacy-samples"), a.content.join("legacy-overrides")];
     }
     let off = load_settings(&a.data).disabled_mods;
@@ -1264,6 +1264,15 @@ impl Shell {
                     }
                 }
                 let (vw, vh) = (f.view_w as usize, f.view_h as usize);
+                if let Some(slot) = r.saves.checkpoint_notice() {
+                    let label = format!("Checkpoint  /  Slot {slot}");
+                    let width = font::text_width(&label);
+                    let x = vw as i32 - width - 9;
+                    let fb = &mut r.app.renderer.fb;
+                    font::fill_rect(fb, vw, vh, x - 4, 4, width + 8, font::LINE + 4, 0xFF10_2136);
+                    font::fill_rect(fb, vw, vh, x - 4, 4, 2, font::LINE + 4, 0xFF78_EEDF);
+                    font::draw_text(fb, vw, vh, x, 6, &label, 0xFFFF_FFE8);
+                }
                 r.menu.draw(&r.app.packs, &mut r.app.renderer.fb, vw, vh, &r.bindings);
                 r.replay_menu.draw(&r.app.packs, &mut r.app.renderer.fb, vw, vh);
                 r.online.draw(&mut r.app, vw, vh);
@@ -1399,7 +1408,9 @@ impl ApplicationHandler for Shell {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title(if self.args.campaign == wf_core::samples::ID {
+            .with_title(if self.args.campaign == wf_core::era_test::ID {
+                "Era Test  |  Staged finales  |  X interact  |  Enter menu"
+            } else if self.args.campaign == wf_core::samples::ID {
                 "Legacy Trials  |  X interact  |  Z blast  |  Enter menu"
             } else if self.args.profile.lab.is_some() {
                 "Trilogy Lab  |  X saves  |  Right out, left back"

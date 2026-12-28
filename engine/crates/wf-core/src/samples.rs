@@ -129,7 +129,7 @@ fn point(v: &Value) -> Result<[i32; 2], String> {
     serde_json::from_value(v.clone()).map_err(|_| "invalid sample position".into())
 }
 
-pub fn install(data: &mut GameData, source: &[Value]) -> Result<(), String> {
+pub fn install(data: &mut GameData, source: &[Value], era_test: bool) -> Result<(), String> {
     if source.len() != 3 || data.field.is_none() || data.menu.is_none() {
         return Err("missing sample inputs".into());
     }
@@ -183,15 +183,25 @@ pub fn install(data: &mut GameData, source: &[Value]) -> Result<(), String> {
     let menu = Arc::make_mut(data.menu.as_mut().unwrap());
     let strings = &mut menu.text.strings;
     let chapter = strings.len() as i32;
-    strings.push("Legacy Trials".encode_utf16().collect());
+    if era_test {
+        for name in crate::era_test::CHAPTERS {
+            strings.push(name.encode_utf16().collect());
+        }
+    } else {
+        strings.push("Legacy Trials".encode_utf16().collect());
+    }
     let mut goals = vec![];
-    for text in LABELS {
+    for text in LABELS
+        .into_iter()
+        .chain(crate::era_test::LABELS.into_iter().filter(|_| era_test))
+    {
         goals.push(u16::try_from(strings.len()).map_err(|_| "too many menu strings")?);
         strings.push(text.encode_utf16().collect());
     }
     let start = (216, 236);
     field.lab = Some(Installed {
         samples: true,
+        era_test,
         chapter,
         goals,
         xp,
@@ -285,7 +295,7 @@ pub fn install(data: &mut GameData, source: &[Value]) -> Result<(), String> {
     Ok(())
 }
 
-fn complete(s: &mut Story, i: usize) -> bool {
+pub(crate) fn complete(s: &mut Story, i: usize) -> bool {
     let Some(book) = s.ledger_mut() else { return false };
     if !book.finish(GOALS[i], Quest::Complete) {
         return false;
@@ -307,7 +317,7 @@ pub fn history(s: &Story) -> Vec<&'static str> {
 }
 
 pub fn talk(w: &mut World, event: i32) -> i32 {
-    if !active(&w.data) {
+    if !active(&w.data) || w.field.as_ref().is_none_or(|f| f.area.world != WORLD) {
         return event;
     }
     match event {
@@ -318,6 +328,13 @@ pub fn talk(w: &mut World, event: i32) -> i32 {
                 crate::field::spawn_map_object(w, ENCOUNTER, true);
             }
             800
+        }
+        803 if crate::era_test::enabled(&w.data) => {
+            w.story
+                .ledger_mut()
+                .unwrap()
+                .finish(crate::era_test::OPTIONAL, Quest::Complete);
+            803
         }
         804 if done(&w.story, 5) => {
             if complete(&mut w.story, 6) {
@@ -334,7 +351,7 @@ pub fn talk(w: &mut World, event: i32) -> i32 {
 }
 
 pub fn defeated(w: &mut World, area: i32, placement: ObjRef) {
-    if placement != ENCOUNTER || !active(&w.data) {
+    if placement != ENCOUNTER || !active(&w.data) || w.field.as_ref().is_none_or(|f| f.area.world != WORLD) {
         return;
     }
     match area {
@@ -353,6 +370,11 @@ pub fn action(w: &mut World) -> Option<String> {
     let room = w.field.as_ref()?.area.area;
     let (area, x, y) = match room {
         2 if !done(&w.story, 1) => return Some("s806".into()),
+        2 if crate::era_test::enabled(&w.data) && crate::eras::has(&w.story, crate::eras::RETURNED) => {
+            let (x, y) = crate::eras::SNAKE_WAY;
+            crate::field::warp_fade_slow(w, 1, 1, 1, x, y);
+            return None;
+        }
         2 => (3, 200, 664),
         3 if !done(&w.story, 3) => return Some("s807".into()),
         3 if done(&w.story, 6) => (1, 216, 236),
@@ -410,12 +432,8 @@ pub fn leader(s: &Story) -> Option<&'static str> {
         _ => None,
     }
 }
-pub fn valid(s: &Story, index: usize) -> bool {
+pub(crate) fn ordered(s: &Story, n: usize) -> bool {
     let Some(l) = s.ledger() else { return false };
-    if !s.valid_party() || s.chars.len() != 10 || !l.roster.contains_key(&Fighter::Goku) {
-        return false;
-    }
-    let n = history(s).len();
     for (i, key) in GOALS.iter().enumerate() {
         let expected = if i < n {
             Some(&Quest::Complete)
@@ -427,6 +445,13 @@ pub fn valid(s: &Story, index: usize) -> bool {
         if l.quests.get(*key) != expected {
             return false;
         }
+    }
+    true
+}
+pub(crate) fn consistent(s: &Story, n: usize) -> bool {
+    let Some(l) = s.ledger() else { return false };
+    if !l.roster.contains_key(&Fighter::Goku) {
+        return false;
     }
     let roster = if n < 3 {
         1
@@ -443,6 +468,14 @@ pub fn valid(s: &Story, index: usize) -> bool {
         || s.flag(MENTOR_AWAY) != (s.current == 1)
         || s.equipment_count(1) > 1
     {
+        return false;
+    }
+    true
+}
+pub fn valid(s: &Story, index: usize) -> bool {
+    let Some(l) = s.ledger() else { return false };
+    let n = history(s).len();
+    if !s.valid_party() || s.chars.len() != 10 || !ordered(s, n) || !consistent(s, n) {
         return false;
     }
     for (id, form, skills) in [

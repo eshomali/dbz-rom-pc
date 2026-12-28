@@ -270,7 +270,12 @@ pub fn summary(w: &World, d: &SaveData) -> Summary {
     Summary {
         exists: true,
         chapter: w.data.field.as_ref().and_then(|f| f.lab.as_ref())
-            .map_or_else(|| chapter(&code, s), |lab| lab.chapter),
+            .map_or_else(|| chapter(&code, s), |lab| {
+                if !lab.era_test { return lab.chapter }
+                if crate::eras::has(s, crate::eras::SECOND) { return chapter(&code, s) }
+                lab.chapter + i32::from(crate::eras::has(s, crate::eras::FIRST))
+                    + i32::from(crate::eras::has(s, crate::eras::RETURNED))
+            }),
         area_name,
         minutes: (s.play_frames / 3600) as i32,
         party,

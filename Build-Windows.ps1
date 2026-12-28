@@ -50,6 +50,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Lab launcher compilation failed.' }
     & rustc.exe --edition=2021 -O --cfg legacy_trials --crate-name play_trials "$root\tools\play.rs" -o "$root\.cache\target\release\play_trials.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Legacy launcher compilation failed.' }
+    & rustc.exe --edition=2021 -O --cfg era_test --crate-name play_eras "$root\tools\play.rs" -o "$root\.cache\target\release\play_eras.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Era Test launcher compilation failed.' }
     if ($Test) {
         & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
@@ -61,8 +63,9 @@ try {
     $launcher = "$root\Play Buu's Fury.exe"
     $labLauncher = "$root\Play Trilogy Lab.exe"
     $trials = "$root\Play Legacy Trials.exe"
+    $eras = "$root\Play Era Test.exe"
     $game = "$root\bin\buus-fury.exe"
-    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab','Play Legacy Trials' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher,$trials }) {
+    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab','Play Legacy Trials','Play Era Test' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher,$trials,$eras }) {
         throw 'Close the game before replacing the binaries.'
     }
     Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
@@ -71,7 +74,8 @@ try {
     Copy-Item -LiteralPath "$root\.cache\target\release\play.exe" -Destination $launcher -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play_lab.exe" -Destination $labLauncher -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play_trials.exe" -Destination $trials -Force
-    Write-Output "Built $launcher, $labLauncher and $trials"
+    Copy-Item -LiteralPath "$root\.cache\target\release\play_eras.exe" -Destination $eras -Force
+    Write-Output "Built $launcher, $labLauncher, $trials and $eras"
 } finally {
     Pop-Location
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }

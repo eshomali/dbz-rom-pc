@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use wf_app::{launcher, wf_content::Packs, App};
 use wf_core::lab::{self, Campaign, WORLD};
-use wf_core::samples;
+use wf_core::{era_test, eras, samples};
 use wf_core::menu::{save::{SaveData, Saves}, title::Boot};
 
 const SCHEMA: u64 = 3;
@@ -29,8 +29,8 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         "classic" if a.campaign_pack.is_none() => return Ok(()),
         "classic" => return Err("--campaign-pack requires --campaign trilogy-lab".into()),
         "trilogy-lab" => {}
-        samples::ID if a.campaign_pack.is_none() => {}
-        _ => return Err("choose --campaign classic, trilogy-lab or legacy-samples".into()),
+        samples::ID | era_test::ID if a.campaign_pack.is_none() => {}
+        _ => return Err("choose --campaign classic, trilogy-lab, legacy-samples or era-test".into()),
     }
     if a.cli_mode
         || a.launcher == Some(false)
@@ -44,8 +44,11 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     {
         return Err("This campaign requires the local launcher without mods, replays, links or imports".into());
     }
-    let is_trial = a.campaign == samples::ID;
-    let mut pack = if is_trial {
+    let test = a.campaign == era_test::ID;
+    let is_trial = test || a.campaign == samples::ID;
+    let mut pack = if test {
+        era_test::campaign()
+    } else if is_trial {
         samples::campaign()
     } else {
         let path = match &a.campaign_pack {
@@ -130,7 +133,7 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     };
     a.launcher = Some(true);
     a.no_mods = true;
-    a.profile.root.push(if is_trial { "legacy-trials" } else { "trilogy" });
+    a.profile.root.push(if test { "era-test" } else if is_trial { "legacy-trials" } else { "trilogy" });
     a.profile.lab = Some(Lab { pack, fingerprint });
     Ok(())
 }
@@ -164,14 +167,21 @@ impl Lab {
     }
 
     fn record(&self, d: &SaveData, schema: u64) -> Result<Value, String> {
+        let test = self.pack.id == era_test::ID;
         let index = match (d.world, d.area, d.variant) {
-            (WORLD, n, 1) if (1..=self.pack.rooms.len() as i32).contains(&n) => (n - 1) as usize,
+            (1, 1, 1) if test => 3,
+            (1, 10, 1) if test => 4,
+            (WORLD, n, 1) if test && (1..=3).contains(&n) => (n-1) as usize,
+            (WORLD, n, 1) if !test && (1..=self.pack.rooms.len() as i32).contains(&n) => (n - 1) as usize,
             _ => return Err("unknown Trilogy room".into()),
         };
         let room = &self.pack.rooms[index];
         let s = &d.story;
         let trial = self.pack.id == samples::ID;
-        let near = if trial {
+        let near = if test && index >= 3 {
+            let tolerance = if index == 3 { 0 } else { 32 };
+            schema == SCHEMA && d.x.abs_diff(room.spawn.0) <= tolerance && d.y.abs_diff(room.spawn.1) <= tolerance
+        } else if trial || test {
             let (width, height) = [(480,320),(240,160),(384,768)][index];
             schema == SCHEMA && (0..width).contains(&d.x) && (0..height).contains(&d.y)
         } else { d.x.abs_diff(room.spawn.0) <= 32 && d.y.abs_diff(room.spawn.1) <= 32 };
@@ -195,7 +205,13 @@ impl Lab {
             body["room"] = json!(room.id);
             body["history"] = json!(lab::history(s));
         }
-        if trial {
+        if test {
+            if !era_test::valid(s, index) { return Err("inconsistent era or party".into()) }
+            body["chapter"] = json!(era_test::chapter(s));
+            body["history"] = json!(eras::history(s));
+            body["leader"] = json!(samples::leader(s).ok_or("unknown era test fighter")?);
+            body["progress"] = json!(s.ledger());
+        } else if trial {
             if !samples::valid(s, index) { return Err("invalid Legacy trial progress".into()) }
             body["chapter"] = json!(if index == 2 { "l2.training" } else { "l1.island" });
             body["history"] = json!(samples::history(s));
@@ -243,8 +259,11 @@ impl Lab {
             self.pack.rooms.iter().position(|r| v["room"] == r.id).ok_or("unknown Trilogy room")? as i32 + 1
         };
         let (x, y) = serde_json::from_value(v["spawn"].clone()).map_err(|_| "invalid spawn")?;
+        let (world, area) = if self.pack.id == era_test::ID {
+            era_test::location((area-1) as usize).ok_or("unknown era location")?
+        } else { (WORLD, area) };
         let mut d = SaveData {
-            world: WORLD, area, variant: 1, x, y,
+            world, area, variant: 1, x, y,
             flag: v["flag"].as_bool().ok_or("invalid flag")?,
             story: serde_json::from_value(v["story"].clone()).map_err(|_| "invalid story")?,
         };

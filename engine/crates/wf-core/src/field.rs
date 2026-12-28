@@ -1011,9 +1011,15 @@ pub fn load_area_with(
     let to = AreaId { variant, ..to };
     let from = w.field.as_ref().map(|f| f.area).unwrap_or_default();
     let had_area = w.field.as_ref().is_some_and(|f| f.loads > 0);
-    if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD && to.world == crate::lab::WORLD {
+    if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD {
         crate::story::sync_from_players(w);
-        if crate::samples::active(&w.data) {
+        if crate::era_test::enabled(&w.data) {
+            if !crate::era_test::arrive(w, from, to) {
+                // A rejected handoff leaves the source slot and party intact.
+                let (x, y) = if from.area == 3 { crate::era_test::TRAINING } else { (112, 128) };
+                return load_area_with(w, from, x, y, None, true);
+            }
+        } else if crate::samples::active(&w.data) {
             crate::samples::enter(w, from.area, to.area);
         } else {
             crate::lab::cross(&mut w.story, from.area, to.area, &w.data, &mut w.rng);
@@ -1494,7 +1500,9 @@ fn arrive(w: &mut World, to: AreaId, x: i32, y: i32, facing: Option<Dir>) {
                 let Body::Player(old) = ent.body else {
                     continue;
                 };
-                let player = if fd.lab.is_some() && slot == 0 {
+                let player = if fd.lab.is_some() && slot == 0
+                    && (to.world == crate::lab::WORLD || ((to.world, to.area) == (1, 1) && w.story.ledger().is_some()))
+                {
                     make_player(w, 0, w.story.current)
                 } else {
                     renew_player(w, &old)

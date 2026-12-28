@@ -58,14 +58,17 @@ impl Journal {
         if let (Some(lab), Some(book)) = (w.data.field.as_ref().and_then(|f| f.lab.as_ref()), w.story.ledger()) {
             use crate::campaign::Quest;
             let keys: &[&str] = if lab.samples { &crate::samples::GOALS } else { &crate::lab::GOALS };
-            for (i, key) in keys.iter().enumerate() {
+            let extra = [crate::era_test::OPTIONAL, crate::era_test::NEXT];
+            let more = extra.iter().filter(|_| lab.era_test);
+            for (i, key) in keys.iter().chain(more).enumerate() {
                 match book.quests.get(*key) {
                     Some(Quest::Active) => goals.push((0, lab.goals[i])),
                     Some(Quest::Complete) => done.push((0, lab.goals[i])),
                     _ => {}
                 }
             }
-        } else {
+        }
+        if w.story.ledger().is_none() || crate::eras::has(&w.story, crate::eras::SECOND) {
             for q in &d.opts.quests {
                 if cond(w, &q.code[0]) {
                     continue;

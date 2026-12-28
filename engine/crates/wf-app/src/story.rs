@@ -348,13 +348,20 @@ pub(crate) fn draw_trial(world: &World, fb: &mut [u32], w: usize, h: usize, vx: 
         label(fb, x, label_y, text, color);
     };
     let s = &world.story;
+    let eras = wf_core::era_test::enabled(&world.data);
+    let returned = eras && wf_core::eras::has(s, wf_core::eras::RETURNED);
     let (x, y) = PADS[area as usize - 1];
     pad(fb, x, y, "SAVE", cyan);
     let (title, goal, target) = match area {
         1 if !done(s, 0) => ("I", "TALK TO ROSHI", Some((248, 236))),
         1 if !done(s, 1) => ("I", "CLEAR THE EAST BEACH", None),
+        1 if returned => ("II", "RETURN TO KAME HOUSE", Some((234, 187))),
         1 if done(s, 6) => ("I", "BOTH TRIALS COMPLETE", None),
         1 => ("I", "ENTER KAME HOUSE", Some((234, 187))),
+        2 if eras && done(s, 1) => {
+            pad(fb, 108, 117, if returned { "III" } else { "II" }, gold);
+            (if returned { "II" } else { "I" }, "SAVE BEFORE CROSSING", None)
+        }
         2 => {
             pad(fb, 108, 117, "NOTE", gold);
             (

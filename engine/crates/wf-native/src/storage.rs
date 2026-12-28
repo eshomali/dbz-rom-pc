@@ -171,13 +171,20 @@ pub fn load(profile: &Profile) -> Result<Vec<Vec<u8>>, String> {
 struct Recovery {
     room: Option<(usize, i32)>,
     old: [Option<Option<Vec<u8>>>; SLOTS],
-    pending: Option<(usize, Vec<u8>)>,
+    pending: std::collections::VecDeque<(usize, Vec<u8>)>,
+    recent: Option<(usize, std::time::Instant)>,
 }
 
 impl Recovery {
     fn observe(&mut self, profile: &Profile, w: &wf_core::world::World) {
         let Some(f) = &w.field else { return };
-        if f.area.world != wf_core::lab::WORLD || wf_core::menu::title::on_title(w) {
+        let test = profile.lab.as_ref().is_some_and(|lab| lab.pack.id == wf_core::era_test::ID);
+        let active = if test {
+            wf_core::eras::has(&w.story, wf_core::eras::START)
+        } else {
+            f.area.world == wf_core::lab::WORLD
+        };
+        if !active || wf_core::menu::title::on_title(w) {
             self.room = None;
             return;
         }
@@ -187,33 +194,57 @@ impl Recovery {
         {
             return;
         }
-        let current = (i, f.area.area);
+        // For the era test, a new checkpoint is due only on a real era
+        // change. Keep it while the player walks between ordinary rooms.
+        let stage = if test { wf_core::eras::stage(&w.story) } else { f.area.area };
+        let current = (i, stage);
         if self.room == Some(current) { return }
         if self.old[i].is_none() {
             self.old[i] = read(&sibling(&path(&profile.root, i), ".checkpoint")).ok();
         }
         if let Some((prior, area)) = self.room.replace(current) {
-            if prior == i && area != f.area.area {
+            if prior == i && area != stage {
                 let mut saves = Saves::default();
-                saves.set(i, Some(wf_core::menu::save::save_data(w, true)));
-                self.pending = Some((i, saves.slot_bytes(i)));
+                let mut snapshot = wf_core::menu::save::save_data(w, true);
+                if test {
+                    // Held movement during the fade must not move a recovery
+                    // spawn off the safe tile. Manual saves keep live positions.
+                    (snapshot.x, snapshot.y) = match stage {
+                        1 => wf_core::era_test::TRAINING,
+                        2 => wf_core::eras::SNAKE_WAY,
+                        _ => return,
+                    };
+                }
+                saves.set(i, Some(snapshot));
+                // Preserve a failed write if the player continues to the next crossing.
+                self.pending.push_back((i, saves.slot_bytes(i)));
             }
         }
     }
 
     fn flush(&mut self, profile: &Profile) -> Result<(), String> {
-        let Some((i, bytes)) = &self.pending else { return Ok(()) };
-        let lab = profile.lab.as_ref().ok_or("wrong checkpoint profile")?;
-        let file = sibling(&path(&profile.root, *i), ".checkpoint");
-        let next = lab.encode(bytes)?;
-        if self.old[*i].is_none() {
-            self.old[*i] = Some(read(&file).map_err(|e| format!("checkpoint: {e}"))?);
+        while let Some((i, bytes)) = self.pending.front() {
+            let lab = profile.lab.as_ref().ok_or("wrong checkpoint profile")?;
+            let next = lab.encode(bytes)?;
+            self.publish_checkpoint(profile, *i, next)?;
+            self.pending.pop_front();
         }
-        let old = self.old[*i].as_ref().and_then(Option::as_deref);
+        Ok(())
+    }
+
+    fn publish_checkpoint(&mut self, profile: &Profile, i: usize, next: Vec<u8>) -> Result<(), String> {
+        let lab = profile.lab.as_ref().ok_or("wrong checkpoint profile")?;
+        let file = sibling(&path(&profile.root, i), ".checkpoint");
+        if self.old[i].is_none() {
+            self.old[i] = Some(read(&file).map_err(|e| format!("checkpoint: {e}"))?);
+        }
+        let old = self.old[i].as_ref().and_then(Option::as_deref);
         if let Some(b) = old { lab.decode(b).map_err(|e| format!("checkpoint: {e}"))?; }
         publish(&file, old, Some(&next)).map_err(|e| format!("checkpoint: {e}"))?;
-        self.old[*i] = Some(Some(next));
-        self.pending = None;
+        self.old[i] = Some(Some(next));
+        if lab.pack.id == wf_core::era_test::ID {
+            self.recent = Some((i, std::time::Instant::now()));
+        }
         eprintln!("saved crossing checkpoint ({})", file.display());
         Ok(())
     }
@@ -232,13 +263,17 @@ impl Writer {
         Self { last, files, failed: None, recovery: Recovery::default() }
     }
 
+    pub fn checkpoint_notice(&self) -> Option<usize> {
+        self.recovery.recent.filter(|(_, t)| t.elapsed().as_secs() < 3).map(|(i, _)| i + 1)
+    }
+
     fn pending(&mut self, profile: &Profile, app: &App) -> Option<u32> {
         let story = app.sim.as_any()?.downcast_ref::<wf_app::story::StorySim>()?;
         let generation = story.session.world.saves.generation;
         if profile.lab.is_some() {
             self.recovery.observe(profile, &story.session.world);
         }
-        (generation != self.last || self.recovery.pending.is_some()).then_some(generation)
+        (generation != self.last || !self.recovery.pending.is_empty()).then_some(generation)
     }
 
     fn commit(&mut self, profile: &Profile, generation: u32, files: Vec<Vec<u8>>) -> Result<(), String> {

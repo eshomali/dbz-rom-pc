@@ -9,6 +9,8 @@ pub mod actor;
 pub mod ai;
 pub mod battle;
 pub mod campaign;
+pub mod eras;
+pub mod era_test;
 pub mod samples;
 pub mod content;
 pub mod coverage;

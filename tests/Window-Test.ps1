@@ -1,6 +1,6 @@
-param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials)
-if ($TrilogyLab -and $LegacyTrials) { throw 'Choose one launcher.' }
-$wrapped = $TrilogyLab -or $LegacyTrials
+param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials, [string]$EraTest)
+if (([int]$TrilogyLab.IsPresent + [int]$LegacyTrials.IsPresent + [int]([bool]$EraTest)) -gt 1) { throw 'Choose one launcher.' }
+$wrapped = $TrilogyLab -or $LegacyTrials -or [bool]$EraTest
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $here=Join-Path $root "checks\interactive"
@@ -23,7 +23,7 @@ public static class GameTest {
 }
 "@
 function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
-    $targetExe=if ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
+    $targetExe=if ($EraTest) { Join-Path $root 'Play Era Test.exe' } elseif ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
     $info=[Diagnostics.ProcessStartInfo]::new($targetExe)
     $info.WorkingDirectory=$root
     $info.UseShellExecute=$false
@@ -61,7 +61,7 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
         if ($proc.HasExited) { throw $stderr.Result }
         $script:hwnd=$proc.MainWindowHandle
     } until ($hwnd -ne 0 -or [DateTime]::UtcNow -gt $end)
-    $expected = if ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    $expected = if ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
     if (!$hwnd -or $proc.MainWindowTitle -notlike $expected -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
     "Opened $Label, PID $($proc.Id)"
     Start-Sleep -Milliseconds 1700
@@ -101,7 +101,7 @@ function Close-PlaytestGame {
     }
     if (!$driver.WaitForExit(10000)) { throw 'Launcher failed to close normally' }
     if ($wrapped) {
-        $file = if ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
+        $file = if ($EraTest) { 'era-test.log' } elseif ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
         Copy-Item -LiteralPath "$profileDir\logs\$file" -Destination "$outdir\$sessionLabel.log"
     } else {
         $stderr.Result | Set-Content -LiteralPath "$outdir\$sessionLabel.log"
@@ -208,8 +208,60 @@ function Test-TrialWindows {
     }
     "Verified a fresh Legacy Trials slot and restart in $outdir"
 }
+function Test-EraWindows {
+    # Exercise the wrapper against the two pre-crossing copies retained by
+    # tests/eras.py. Use different slot numbers to verify the visible notice.
+    if ($EraTest -notmatch '^eras-\d{8}-\d{6}-\d{6}$') { throw 'Pass the eras run folder name.' }
+    $source = Join-Path $root "checks\$EraTest\profile\saves\era-test"
+    $manual = Join-Path $profileDir 'saves\era-test'
+    New-Item -ItemType Directory -Path $manual | Out-Null
+    foreach ($copy in Get-ChildItem -LiteralPath $source -Filter 'slot1.sav.before-restore-*' -File) {
+        $doc = Get-Content -LiteralPath $copy.FullName -Raw | ConvertFrom-Json
+        $n = switch ($doc.chapter) { 'i.earth' {1} 'ii.earth' {2} default {throw 'Unexpected source'} }
+        Copy-Item -LiteralPath $copy.FullName -Destination "$manual\slot$n.sav"
+    }
+    foreach ($n in 1,2) {
+        $slot = "$manual\slot$n.sav"
+        $before = (Get-FileHash -LiteralPath $slot).Hash
+        $room = @('l2.future.training', 'iii.snake_way')[$n - 1]
+        Start-PlaytestGame "era-$n" @()
+        Save-GameCapture "$n-launcher"
+        Send-GameKey Enter
+        foreach ($step in 1..$n) { Send-GameKey Down }
+        Save-GameCapture "$n-slots"
+        Send-GameKey Enter 85 10500
+        Save-GameCapture "$n-before"
+        Send-GameKey Right 745 450
+        Send-GameKey X 80 200
+        $limit = [DateTime]::UtcNow.AddSeconds(12)
+        while (!(Test-Path -LiteralPath "$slot.checkpoint")) {
+            Test-GameWindow
+            if ([DateTime]::UtcNow -gt $limit) {
+                Save-GameCapture "$n-timeout"
+                throw "Missing checkpoint in slot $n"
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        Start-Sleep -Milliseconds 530
+        Save-GameCapture "$n-arrival"
+        $record = Get-Content -LiteralPath "$slot.checkpoint" -Raw | ConvertFrom-Json
+        if ($record.room -ne $room -or $record.history.Count -ne $n -or
+            $record.story.zenie -ne @(50,170)[$n - 1] -or $record.campaign -ne 'era-test') {
+            throw "Incorrect checkpoint in slot $n"
+        }
+        Start-Sleep -Milliseconds 2850
+        Save-GameCapture "$n-play"
+        Close-PlaytestGame
+        if ((Get-FileHash -LiteralPath $slot).Hash -ne $before) { throw "Changed manual slot $n" }
+    }
+    "Verified two Windows era transitions in $outdir"
+}
 $oldDpi=[GameTest]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
+    if ($EraTest) {
+        Test-EraWindows
+        return
+    }
     if ($LegacyTrials) {
         Test-TrialWindows
         return
