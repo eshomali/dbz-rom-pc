@@ -73,11 +73,30 @@ pub fn to_bytes(w: &World) -> Vec<u8> {
         saves: w.saves.clone(),
         sound: w.sound.clone(),
     };
+    if w.data.curve().is_trilogy() {
+        let slots: Vec<_> = s.saves.slots.iter()
+            .map(|slot| slot.as_ref().and_then(|d| d.story.ledger())).collect();
+        let payload = (&s, s.story.ledger(), slots);
+        let Ok(bytes) = postcard::to_allocvec(&payload) else { return Vec::new() };
+        return [b"TL3".as_slice(), &bytes].concat();
+    }
     postcard::to_allocvec(&s).unwrap_or_default()
 }
 
 pub fn from_bytes(data: &Arc<GameData>, bytes: &[u8]) -> Option<World> {
-    let s: WorldSer = postcard::from_bytes(bytes).ok()?;
+    let s: WorldSer = if data.curve().is_trilogy() {
+        type Progress = Option<Box<crate::campaign::Ledger>>;
+        let (mut state, active, slots): (WorldSer, Progress, Vec<Progress>) =
+            postcard::from_bytes(bytes.strip_prefix(b"TL3")?).ok()?;
+        if slots.len() != state.saves.slots.len() { return None }
+        state.story.progress.0 = active;
+        for (slot, ledger) in state.saves.slots.iter_mut().zip(slots) {
+            if let Some(d) = slot { d.story.progress.0 = ledger; }
+        }
+        state
+    } else {
+        postcard::from_bytes(bytes).ok()?
+    };
     if s.magic != MAGIC {
         return None;
     }

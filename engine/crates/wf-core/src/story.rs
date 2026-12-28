@@ -90,6 +90,9 @@ pub struct Quest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Story {
+    /// Explicitly versioned in the Trilogy slot and snapshot codecs.
+    #[serde(skip)]
+    pub progress: crate::campaign::Extension,
     pub flags: Vec<u8>,
     /// script words L0..L3 (0x03001020)
     pub l: [i32; 4],
@@ -130,6 +133,7 @@ pub struct Story {
 impl Default for Story {
     fn default() -> Self {
         Story {
+            progress: Default::default(),
             flags: vec![0; FLAG_BYTES],
             l: [0; 4],
             g: [0; 4],
@@ -242,12 +246,15 @@ impl Story {
     pub fn add_equipment(&mut self, id: i32) {
         if self.equipment.len() < EQUIPMENT_MAX {
             self.equipment.push(id);
+        } else if let Some(ledger) = self.ledger_mut() {
+            ledger.storage.push(id);
         }
     }
     pub fn take_equipment(&mut self, id: i32) -> bool {
         match self.equipment.iter().position(|&e| e == id) {
             Some(k) => {
                 self.equipment.remove(k);
+                self.reclaim_gear();
                 true
             }
             None => false,

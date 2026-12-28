@@ -8,7 +8,7 @@ use wf_app::{launcher, wf_content::Packs, App};
 use wf_core::lab::{self, Campaign, ROOMS, WORLD};
 use wf_core::menu::{save::{SaveData, Saves}, title::Boot};
 
-const SCHEMA: u64 = 2;
+const SCHEMA: u64 = 3;
 
 pub struct Lab {
     pub pack: Campaign,
@@ -105,8 +105,10 @@ impl Lab {
         let room = &self.pack.rooms[index];
         let s = &d.story;
         if d.x.abs_diff(room.spawn.0) > 32 || d.y.abs_diff(room.spawn.1) > 32
-            || s.current != 0 || s.chars.is_empty() || s.chars[0].rec.level != 1
-            || s.equipment_count(lab::OUTFIT) != 1
+            || s.chars.len() < 9 || s.chars.len() > 64
+            || schema < 3 && (s.current != 0 || s.chars[0].rec.level != 1
+                || s.equipment.as_slice() != [lab::OUTFIT] || s.ledger().is_some()
+                || s.flag(8193) && !s.flag(8192))
         {
             return Err("invalid Trilogy spawn, party or inventory".into());
         }
@@ -121,6 +123,11 @@ impl Lab {
         } else {
             body["room"] = json!(room.id);
             body["history"] = json!(lab::history(s));
+        }
+        if schema >= 3 {
+            if !lab::valid_progress(s, index) { return Err("invalid Trilogy progress".into()) }
+            body["leader"] = json!(lab::LEADERS[index]);
+            body["progress"] = json!(s.ledger());
         }
         let check = digest(&body);
         body["checksum"] = json!(check);
@@ -159,11 +166,15 @@ impl Lab {
             ROOMS.iter().position(|id| v["room"] == *id).ok_or("unknown Trilogy room")? as i32 + 1
         };
         let (x, y) = serde_json::from_value(v["spawn"].clone()).map_err(|_| "invalid spawn")?;
-        let d = SaveData {
+        let mut d = SaveData {
             world: WORLD, area, variant: 1, x, y,
             flag: v["flag"].as_bool().ok_or("invalid flag")?,
             story: serde_json::from_value(v["story"].clone()).map_err(|_| "invalid story")?,
         };
+        if schema >= 3 {
+            let ledger = serde_json::from_value(v["progress"].clone()).map_err(|_| "invalid Trilogy ledger")?;
+            d.story.progress.0 = Some(Box::new(ledger));
+        }
         if self.record(&d, schema)? != v { return Err("inconsistent Trilogy record".into()) }
         let mut saves = Saves::default();
         saves.set(0, Some(d));

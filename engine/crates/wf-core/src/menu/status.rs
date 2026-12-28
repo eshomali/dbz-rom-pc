@@ -292,7 +292,9 @@ impl Status {
                 let lv = char_rec(w, self.char_index())
                     .map(|r| level(w, r))
                     .unwrap_or(0);
-                if lv > self.vals[sel - 1] && self.vals[3] > 0 {
+                // Early campaign stats can already exceed the fighter's level.
+                let cap = if w.data.curve().is_trilogy() { (lv + 20).min(200) } else { lv };
+                if cap > self.vals[sel - 1] && self.vals[3] > 0 {
                     self.vals[sel - 1] += 1;
                     self.vals[3] -= 1;
                     self.c.drawn = false;

@@ -113,3 +113,24 @@ fn classic_keeps_the_original_floor_rolls_and_overflow_behavior() {
     assert!(!rules.award(&mut a, 1, Some(&c), &mut rng));
     assert_eq!((a.xp, a.level), (0, 50));
 }
+
+#[test]
+fn mandatory_returns_are_once_per_fighter_and_never_erase_training() {
+    use crate::campaign::Fighter::*;
+    let table = trilogy_table(&stock()).unwrap();
+    let rules = Curve { table: &table, first: 1 };
+    let mut rng = Rng::from_seed(1);
+    let mut s = crate::story::Story::default();
+    s.progress.0 = Some(Box::default());
+    let c = reference();
+    for id in [Goku, Gohan] { s.register(id, &c); }
+    rules.award(&mut s.chars[0].rec, 12345, Some(&c), &mut rng);
+    let prior = s.chars[0].rec.clone();
+    assert!(!s.catch_up(Goku, "join", 30, rules, &c, &mut rng));
+    assert!(!s.catch_up(Goku, "join", 60, rules, &c, &mut rng));
+    assert_eq!(s.chars[0].rec, prior);
+    assert!(s.catch_up(Gohan, "join", 30, rules, &c, &mut rng));
+    assert_eq!(s.chars[1].rec, early_record(&c, 30));
+    assert!(!s.catch_up(Gohan, "join", 45, rules, &c, &mut rng));
+    assert_eq!(s.chars[1].rec.level, 30);
+}

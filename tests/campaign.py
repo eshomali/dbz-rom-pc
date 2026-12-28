@@ -73,19 +73,47 @@ def main():
         slot = json.loads(path.read_bytes())
         checksum = slot.pop("checksum")
         check(digest(slot) == checksum, f"Checksum mismatch in {path}")
-        check(slot["schema"] == 2 and slot["campaign"] == "trilogy-lab", "Wrong disk format")
+        check(slot["schema"] == 3 and slot["campaign"] == "trilogy-lab", "Wrong disk format")
         check(slot["room"] == room and slot["history"] == history, "Unexpected room or history")
         story = slot["story"]
-        hero = story["chars"][0]
+        book = slot["progress"]
+        movers = book["roster"]
+        current = int(room == "lab.away")
+        name = ("goku", "gohan")[current]
+        check(story["current"] == current and slot["leader"] == f"shared.actor.{name}", "Wrong leader")
         check(story["zenie"] == cash and story["equipment"] == [1], "Lost or duplicate reward")
-        check(hero["equip"][0] == 1 and hero["rec"]["str_"] == 28, "Gear or strength mismatch")
-        check(hero["rec"]["level"] == 1 and hero["rec"]["xp"] == 0, "Unexpected Classic progression")
+        check(book["storage"] == [] and "gear.lab.outfit" in book["rewards"], "Starter missing")
+        check(set(movers) == ({"goku", "gohan"} if history else {"goku"}), "Incorrect roster")
+        check([i for i, c in enumerate(story["chars"]) if c["flags"] & 1] == [current], "Invalid party")
+        goals = dict.fromkeys(history, "complete")
+        if len(history) < 2:
+            goals[both[len(history)]] = "active"
+        check(book["quests"] == goals, "Unexpected journal")
+        check(("catchup.lab.return.0" in book["rewards"]) == (history == both), "Catch-up differs")
+        for i, (who, gate, skill, form) in enumerate([
+            ("goku", "lab.home", 15, 2), ("gohan", "lab.away", 6, 10),
+        ][:len(movers)]):
+            hero = story["chars"][i]
+            rec = hero["rec"]
+            active = i == current
+            earned = len(history) >= 2 - i
+            check(movers[who]["absent_until"] == (None if active else gate), "Absence lost")
+            check(hero["equip"] == [int(active), 44, 77, 112], "Equipment transfer failed")
+            check(hero["form"] == form, "Wrong character binding")
+            check((rec["level"], rec["xp"]) == ((3, 30) if earned else (1, 0)), "Wrong XP")
+            check(rec["points"] == i + int(earned), "Point budget changed")
+            if not i:
+                check(rec["str_"] == 7, "Starting strength allocation was lost")
+            keys = [7, skill] if earned else [7]
+            check(movers[who]["loadout"] == keys, "Lost preferred skills")
+            check(set(map(int, movers[who]["learned"])) == set(keys), "Learned moves changed")
+            check(hero["skills"] == (keys if active else []), "Incorrect available skills")
         return slot
 
     def state(row):
         p = row["players"][0]
         f = row["field"]
-        return (f["area"], f["zenie"], p["lv"], p["x"], p["y"], p["hp"], p["ep"], p["skills"])
+        return (f["area"], f["zenie"], p["lv"], p["x"], p["y"], p["hp"], p["ep"], p["skills"], p["form"])
 
     def digest(body):
         return sha1(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -107,7 +135,8 @@ def main():
 
     # Leave the room and exit without saving manually. The two files must differ.
     crossed = play("outbound", CONTINUE, "N150,R42,N175", 360)
-    check(state(crossed[-1])[:3] == ("lab.away", 10, 1), "First crossing failed")
+    check(state(crossed[-1])[:3] == ("lab.away", 10, 3), "First crossing failed")
+    check(state(crossed[-1])[-2:] == ([7, 6], 10), "Wrong fighter after crossing")
     read(checkpoint, "lab.away", 10, outbound)
     check(first.read_bytes() == original, "Checkpoint replaced a manual save")
     run(profile, *args, "--recover-slot", "1")
@@ -120,7 +149,8 @@ def main():
     read(backup, "lab.away", 10, outbound)
     saved = read(first, "lab.home", 30, both)
     final = state(returned[-1])
-    check(final[:3] == ("lab.home", 30, 1), "Missing return crossing")
+    check(final[:3] == ("lab.home", 30, 3), "Missing return crossing")
+    check(final[-2:] == ([7, 15], 2), "Wrong fighter after returning")
     check(list(final[3:5]) == saved["spawn"], "Manual save position differs from live position")
 
     # A fresh process per menu. Neither load may reserialize the slot.
@@ -137,18 +167,30 @@ def main():
     run(profile, *args, "--restore-slot", "1")
     check(first.read_bytes() == expected, "Backup recovery failed")
 
-    # Migrate a real save through the v1 numeric-area representation.
-    old = json.loads(expected)
-    for key in ("room", "history", "checksum"):
-        del old[key]
-    old.update(schema=1, area=1)
-    write(old)
-    legacy = first.read_bytes()
-    check(state(play("v1-load", CONTINUE, "N180", 180)[-1]) == final, "v1 load failed")
-    check(first.read_bytes() == legacy, "Reading v1 changed its bytes")
-    play("v1-save", CONTINUE, f"N150,{SAVE}", 420)
-    read(first, "lab.home", 30, both)
-    check(backup.read_bytes() == legacy, "Original v1 bytes missing from backup")
+    # Recreate both pre-roster formats with the old single-hero record.
+    for schema in (1, 2):
+        old = json.loads(original)
+        for key in ("progress", "checksum"):
+            del old[key]
+        old.update(schema=schema, leader="lab.hero", history=both, spawn=saved["spawn"])
+        if schema == 1:
+            old.pop("room")
+            old.pop("history")
+            old["area"] = 1
+        story = old["story"]
+        story["zenie"] = 30
+        story["flags"] += [0] * (1025 - len(story["flags"]))
+        story["flags"][1024] = 3
+        hero = story["chars"][0]
+        hero["skill_cur"] = []
+        hero["rec"].update(hp=135, max_hp=135, ep=90, max_ep=90, str_=28, pow=27, end=26)
+        write(old)
+        legacy = first.read_bytes()
+        check(state(play(f"v{schema}-load", CONTINUE, "N180", 180)[-1]) == final, "Migration failed")
+        check(first.read_bytes() == legacy, "Reading an old slot changed its bytes")
+        play(f"v{schema}-save", CONTINUE, f"N150,{SAVE}", 420)
+        read(first, "lab.home", 30, both)
+        check(backup.read_bytes() == legacy, "Original bytes missing from migration backup")
 
     for i, path in enumerate((second, third), 2):
         previous = hashes(slots[:i-1])
@@ -158,7 +200,13 @@ def main():
 
     print("Checking incompatible, missing and damaged inputs", flush=True)
     current = first.read_bytes()
+    wrong = json.loads(current)
+    wrong["progress"]["roster"]["goku"]["loadout"] = [7, 99]
+    wrong["story"]["chars"][0]["rec"]["level"] = 201
     for changes, error in [
+        ({"leader": "shared.actor.gohan"}, "inconsistent Trilogy record"),
+        ({"progress": wrong["progress"]}, "invalid Trilogy progress"),
+        ({"story": wrong["story"]}, "invalid Trilogy progress"),
         ({"schema": 999}, "unsupported Trilogy schema"),
         ({"campaign": "classic"}, "incompatible campaign"),
         ({"fingerprint": "changed"}, "incompatible campaign"),

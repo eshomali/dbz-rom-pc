@@ -1,6 +1,8 @@
 //! Development-only two-room campaign. Installed in a private GameData clone
 //! at the native launcher, never activated by regular mods or Classic saves.
+use crate::campaign::{Fighter, Move, Quest};
 use crate::content::GameData;
+use crate::rng::Rng;
 use crate::fieldcontent::{
     Activation, AreaDef, Cond, Dest, ObjDef, ObjKind, ObjRef, Song, TriggerKind,
 };
@@ -38,6 +40,7 @@ pub struct Campaign {
 pub struct Installed {
     pub pads: [(i32, i32); 2],
     pub chapter: i32,
+    pub goals: [u16; 2],
     pub xp: Vec<i64>,
 }
 
@@ -62,14 +65,21 @@ impl Campaign {
         let field = Arc::make_mut(data.field.as_mut().ok_or("missing base world")?);
         let menu = Arc::make_mut(data.menu.as_mut().ok_or("missing base menu")?);
         if !data.equipment.iter().any(|e| e.id == OUTFIT && e.slot == "body")
-            || !data.chars.iter().any(|c| c.index == 0)
+            || !(0..=1).all(|i| data.chars.iter().any(|c| c.index == i))
         {
             return Err("missing lab equipment or leader".into());
         }
+        // The one starter item can be removed and put back on at level 1.
+        data.equipment.iter_mut().find(|e| e.id == OUTFIT).unwrap().level = 1;
+        menu.items.equipment.get_mut(OUTFIT as usize).ok_or("missing lab outfit")?.level = 1;
         let strings = &mut menu.text.strings;
         let chapter = strings.len() as i32;
         strings.push("Trilogy Lab".encode_utf16().collect());
+        let first = u16::try_from(strings.len()).map_err(|_| "too many menu strings")?;
+        strings.push("Go right to meet your partner.".encode_utf16().collect());
+        strings.push("Return through the left gate.".encode_utf16().collect());
         field.lab = Some(Installed {
+            goals: [first, first.checked_add(1).ok_or("too many menu strings")?],
             pads: [self.rooms[0].spawn, self.rooms[1].spawn], chapter,
             xp: crate::progression::curve::trilogy_table(&data.xp_table)?,
         });
@@ -108,36 +118,113 @@ impl Campaign {
     }
 }
 
+pub const GOALS: [&str; 2] = ["lab.outbound", "lab.return"];
+pub const LEADERS: [&str; 2] = ["shared.actor.goku", "shared.actor.gohan"];
+
+fn template(data: &GameData, who: Fighter) -> &crate::content::Character {
+    data.chars.iter().find(|c| c.index == who.slot() as i32).expect("checked lab template")
+}
+
 pub fn new_story(data: &GameData) -> Story {
     let mut story = Story::new_game(data);
     for c in &mut story.chars { c.flags = 0; }
-    story.add_equipment(OUTFIT);
+    story.progress.0 = Some(Box::default());
+    story.register(Fighter::Goku, template(data, Fighter::Goku));
+    story.unique_gear("lab.outfit", OUTFIT);
     let hero = &mut story.chars[0];
-    hero.flags = 1;
-    hero.rec.level = 1;
-    hero.rec.xp = 0;
+    hero.rec.points -= 1;
     hero.rec.str_ += 1;
     hero.equip[0] = OUTFIT;
-    hero.skills.truncate(1);
-    hero.skill_levels.truncate(1);
+    story.ledger_mut().unwrap().begin(GOALS[0]);
     story
 }
 
-/// Record each direction once. Entering from a title or loading a save
-/// has no previous room and cannot mint a reward.
-pub fn cross(story: &mut Story, from: i32, to: i32) {
-    let (flag, amount) = match (from, to) {
-        (1, 2) => (OUTBOUND, 10),
-        (2, 1) if story.flag(OUTBOUND) => (RETURN, 20),
+/// Crossing is the only live trigger for these grants. The room chooses the
+/// active fighter on every visit. Each objective pays out once per campaign.
+pub fn cross(story: &mut Story, from: i32, to: i32, data: &GameData, rng: &mut Rng) {
+    let (i, who, skill, payment) = match (from, to) {
+        (1, 2) => (0, Fighter::Gohan, 6, 10),
+        (2, 1) => (1, Fighter::Goku, 15, 20),
         _ => return,
     };
-    if !story.flag(flag) {
-        story.set_flag(flag, true);
-        story.add_zenie(amount);
+    if story.ledger().is_none() { return }
+    let c = template(data, who);
+    story.register(who, c);
+    story.event(ROOMS[1 - i]);
+    if !story.handoff(who, ROOMS[i], true) { return }
+    story.reclaim_gear();
+    if !story.ledger_mut().unwrap().finish(GOALS[i], Quest::Complete) { return }
+    story.add_zenie(payment);
+    if i == 0 {
+        story.ledger_mut().unwrap().begin(GOALS[1]);
+        data.curve().award(&mut story.chars[who.slot()].rec, 30, Some(c), rng);
+    } else {
+        story.catch_up(who, GOALS[i], 3, data.curve(), c, rng);
     }
+    story.learn(who, skill, Move { event: Some(ROOMS[1 - i].into()), ..Move::default() });
+    story.set_loadout(who, &[7, skill]);
+}
+
+/// Schemas 1 and 2 had a single placeholder at level 1 with Classic stats.
+/// Rebuild earned progress, keeping the original wallet, bag and play time.
+/// The slot itself remains untouched until a manual save succeeds.
+pub fn upgrade(data: &GameData, old: Story, area: i32) -> Story {
+    let mut s = new_story(data);
+    let mut rng = Rng::from_seed(1);
+    if old.flag(OUTBOUND) || area == 2 {
+        cross(&mut s, 1, 2, data, &mut rng);
+    }
+    if old.flag(RETURN) {
+        cross(&mut s, 2, 1, data, &mut rng);
+        if area == 2 { cross(&mut s, 1, 2, data, &mut rng); }
+    }
+    s.chars[s.current as usize].equip = old.chars[0].equip;
+    Story { chars: s.chars, current: s.current, progress: s.progress, ..old }
+}
+
+
+/// This pack currently awards only the starter and two small level grants.
+/// Future packs can bind other fighters and define their own scene checks.
+pub fn valid_progress(s: &Story, room: usize) -> bool {
+    let Some(b) = s.ledger() else { return false };
+    if !s.valid_party() || s.current != room as i32 || s.chars.len() < 9
+        || s.equipment.iter().any(|&id| id != OUTFIT) || s.equipment.len() > 1
+        || !b.storage.is_empty() || !b.rewards.contains("gear.lab.outfit")
+    {
+        return false;
+    }
+    let away = b.quests.get(GOALS[0]) == Some(&Quest::Complete);
+    let home = b.quests.get(GOALS[1]) == Some(&Quest::Complete);
+    if (room == 1 || home) && !away || room == 0 && away && !home
+        || b.roster.len() != 1 + away as usize || b.quests.len() != b.roster.len()
+        || b.events.contains(ROOMS[1]) != away || b.events.contains(ROOMS[0]) != home
+        || !away && b.quests.get(GOALS[0]) != Some(&Quest::Active)
+        || away && !home && b.quests.get(GOALS[1]) != Some(&Quest::Active)
+        || b.rewards.contains("catchup.lab.return.0") != home
+    {
+        return false;
+    }
+    for (id, earned, unlocked, form) in [(Fighter::Goku, home, 15, 2), (Fighter::Gohan, away, 6, 10)] {
+        let i = id.slot();
+        if i == 1 && !away { continue }
+        let Some(m) = b.roster.get(&id) else { return false };
+        let cs = &s.chars[i];
+        if m.absent_until.as_deref() != (i != room).then_some(ROOMS[i])
+            || m.restriction.is_some() || m.learned.len() != 1 + earned as usize
+            || m.learned.contains_key(&unlocked) != earned || cs.form != form
+            || cs.equip[1..] != crate::campaign::EMPTY[1..]
+            || (cs.rec.level, cs.rec.xp) != if earned { (3, 30) } else { (1, 0) }
+        {
+            return false;
+        }
+    }
+    true
 }
 
 pub fn history(story: &Story) -> Vec<&'static str> {
-    [(OUTBOUND, "lab.outbound"), (RETURN, "lab.return")].into_iter()
+    if let Some(progress) = story.ledger() {
+        return GOALS.into_iter().filter(|id| progress.quests.get(*id) == Some(&Quest::Complete)).collect();
+    }
+    [OUTBOUND, RETURN].into_iter().zip(GOALS)
         .filter_map(|(flag, id)| story.flag(flag).then_some(id)).collect()
 }

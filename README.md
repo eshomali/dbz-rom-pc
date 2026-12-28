@@ -10,6 +10,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 2** — After importing Classic, double-click **Play Trilogy Lab.exe**. [Trilogy Lab](docs/PHASE_2.md) lets you test a level-1 start, two linked rooms, manual saves, crossing checkpoints and three independent slots. It uses the Windows story engine and your installed base. The two rooms are a development fixture.
 
+**Phase 3** — [Shared progression and party rules](docs/PHASE_3.md) are active in Trilogy Lab. Walk right to play as Gohan and left to return as Goku. Each fighter keeps their own XP and skills. Check the Journal for progress and the Status page to spend points.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

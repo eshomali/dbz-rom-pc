@@ -1121,6 +1121,9 @@ pub fn boot(data: &Arc<crate::content::GameData>, w: &mut World) -> Option<World
             let d = saves.slot(*slot as usize)?.clone();
             let mut story = d.story.clone();
             story.current = *chosen;
+            if lab.is_some() && story.ledger().is_none() {
+                story = crate::lab::upgrade(data, story, d.area);
+            }
             let cfg = crate::field::FieldConfig {
                 world: d.world,
                 area: d.area,

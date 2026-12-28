@@ -20,3 +20,37 @@ Through level 60, HP and EP rise from roughly a third of each character's refere
 These are per-character tuning references. The opening level of a particular Classic character can differ from 60. A fighter’s later entry in the story needs its own encounter check.
 
 The [curve tests](../engine/crates/wf-core/src/progression/curve/tests.rs) check all 200 thresholds, progress at the cap, invalid tables, overflow, early allocations and equivalent multilevel grants. The Windows test build includes the core test suite.
+
+## Try the handoff
+
+Launch **Play Trilogy Lab.exe** and choose **Quick start** for an empty slot. **X** is the default confirm button. The [two-room guide](PHASE_2.md) covers saving, recovery and both Continue paths.
+
+| Action | Who you control | First visit | Journal |
+| --- | --- | --- | --- |
+| Start at Home | Goku, level 1 | One starter outfit, first point spent on strength | Meet your partner |
+| Walk right to Away | Gohan, level 3 | 30 XP for Gohan, 10 Zeni and a second skill | Return through the left gate |
+| Walk left to Home | Goku, level 3 | Bring Goku up to level 3, 20 more Zeni and a second skill | Both goals complete |
+
+At either destination the other fighter is temporarily away. Save on the blue marker and restart the executable. Continue restores the correct fighter. Go through the gates again to check that the same gear travels with you and the wallet stays at 30. Repeated crossings restore the correct party even after the journal is complete.
+
+## How a character persists
+
+The [campaign rules](../engine/crates/wf-core/src/campaign.rs) map each fighter to a permanent character record. Gohan keeps the same stats on later appearances. Kid Trunks and Future Trunks have separate records. The two-room test uses the existing Goku and Gohan templates. Future Trunks and Piccolo have reserved records for later content. Neither is a selectable character here.
+
+- Each fighter has independent XP, points, ranks and preferred skills. A required return can award a level floor once per fighter and event. Above the floor, the fighter keeps all earned XP and the event still counts as handled.
+- A skill can require a story event or a present partner. A temporary restriction can hide it or force a form until a named event. The preferred loadout survives the restriction. If every preferred move is unavailable, the active fighter falls back to the basic skill. The lab demonstrates two event unlocks. Partner gates and forced forms are covered in the [rules tests](../engine/crates/wf-core/src/campaign/tests.rs).
+- The shared bag includes worn gear. During a handoff, equipped items move to the incoming fighter's empty slots. If a slot is occupied, the unassigned item remains in the bag. A manually unequipped item stays off. The starter has a level-1 requirement in the lab. At 250 copies, further grants enter the save's overflow list. Opening a space admits the oldest stored item first.
+- Quests can be active, complete or retired. A completed or retired key cannot start again. The Journal shows active and completed objectives. Unique gear and catch-up grants also have persistent claim records.
+- The Trilogy Status screen allows a base stat up to the lower of 200 and the fighter's level plus 20. This provisional margin lets a level-3 fighter allocate points even when starting stats already exceed their level.
+
+## Save compatibility
+
+Schema 3 keeps the roster and quest ledger alongside the normal story data in the isolated Trilogy JSON slot. The native loader checks the leader, room, party, XP, gear and available skills before starting play. The crossing history is derived from completed goals. The same check runs for manual saves, automatic checkpoints and recovery. Classic retains the original binary format.
+
+The first two schemas used a level-1 placeholder with Classic starting stats. Continue reconstructs earned levels and skills from prior crossings, rebases the starter's stats and preserves the original wallet, supplies, equipment and play time. Opening the slot leaves the old file in place. The next manual save backs up its original bytes and writes schema 3.
+
+The [Windows regression](../tests/campaign.py) uses fresh profiles. It checks both menus, restarts, saves, migrations, rejected records and Classic isolation. Run it after the [build and stock regression](PHASE_2.md#verification).
+
+## Remaining work
+
+This is a rules test with two existing rooms. The earlier campaigns, playable era changes and new encounters are still ahead. The [next milestone](TRILOGY_PLAN.md#delivery-order) needs one playable route from each earlier game. Balance checks against actual fights depend on those samples.

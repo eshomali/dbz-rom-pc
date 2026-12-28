@@ -27,6 +27,9 @@ use wf_view::{MenuFont, MenuLayer, MenuView};
 /// save slots (the game's flash holds 3 records of 0x8B0 bytes)
 pub const SLOTS: usize = 3;
 
+/// Internal launcher transport only. Classic files keep their original bytes.
+pub const TRILOGY: &[u8] = b"WF-TRILOGY-3\0";
+
 /// one saved game
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SaveData {
@@ -68,9 +71,12 @@ impl Saves {
     }
     /// a slot as bytes for the frontend's store (postcard; empty = no game)
     pub fn slot_bytes(&self, i: usize) -> Vec<u8> {
-        self.slot(i)
-            .map(|d| postcard::to_allocvec(d).unwrap_or_default())
-            .unwrap_or_default()
+        let Some(d) = self.slot(i) else { return Vec::new() };
+        if let Some(ledger) = d.story.ledger() {
+            let Ok(data) = postcard::to_allocvec(&(d, ledger)) else { return Vec::new() };
+            return [TRILOGY, &data].concat();
+        }
+        postcard::to_allocvec(d).unwrap_or_default()
     }
     /// load a slot from the frontend's store (at session start); bad / empty bytes = no game
     pub fn set_slot_bytes(&mut self, i: usize, b: &[u8]) {
@@ -80,6 +86,12 @@ impl Saves {
         if i < self.slots.len() {
             self.slots[i] = if b.is_empty() {
                 None
+            } else if let Some(bytes) = b.strip_prefix(TRILOGY) {
+                postcard::from_bytes::<(SaveData, crate::campaign::Ledger)>(bytes)
+                    .ok().map(|(mut d, ledger)| {
+                        d.story.progress.0 = Some(Box::new(ledger));
+                        d
+                    })
             } else {
                 postcard::from_bytes(b).ok()
             };
@@ -90,7 +102,8 @@ impl Saves {
 /// `0x08004962` (in the remake's terms): the story + where the leader stands
 pub fn save_data(w: &World, flag: bool) -> SaveData {
     // the field writes the fighters back into the story every frame: it is current
-    let story = w.story.clone();
+    let mut story = w.story.clone();
+    story.capture_moves();
     let (mut x, mut y) = (0, 0);
     if let Some(i) = w.player_idx(0) {
         if let crate::world::Body::Player(p) = &w.ents[i].body {

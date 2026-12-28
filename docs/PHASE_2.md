@@ -11,8 +11,8 @@ Trilogy Lab exercises a two-room route in the Windows story engine. The [campaig
 ```
 
 1. Choose **Trilogy Lab → Quick start** for the first empty slot, or **Trilogy Lab → Title screen → Single Player** to select a slot. Full slots can be managed through the title. Classic stays the default when no campaign is specified.
-2. Start in **Home** at level 1 with one piece of body gear equipped and one additional point of strength. The small test uses the base character’s other stats and the first skill. It has no enemies or XP curve.
-3. Press **X** inside the blue brackets to save. Dismiss the confirmation with **X**. Walk **right** to Away and **left** to return. Each direction awards money once, 10 on departure and 20 on return. Revisits preserve the total.
+2. Start in **Home** at level 1 with one piece of body gear equipped and one additional point of strength. The [Phase 3 rules](PHASE_3.md) add campaign stats, XP, skills and Journal entries. These rooms have no enemies.
+3. Press **X** inside the blue brackets to save. Dismiss the confirmation with **X**. Walk **right** to control Gohan at Away and **left** to return as Goku. Each direction awards money once, 10 on departure and 20 on return. Revisits preserve the total.
 4. Close the game. Try both **Continue 1** on the launcher and **Title screen → Single Player → Game 1**. Use the matching number for a different slot.
 
 The [field definitions](../engine/crates/wf-core/src/lab.rs) build two new areas in a private copy of the loaded world. They use its player controls, collisions, exit transitions and save event. The [native adapter](../engine/crates/wf-native/src/lab.rs) starts the same title simulation for both entry points. Its lab-specific New Game branch bypasses the Classic prologue. The development mode excludes mods, hot reload, link play, recordings and save states. It shares desktop display settings and key bindings.
@@ -40,9 +40,9 @@ A restore checks the candidate and archives a different current file before repl
 
 ## Format and compatibility
 
-Schema 2 uses stable campaign, chapter, leader and room keys, a safe position, story payload, one-time crossing history, content and registry versions, and a checksum. The room key maps to a runtime area. History is checked against flags in the story. The fingerprint covers the descriptor, identified base version, extractor and no-mods setting. It does not hash every local asset. The checksum detects accidental damage and supplies no authentication.
+Schema 3 adds the [party and quest ledger](PHASE_3.md#save-compatibility) to the schema 2 format. Both versions use stable campaign, chapter, leader and room keys, a safe position, story payload, one-time crossing history, content and registry versions, and a checksum. The room key maps to a runtime area. History is checked against the ledger in schema 3 and the original flags in schema 2. The fingerprint covers the descriptor, identified base version, extractor and no-mods setting. It does not hash every local asset. The checksum detects accidental damage and supplies no authentication.
 
-The reader maps schema 1's numeric area to the current key in memory. The next manual save writes schema 2 and keeps the prior file as a backup. Unknown schemas, inconsistent records and incompatible packs stop loading. If experimenting with `--campaign-pack`, use a fresh `--data` directory and point `--content` at the installed content folder. A changed descriptor invalidates the old fingerprint.
+The reader maps schema 1's numeric area to the current key and upgrades older character records in memory. The next manual save writes schema 3 and keeps the prior file as a backup. Unknown schemas, inconsistent records and incompatible packs stop loading. If experimenting with `--campaign-pack`, use a fresh `--data` directory and point `--content` at the installed content folder. A changed descriptor invalidates the old fingerprint.
 
 ## Verification
 

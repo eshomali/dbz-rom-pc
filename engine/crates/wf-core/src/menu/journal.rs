@@ -55,14 +55,25 @@ impl Journal {
         let t = &d.text;
         let mut goals = Vec::new();
         let mut done = Vec::new();
-        for q in &d.opts.quests {
-            if cond(w, &q.code[0]) {
-                continue;
+        if let (Some(lab), Some(book)) = (w.data.field.as_ref().and_then(|f| f.lab.as_ref()), w.story.ledger()) {
+            use crate::campaign::Quest;
+            for (i, key) in crate::lab::GOALS.iter().enumerate() {
+                match book.quests.get(*key) {
+                    Some(Quest::Active) => goals.push((0, lab.goals[i])),
+                    Some(Quest::Complete) => done.push((0, lab.goals[i])),
+                    _ => {}
+                }
             }
-            if cond(w, &q.code[1]) {
-                done.push((q.star, q.text));
-            } else if cond(w, &q.code[2]) {
-                goals.push((q.star, q.text));
+        } else {
+            for q in &d.opts.quests {
+                if cond(w, &q.code[0]) {
+                    continue;
+                }
+                if cond(w, &q.code[1]) {
+                    done.push((q.star, q.text));
+                } else if cond(w, &q.code[2]) {
+                    goals.push((q.star, q.text));
+                }
             }
         }
         let mut c = Container::default();

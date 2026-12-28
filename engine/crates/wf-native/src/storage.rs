@@ -22,6 +22,9 @@ impl Profile {
         if let Some(lab) = self.lab.as_ref().filter(|_| i < SLOTS) {
             return lab.decode(&bytes);
         }
+        if i < SLOTS && bytes.starts_with(wf_core::menu::save::TRILOGY) {
+            return Err("Trilogy data in Classic profile".into());
+        }
         validate(i, &bytes)?;
         Ok(bytes)
     }

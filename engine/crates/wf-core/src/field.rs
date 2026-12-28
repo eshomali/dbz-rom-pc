@@ -1012,7 +1012,8 @@ pub fn load_area_with(
     let from = w.field.as_ref().map(|f| f.area).unwrap_or_default();
     let had_area = w.field.as_ref().is_some_and(|f| f.loads > 0);
     if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD && to.world == crate::lab::WORLD {
-        crate::lab::cross(&mut w.story, from.area, to.area);
+        crate::story::sync_from_players(w);
+        crate::lab::cross(&mut w.story, from.area, to.area, &w.data, &mut w.rng);
     }
     // a load inside a running event (script warp / scene load) keeps the field held until the event ends
     // also a script that holds an interrupted frame (a defeat callback's script: Pui Pui's warps to 8-28): its end still
@@ -1489,7 +1490,12 @@ fn arrive(w: &mut World, to: AreaId, x: i32, y: i32, facing: Option<Dir>) {
                 let Body::Player(old) = ent.body else {
                     continue;
                 };
-                (renew_player(w, &old), old.a.facing)
+                let player = if fd.lab.is_some() && slot == 0 {
+                    make_player(w, 0, w.story.current)
+                } else {
+                    renew_player(w, &old)
+                };
+                (player, old.a.facing)
             }
             None if slot == 0 && w.field.as_ref().is_some_and(|f| f.player_removed) => {
                 if let Some(f) = w.field.as_mut() {

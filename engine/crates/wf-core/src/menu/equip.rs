@@ -1065,6 +1065,7 @@ fn drop(w: &mut World, index: i32, item: i32) -> bool {
     }
     if (index as usize) < w.story.equipment.len() {
         w.story.equipment.remove(index as usize);
+        w.story.reclaim_gear();
     }
     let p = crate::fieldobj::Pickup {
         kind: crate::fieldobj::PickupKind::Equipment(item),

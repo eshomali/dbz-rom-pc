@@ -8,6 +8,7 @@
 pub mod actor;
 pub mod ai;
 pub mod battle;
+pub mod campaign;
 pub mod content;
 pub mod coverage;
 pub mod damage;
