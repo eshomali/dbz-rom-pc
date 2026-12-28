@@ -1265,7 +1265,7 @@ impl Shell {
                 }
                 let (vw, vh) = (f.view_w as usize, f.view_h as usize);
                 if let Some(slot) = r.saves.checkpoint_notice() {
-                    let label = format!("Checkpoint  /  Slot {slot}");
+                    let label = format!("Checkpoint / Slot {slot}");
                     let width = font::text_width(&label);
                     let x = vw as i32 - width - 9;
                     let fb = &mut r.app.renderer.fb;

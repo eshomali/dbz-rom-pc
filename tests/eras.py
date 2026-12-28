@@ -96,6 +96,38 @@ def recover(out, slot, checkpoint):
           "Recovery discarded the previous manual save")
 
 
+def fight():
+    """Leave the mansion, defeat the first group, gain a level and beat the cave guard."""
+    talk = "A2,N21,"
+    blast = "B6,N22,"
+    walk = "N120,D105,N165,U12,N50,"
+    to_field = walk + talk * 86 + "N90,D86,R350,N45," + talk * 76 + "N80,D24,R92,N80,"
+    opening = to_field + talk * 22 + "N40,R65,D48,R8," + blast * 22 + "N130,"
+    bend = opening + "R60,U58,R43,U110,N65,U39,N60," + talk * 6 + "A2,N18,U55,R217,D89,N92,"
+    clearing = bend + talk * 10 + "N10,D154,R221,N65," + talk * 46 + "N10,D124,R190,N65,"
+    boss = clearing + talk * 18 + "N10,R8," + "B6,N20," * 22 + "N45," + "A3,N6," * 92
+    won = boss + "N70,N130," + talk * 34 + "N120,"
+    back = won + "L42,N115,L159,U125,L34,U60,N34,U64,D4," + "A3,N5," * 85
+    return back + "N120,D23,L160,D74,N80,D85,L205,N95,D16,L297,U165,N120,U45,N50," + SAVE
+
+
+def check_thresholds(out, slot):
+    # Exercise the same decoder used for recovery with copies at both sides
+    # of level 61. The first Classic increment is 675 XP.
+    profile = out / "thresholds"
+    checkpoint = profile / "saves/era-test/slot1.sav.checkpoint"
+    checkpoint.parent.mkdir(parents=True)
+    for xp, level, valid in [(18374, 60, True), (18374, 61, False), (18375, 61, True)]:
+        doc = json.loads(slot.read_bytes())
+        doc.pop("checksum")
+        doc["story"]["chars"][0]["rec"].update(level=level, xp=xp)
+        doc["checksum"] = checksum(doc)
+        checkpoint.write_text(json.dumps(doc), encoding="utf8")
+        run(profile, *ARGS, "--recover-slot", "1", error=None if valid else "inconsistent era or party")
+        recovered = checkpoint.with_suffix("")
+        check((recovered.read_bytes() == checkpoint.read_bytes()) == valid, "Incorrect XP recovery decision")
+
+
 def main():
     check(os.name == "nt", "Run on Windows to exercise sharing violations")
     out = ROOT / "checks" / ("eras-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
@@ -146,12 +178,36 @@ def main():
     mansion = read(slot, "iii.other_world", "iii.grand_kai", [272, 338], 170)
     check(mansion["progress"] == snake["progress"] and mansion["story"]["play_frames"] >
           snake["story"]["play_frames"] > future["story"]["play_frames"], "Lost time or history")
+    check_thresholds(out, slot)
     saved = hashes([slot, checkpoint])
     after = play(out, "mansion-continue", CONTINUE, "N120,D105,N165,U12,N50")
     check(after[1]["field"]["area"] == "1-10" and after[-1]["field"]["area"] == "1-11",
           "Cannot leave the mansion after load")
     check(saved == hashes([slot, checkpoint]), "Continue wrote the saves")
     check(not list((profile / "saves").glob("slot*")), "Leaked into Classic")
+
+    # Win the first scripted fight that guards the cave, then return west
+    # and use the mansion pad again. There is no save injection on this route.
+    combat = play(out, "cave-guard", CONTINUE, fight(), step=55)
+    arena = [r for r in combat if (r["field"] or {}).get("area") == "1-15"]
+    check(any(r["enemies"] for r in arena) and not arena[-1]["enemies"]
+          and 10 in arena[-1]["story"]["flags"], "Missing cave victory callback")
+    check(any(r["shots"] for r in arena) and any(r["players"][0]["state"] == "punch" for r in arena),
+          "Combat controls")
+    check(slot.with_suffix(".sav.bak").read_bytes() != slot.read_bytes(), "Missing previous manual save")
+    check(hashes([slot.with_suffix(".sav.bak"), checkpoint]) == saved, "Unexpected checkpoint rotation")
+    won = json.loads(slot.read_bytes())
+    rec = won["story"]["chars"][0]["rec"]
+    check((rec["level"], rec["xp"], rec["str_"], rec["points"], won["story"]["zenie"]) ==
+          (61, 19000, 22, 22, 185), "Post-fight XP, build or wallet")
+    check(won["progress"] == mansion["progress"] and won["spawn"] == [270, 338], "Lost journal or position")
+    saved = hashes([slot, checkpoint])
+    resumed = play(out, "victory-continue", CONTINUE, "N150")[-1]
+    hero = resumed["players"][0]
+    check(10 in resumed["story"]["flags"] and resumed["field"]["area"] == "1-10"
+          and (hero["lv"], hero["hp"], hero["ep"]) == (61, rec["hp"], rec["ep"]),
+          "Reloaded the wrong outcome or stats")
+    check(hashes([slot, checkpoint]) == saved, "Reload wrote a slot")
 
     # Even a correctly checksummed record cannot skip a required outcome.
     invalid = json.loads(slot.read_bytes())
@@ -171,7 +227,7 @@ def main():
     trail = opening(route)
     check(trail == opening(reference), "Opening flags, triggers or route diverged")
     result = dict(passed=True, executable=hashes([EXE])[0], opening=trail, manual=saved[0],
-                  crossing=saved[1], history=mansion["history"], zeni=mansion["story"]["zenie"])
+                  crossing=saved[1], history=won["history"], zeni=won["story"]["zenie"], level=rec["level"])
     (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf8")
     print("PASS", out / "result.json")
 

@@ -118,7 +118,7 @@ pub fn chapter(s: &Story) -> &'static str {
     }
 }
 
-pub fn valid(s: &Story, index: usize) -> bool {
+pub fn valid(s: &Story, index: usize, xp: &[i64]) -> bool {
     let Some(book) = s.ledger() else { return false };
     if !has(s, eras::START)
         || s.chars.len() != 10
@@ -148,12 +148,10 @@ pub fn valid(s: &Story, index: usize) -> bool {
     if !first {
         return index < 2 && samples::valid(s, index) && !samples::done(s, 2);
     }
-    // In this short route the three fighters have only their floor levels
-    // plus the sparring XP. Require XP to agree with each saved level.
+    // After the handoff the next level costs the Classic XP increment.
     for id in book.roster.keys() {
         let rec = &s.chars[id.slot()].rec;
-        let level = i64::from(rec.level);
-        if !(1..=61).contains(&level) || !(5 * level * (level - 1)..5 * level * (level + 1)).contains(&rec.xp) {
+        if rec.xp < 0 || xp.partition_point(|threshold| *threshold <= rec.xp) as i32 != rec.level {
             return false;
         }
     }

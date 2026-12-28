@@ -549,6 +549,12 @@ pub(crate) fn int(v: &Value) -> i64 {
         _ => 0,
     }
 }
+pub fn xp_thresholds(levels: &Value) -> Vec<i64> {
+    levels["levels"].as_array()
+        .map(|a| a.iter().map(|l| geti(l, "total_xp")).collect())
+        .unwrap_or_default()
+}
+
 fn geti(v: &Value, k: &str) -> i64 {
     v.get(k).map(int).unwrap_or(0)
 }
@@ -762,10 +768,7 @@ impl GameData {
         }
         equipment.sort_by_key(|e| e.id);
         let levels = json(src, "levels.json")?;
-        let xp_table: Vec<i64> = levels["levels"]
-            .as_array()
-            .map(|a| a.iter().map(|l| geti(l, "total_xp")).collect())
-            .unwrap_or_default();
+        let xp_table = xp_thresholds(&levels);
 
         // ---- sprites (+ the player-state timing on the sprites the forms use)
         let timing: Value = serde_json::from_str(PLAYER_TIMING).unwrap_or(Value::Null);

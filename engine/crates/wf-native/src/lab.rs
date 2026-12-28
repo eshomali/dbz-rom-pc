@@ -14,6 +14,7 @@ const SCHEMA: u64 = 3;
 pub struct Lab {
     pub pack: Campaign,
     fingerprint: String,
+    xp: Vec<i64>,
 }
 
 fn digest(value: &Value) -> String {
@@ -134,7 +135,18 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     a.launcher = Some(true);
     a.no_mods = true;
     a.profile.root.push(if test { "era-test" } else if is_trial { "legacy-trials" } else { "trilogy" });
-    a.profile.lab = Some(Lab { pack, fingerprint });
+    // Recovery can run before a world exists. Validate saves against the
+    // same thresholds used by the simulation, including levels above 60.
+    let xp = if test {
+        let levels = storage::read(&base.join("levels.json"))
+            .map_err(|e| format!("base levels: {e}"))?
+            .ok_or("missing XP thresholds")?;
+        let values = serde_json::from_slice(&levels).map_err(|_| "invalid base levels")?;
+        wf_core::progression::curve::trilogy_table(&wf_core::content::xp_thresholds(&values))?
+    } else {
+        Vec::new()
+    };
+    a.profile.lab = Some(Lab { pack, fingerprint, xp });
     Ok(())
 }
 
@@ -206,7 +218,7 @@ impl Lab {
             body["history"] = json!(lab::history(s));
         }
         if test {
-            if !era_test::valid(s, index) { return Err("inconsistent era or party".into()) }
+            if !era_test::valid(s, index, &self.xp) { return Err("inconsistent era or party".into()) }
             body["chapter"] = json!(era_test::chapter(s));
             body["history"] = json!(eras::history(s));
             body["leader"] = json!(samples::leader(s).ok_or("unknown era test fighter")?);
