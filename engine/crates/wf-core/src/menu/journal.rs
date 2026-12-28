@@ -60,8 +60,11 @@ impl Journal {
             let keys: &[&str] = if lab.samples { &crate::samples::GOALS } else { &crate::lab::GOALS };
             let extra = [crate::era_test::OPTIONAL, crate::era_test::NEXT];
             let more = extra.iter().filter(|_| lab.era_test);
-            for (i, key) in keys.iter().chain(more).enumerate() {
-                match book.quests.get(*key) {
+            let legacy = lab.legacy.is_some();
+            let route = crate::legacy::steps().map(|step| step.id).filter(|_| legacy);
+            let original = keys.iter().chain(more).copied().filter(|_| !legacy);
+            for (i, key) in original.chain(route).enumerate() {
+                match book.quests.get(key) {
                     Some(Quest::Active) => goals.push((0, lab.goals[i])),
                     Some(Quest::Complete) => done.push((0, lab.goals[i])),
                     _ => {}

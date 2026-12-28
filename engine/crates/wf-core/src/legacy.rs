@@ -1,0 +1,522 @@
+//! Guided Legacy I adventure. The persistent ledger owns the story. The
+//! temporary panel holds only input focus and a proposed fade transition.
+mod install;
+mod route;
+use crate::{
+    campaign::{
+        Fighter::{FutureTrunks, Goku},
+        Move, Quest,
+    },
+    content::GameData,
+    eras,
+    field::{AreaId, Mode},
+    fieldcontent::ObjRef,
+    input,
+    lab::WORLD,
+    story::Story,
+    world::World,
+};
+pub use install::{campaign, install};
+use route::{Anchor, SIDES, STORY};
+pub use route::{CHAPTERS, NAMES};
+
+pub const ID: &str = "legacy-one";
+const COMBAT: i32 = 10100;
+const WON: i32 = 10101;
+const fn shown(i: usize) -> i32 {
+    10200 + i as i32
+}
+const fn battle(i: usize) -> i32 {
+    10400 + i as i32
+}
+const fn enemy_key(i: usize) -> u16 {
+    256 + i as u16
+}
+const fn opponent(i: usize) -> i32 {
+    500 + i as i32
+}
+type Point = (i32, i32);
+#[derive(Debug, Clone, Copy)]
+pub struct Step {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub line: &'static str,
+    pub room: usize,
+    pub icon: i32,
+    pub level: i32,
+    anchor: Anchor,
+}
+#[derive(Debug, Clone, Copy, Default)]
+struct Target {
+    at: Point,
+    landing: Point,
+}
+#[derive(Debug, Clone)]
+pub struct Route {
+    targets: Vec<Target>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Change {
+    Next,
+    Fight,
+    Rest,
+    Fly,
+    Side(usize),
+    Resume,
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Panel {
+    #[default]
+    Closed,
+    Talk,
+    Flight {
+        row: usize,
+        choice: usize,
+    },
+    Fade(Change),
+}
+pub fn enabled(d: &GameData) -> bool {
+    d.field
+        .as_ref()
+        .and_then(|f| f.lab.as_ref())
+        .is_some_and(|l| l.legacy.is_some())
+}
+pub fn steps() -> impl Iterator<Item = &'static Step> {
+    STORY.iter().chain(SIDES.iter().flat_map(|side| side.steps.iter()))
+}
+fn done(s: &Story, key: &str) -> bool {
+    s.ledger().and_then(|l| l.quests.get(key)) == Some(&Quest::Complete)
+}
+fn next(s: &Story) -> Option<usize> {
+    STORY.iter().position(|q| !done(s, q.id))
+}
+fn current(s: &Story) -> Option<usize> {
+    let l = s.ledger()?;
+    steps()
+        .enumerate()
+        .filter_map(|(i, q)| (l.quests.get(q.id) == Some(&Quest::Active)).then_some(i))
+        .last()
+}
+fn activate(s: &mut Story, i: usize) {
+    let key = steps().nth(i).unwrap().id;
+    s.ledger_mut().unwrap().begin(key);
+    s.set_flag(shown(i), true);
+}
+pub fn begin(s: &mut Story) {
+    s.event(eras::START);
+    activate(s, 0);
+}
+pub fn chapter(s: &Story) -> usize {
+    if eras::has(s, eras::FIRST) {
+        4
+    } else if done(s, "i.vegeta") {
+        3
+    } else if done(s, "i.revive") {
+        2
+    } else if done(s, "i.raditz") {
+        1
+    } else {
+        0
+    }
+}
+fn unlocked(s: &Story, room: usize) -> bool {
+    if eras::has(s, eras::FIRST) {
+        return room == 42;
+    }
+    let room = match room {
+        19 | 21 => 17,
+        38 | 39 => 36,
+        n => n,
+    };
+    steps().any(|q| q.room == room && s.ledger().is_some_and(|b| b.quests.contains_key(q.id)))
+}
+fn side_index(s: &Story, n: usize) -> Option<usize> {
+    let path = SIDES.get(n)?;
+    if !done(s, path.after) || eras::has(s, eras::FIRST) {
+        return None;
+    }
+    let key = path.steps.iter().find(|q| !done(s, q.id))?.id;
+    steps().position(|q| q.id == key)
+}
+fn following(s: &Story, i: usize) -> Option<usize> {
+    if i < STORY.len() {
+        return (i + 1 < STORY.len()).then_some(i + 1);
+    }
+    let mut end = STORY.len();
+    for side in SIDES {
+        end += side.steps.len();
+        if i < end {
+            return if i + 1 == end { next(s) } else { Some(i + 1) };
+        }
+    }
+    None
+}
+
+pub fn safe(s: &Story) -> bool {
+    !s.flag(COMBAT) && !s.flag(WON)
+}
+pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
+    let Some(l) = s.ledger() else { return false };
+    if !safe(s) || !eras::has(s, eras::START) || s.chars.len() != 10 || !s.valid_party() || !unlocked(s, room) {
+        return false;
+    }
+    let finished = done(s, "i.frieza.final");
+    if eras::has(s, eras::NAMEK) != finished
+        || eras::has(s, eras::FIRST) != finished
+        || eras::has(s, eras::SECOND)
+        || eras::has(s, eras::RETURNED)
+        || eras::CELL.iter().any(|id| eras::has(s, id))
+        || l.roster.len() != 1 + usize::from(finished)
+        || s.current != if finished { FutureTrunks.slot() as i32 } else { 0 }
+    {
+        return false;
+    }
+    let Some(hero) = l.roster.get(&Goku) else { return false };
+    if hero.learned.contains_key(&15) != done(s, "i.beam")
+        || hero.learned.contains_key(&20) != done(s, "i.rage")
+        || eras::has(s, "i.rage") != done(s, "i.rage")
+        || hero.restriction.is_some() != (done(s, "i.ginyu") && !done(s, "i.restore"))
+        || (s.chars[0].form == 2) != (chapter(s) == 1)
+        || (s.chars[0].form != 0 && s.chars[0].form != 2 && !(s.chars[0].form == 3 && done(s, "i.rage")))
+    {
+        return false;
+    }
+    for id in l.roster.keys() {
+        let r = &s.chars[id.slot()].rec;
+        if xp.partition_point(|v| *v <= r.xp) as i32 != r.level {
+            return false;
+        }
+    }
+    // Every chain has a completed prefix. Only the main chain and at most
+    // one unlocked excursion may have a live entry.
+    let mut active = 0;
+    let mut count = 0;
+    for (line, path) in std::iter::once(STORY).chain(SIDES.iter().map(|p| p.steps)).enumerate() {
+        let mut gap = false;
+        for step in path {
+            match l.quests.get(step.id) {
+                None => {
+                    if line == 0 && !gap {
+                        return false;
+                    }
+                    gap = true;
+                    continue;
+                }
+                Some(Quest::Active) if !gap => {
+                    gap = true;
+                    active += 1;
+                }
+                Some(Quest::Complete) if !gap => {}
+                _ => return false,
+            }
+            if line > 0 && !done(s, SIDES[line - 1].after) {
+                return false;
+            }
+            count += 1;
+        }
+    }
+    let focus = current(s);
+    count == l.quests.len()
+        && active <= if finished { 1 } else { 2 }
+        && steps()
+            .enumerate()
+            .all(|(i, _)| s.flag(shown(i)) == (focus == Some(i)) && !s.flag(battle(i)))
+}
+
+fn heal(s: &mut Story) {
+    let r = &mut s.chars[s.current as usize].rec;
+    r.hp = r.max_hp;
+    r.ep = r.max_ep;
+}
+fn reward(w: &mut World, i: usize) {
+    let goal = steps().nth(i).unwrap();
+    let s = &mut w.story;
+    let after = following(s, i);
+    if !s.ledger_mut().unwrap().finish(goal.id, Quest::Complete) {
+        return;
+    }
+    s.set_flag(shown(i), false);
+    s.set_flag(WON, false);
+    if i >= STORY.len() && after == next(s) {
+        s.add_zenie(25)
+    }
+    match goal.id {
+        "i.raditz" => {
+            s.chars[0].form = 2;
+            heal(s)
+        }
+        "i.beam" => {
+            s.learn(Goku, 15, Move::default());
+            s.set_loadout(Goku, &[7, 15]);
+        }
+        "i.revive" => {
+            s.chars[0].form = 0;
+            heal(s)
+        }
+        "i.ginyu" => {
+            s.restrict_moves(Goku, "i.restored", vec![15], None);
+        }
+        "i.restore" => s.event("i.restored"),
+        "i.rage" => {
+            s.event("i.rage");
+            s.learn(
+                Goku,
+                20,
+                Move {
+                    event: Some("i.rage".into()),
+                    ..Default::default()
+                },
+            );
+            s.set_loadout(Goku, &[7, 15, 20]);
+            s.chars[0].form = 3;
+            s.chars[0].ss_gauge = s.chars[0].rec.max_ep;
+            heal(s);
+        }
+        "i.frieza.final" => {
+            s.chars[0].form = 0;
+            s.chars[0].ss_gauge = 0;
+            s.event(eras::NAMEK);
+            let ok = eras::Crossing::ToFuture.apply(s, &w.data, &mut w.rng);
+            debug_assert!(ok);
+        }
+        "i.fruit" | "i.tank" | "i.vegeta" => heal(s),
+        _ => {}
+    }
+    if let Some(j) = after {
+        activate(s, j)
+    }
+}
+pub(crate) fn arrive(w: &mut World, from: AreaId, to: AreaId) {
+    let Some(f) = w.field.as_mut() else { return };
+    let Panel::Fade(change) = std::mem::take(&mut f.journey) else {
+        return;
+    };
+    let s = &mut w.story;
+    let active = current(s);
+    if to.world != WORLD || from.world != WORLD {
+        return;
+    }
+    match change {
+        Change::Fly => {}
+        Change::Rest => heal(s),
+        Change::Resume => {
+            if let Some(i) = active.filter(|&i| i >= STORY.len()) {
+                s.set_flag(shown(i), false);
+                s.ledger_mut().unwrap().quests.remove(steps().nth(i).unwrap().id);
+                if let Some(j) = next(s) {
+                    activate(s, j)
+                }
+            }
+        }
+        Change::Side(n) => {
+            if let (Some(i), Some(j)) = (active, side_index(s, n)) {
+                s.set_flag(shown(i), false);
+                activate(s, j);
+            }
+        }
+        Change::Fight | Change::Next => {
+            let Some(i) = active else { return };
+            let goal = steps().nth(i).unwrap();
+            if from.area != goal.room as i32 + 1 {
+                return;
+            }
+            if change == Change::Next && (goal.level == 0 || s.flag(WON)) {
+                reward(w, i);
+            } else if change == Change::Fight && goal.level > 0 && to.area == from.area {
+                let hero = w.data.chars.iter().find(|c| c.index == 0).unwrap();
+                s.catch_up(Goku, goal.id, goal.level, w.data.curve(), hero, &mut w.rng);
+                s.set_flag(shown(i), false);
+                s.set_flag(battle(i), true);
+                s.set_flag(COMBAT, true);
+            }
+        }
+    }
+}
+pub(crate) fn defeated(w: &mut World, area: i32, obj: ObjRef) {
+    if !enabled(&w.data) || !w.story.flag(COMBAT) {
+        return;
+    }
+    let Some(i) = current(&w.story) else { return };
+    if obj == ObjRef::List(0, enemy_key(i)) && area == steps().nth(i).unwrap().room as i32 + 1 {
+        w.story.set_flag(COMBAT, false);
+        w.story.set_flag(battle(i), false);
+        w.story.set_flag(WON, true);
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct OptionRow {
+    pub name: &'static str,
+    pub value: &'static str,
+    pub count: usize,
+    travel: Option<(Change, usize)>,
+}
+pub fn flight(s: &Story, room: usize, row: usize, choice: usize) -> [OptionRow; 4] {
+    let focus = current(s);
+    let dest = focus.and_then(|i| steps().nth(i)).map_or(room, |q| q.room);
+    let trips: Vec<_> = SIDES
+        .iter()
+        .enumerate()
+        .filter_map(|(n, path)| {
+            let q = steps().nth(side_index(s, n)?)?;
+            Some((path.name, Change::Side(n), q.room))
+        })
+        .collect();
+    let previous: Vec<_> = (0..NAMES.len())
+        .filter(|&i| unlocked(s, i))
+        .map(|i| (NAMES[i], Change::Fly, i))
+        .collect();
+    let option = |i, name, choices: &[(&'static str, Change, usize)]| {
+        let idx = if row == i { choice } else { 0 };
+        let entry = choices.get(idx);
+        OptionRow {
+            name,
+            value: entry.map_or("None yet", |v| v.0),
+            count: choices.len(),
+            travel: entry.map(|v| (v.1, v.2)),
+        }
+    };
+    let side = if focus.is_some_and(|i| i >= STORY.len()) {
+        let r = STORY[next(s).unwrap()].room;
+        option(2, "Resume", &[(NAMES[r], Change::Resume, r)])
+    } else {
+        option(2, "Side trip", &trips)
+    };
+    [
+        option(0, "Objective", &[(NAMES[dest], Change::Fly, dest)]),
+        option(1, "Rest / save", &[(NAMES[room], Change::Rest, room)]),
+        side,
+        option(3, "Revisit", &previous),
+    ]
+}
+pub struct Hud {
+    pub goal: Option<&'static Step>,
+    pub room: usize,
+    pub at: Option<Point>,
+    pub hero: Point,
+    pub near: bool,
+    pub pad: Point,
+    pub combat: bool,
+    pub won: bool,
+    pub panel: Panel,
+    pub side: bool,
+}
+pub fn hud(w: &World) -> Option<Hud> {
+    let f = w.field.as_ref()?;
+    if f.area.world != WORLD {
+        return None;
+    }
+    let room = f.area.area.checked_sub(1)? as usize;
+    let lab = w.data.field.as_ref()?.lab.as_ref()?;
+    let focus = current(&w.story);
+    let route = lab.legacy.as_ref()?;
+    let goal = focus.and_then(|i| steps().nth(i));
+    let at = focus
+        .filter(|_| goal.is_some_and(|q| q.room == room))
+        .map(|i| route.targets[i].at);
+    let a = &w.pl_ref(w.player_idx(0)?).a;
+    let hero = (a.x >> 8, a.y >> 8);
+    let pad = *lab.pads.get(room)?;
+    let near = at.is_some_and(|(x, y)| hero.0.abs_diff(x) <= 28 && hero.1.abs_diff(y) <= 28);
+    Some(Hud {
+        goal,
+        room,
+        at,
+        hero,
+        near,
+        pad,
+        combat: w.story.flag(COMBAT),
+        won: w.story.flag(WON),
+        panel: f.journey,
+        side: focus.is_some_and(|i| i >= STORY.len()),
+    })
+}
+fn fade(w: &mut World, change: Change, room: usize, point: Point) {
+    w.field.as_mut().unwrap().journey = Panel::Fade(change);
+    crate::field::warp_fade_slow(w, WORLD, room as i32 + 1, 1, point.0, point.1);
+}
+fn advance(w: &mut World, h: &Hud) {
+    let Some(i) = current(&w.story) else { return };
+    let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
+    if !h.won && h.goal.is_some_and(|q| q.level > 0) {
+        let p = lab.legacy.as_ref().unwrap().targets[i].landing;
+        fade(w, Change::Fight, h.room, p);
+    } else {
+        let room = following(&w.story, i)
+            .and_then(|j| steps().nth(j))
+            .map_or(h.room, |q| q.room);
+        let p = if room == h.room { h.hero } else { lab.pads[room] };
+        fade(w, Change::Next, room, p);
+    }
+}
+pub(crate) fn tick(w: &mut World) {
+    if crate::menu::active(w)
+        || w.field
+            .as_ref()
+            .is_none_or(|f| f.busy || f.arrival.is_some() || !matches!(f.mode, Mode::Normal))
+    {
+        return;
+    }
+    let k = w.input[0].pressed;
+    if k == 0 && w.field.as_ref().is_some_and(|f| f.journey == Panel::Closed) {
+        return;
+    }
+    let Some(h) = hud(w) else { return };
+    if h.combat {
+        return;
+    }
+    let prev = h.panel;
+    let mut panel = prev;
+    match prev {
+        Panel::Closed if h.won && k & input::A != 0 => {
+            w.input[0] = Default::default();
+            advance(w, &h);
+            return;
+        }
+        Panel::Closed if h.won => return,
+        Panel::Closed if k & input::SELECT != 0 => panel = Panel::Flight { row: 0, choice: 0 },
+        Panel::Closed if h.near && k & input::A != 0 => panel = Panel::Talk,
+        Panel::Closed | Panel::Fade(_) => return,
+        Panel::Talk => {
+            if k & input::B != 0 {
+                panel = Panel::Closed
+            } else if k & input::A != 0 {
+                w.input[0] = Default::default();
+                advance(w, &h);
+                return;
+            }
+        }
+        Panel::Flight { row, choice } => {
+            let opt = flight(&w.story, h.room, row, choice)[row];
+            if k & (input::SELECT | input::B) != 0 {
+                panel = Panel::Closed
+            } else if k & (input::UP | input::DOWN) != 0 {
+                panel = Panel::Flight {
+                    row: (row + if k & input::UP != 0 { 3 } else { 1 }) % 4,
+                    choice: 0,
+                };
+            } else if k & (input::LEFT | input::RIGHT) != 0 && opt.count > 0 {
+                let n = opt.count;
+                panel = Panel::Flight {
+                    row,
+                    choice: (choice + if k & input::LEFT != 0 { n - 1 } else { 1 }) % n,
+                };
+            } else if k & input::A != 0 {
+                if let Some((change, room)) = opt.travel {
+                    let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
+                    let p = if row == 0 {
+                        current(&w.story)
+                            .map_or(lab.pads[room], |i| lab.legacy.as_ref().unwrap().targets[i].landing)
+                    } else {
+                        lab.pads[room]
+                    };
+                    w.input[0] = Default::default();
+                    fade(w, change, room, p);
+                    return;
+                }
+            }
+        }
+    }
+    w.input[0] = Default::default();
+    w.field.as_mut().unwrap().journey = panel;
+}

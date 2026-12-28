@@ -1,6 +1,6 @@
-param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials, [string]$EraTest)
-if (([int]$TrilogyLab.IsPresent + [int]$LegacyTrials.IsPresent + [int]([bool]$EraTest)) -gt 1) { throw 'Choose one launcher.' }
-$wrapped = $TrilogyLab -or $LegacyTrials -or [bool]$EraTest
+param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials, [string]$EraTest, [switch]$LegacyOne)
+if (([int]$TrilogyLab.IsPresent + [int]$LegacyTrials.IsPresent + [int]([bool]$EraTest) + [int]$LegacyOne.IsPresent) -gt 1) { throw 'Choose one launcher.' }
+$wrapped = $TrilogyLab -or $LegacyTrials -or [bool]$EraTest -or $LegacyOne
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $here=Join-Path $root "checks\interactive"
@@ -23,7 +23,7 @@ public static class GameTest {
 }
 "@
 function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
-    $targetExe=if ($EraTest) { Join-Path $root 'Play Era Test.exe' } elseif ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
+    $targetExe=if ($LegacyOne) { Join-Path $root 'Play Legacy I.exe' } elseif ($EraTest) { Join-Path $root 'Play Era Test.exe' } elseif ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
     $info=[Diagnostics.ProcessStartInfo]::new($targetExe)
     $info.WorkingDirectory=$root
     $info.UseShellExecute=$false
@@ -61,7 +61,7 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
         if ($proc.HasExited) { throw $stderr.Result }
         $script:hwnd=$proc.MainWindowHandle
     } until ($hwnd -ne 0 -or [DateTime]::UtcNow -gt $end)
-    $expected = if ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    $expected = if ($LegacyOne) { 'Legacy I*' } elseif ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
     if (!$hwnd -or $proc.MainWindowTitle -notlike $expected -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
     "Opened $Label, PID $($proc.Id)"
     Start-Sleep -Milliseconds 1700
@@ -73,7 +73,7 @@ function Test-GameWindow {
 }
 function Send-GameKey([string]$Name,[int]$Duration=78,[int]$After=210) {
     Test-GameWindow
-    $keys=@{Down=@(40,0x150);Up=@(38,0x148);Right=@(39,0x14D);Left=@(37,0x14B);X=@(88,0x2D);Z=@(90,0x2C);Enter=@(13,0x1C);Esc=@(27,0x01)}
+    $keys=@{Backspace=@(8,0x0E);Down=@(40,0x150);Up=@(38,0x148);Right=@(39,0x14D);Left=@(37,0x14B);X=@(88,0x2D);Z=@(90,0x2C);Enter=@(13,0x1C);Esc=@(27,0x01)}
     $v,$scan=$keys[$Name]
     $bits=[long](1 + ($scan -shl 16))
     if (![GameTest]::PostMessageW($hwnd,256,[IntPtr]$v,[IntPtr]$bits)) {throw "Key down failed for $Name"}
@@ -101,7 +101,7 @@ function Close-PlaytestGame {
     }
     if (!$driver.WaitForExit(10000)) { throw 'Launcher failed to close normally' }
     if ($wrapped) {
-        $file = if ($EraTest) { 'era-test.log' } elseif ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
+        $file = if ($LegacyOne) { 'legacy-one.log' } elseif ($EraTest) { 'era-test.log' } elseif ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
         Copy-Item -LiteralPath "$profileDir\logs\$file" -Destination "$outdir\$sessionLabel.log"
     } else {
         $stderr.Result | Set-Content -LiteralPath "$outdir\$sessionLabel.log"
@@ -256,8 +256,45 @@ function Test-EraWindows {
     }
     "Verified two Windows era transitions in $outdir"
 }
+function Test-LegacyOneWindows {
+    $manual = Join-Path $profileDir 'saves\legacy-one\slot1.sav'
+    Start-PlaytestGame 'one-start' @()
+    Send-GameKey Enter
+    foreach ($step in 1..4) { Send-GameKey Down }
+    Save-GameCapture '01-legacy-one'
+    Send-GameKey Enter 85 10500
+    Save-GameCapture '02-island'
+    Send-GameKey X 80 2600
+    $record = Get-Content -LiteralPath $manual -Raw | ConvertFrom-Json
+    if ($record.campaign -ne 'legacy-one' -or $record.room -ne 'i.area.00' -or
+        $record.progress.quests.'i.island.roshi' -ne 'active') { throw 'Wrong opening save.' }
+    $before = (Get-FileHash -LiteralPath $manual).Hash
+    Close-PlaytestGame
+
+    Start-PlaytestGame 'one-continue' @()
+    Send-GameKey Enter
+    Send-GameKey Down
+    Send-GameKey Enter 85 10500
+    Send-GameKey Backspace
+    Save-GameCapture '03-flight'
+    Send-GameKey X 80 2700
+    Send-GameKey Right 340 240
+    Save-GameCapture '04-roshi'
+    Send-GameKey X
+    Save-GameCapture '05-talk'
+    Send-GameKey X 80 2700
+    Save-GameCapture '06-search'
+    Close-PlaytestGame
+    if ((Get-FileHash -LiteralPath $manual).Hash -ne $before -or
+        (Test-Path -Path "$profileDir\saves\slot*.sav")) { throw 'Unexpected manual save change.' }
+    "Verified Legacy I window and opening slot in $outdir"
+}
 $oldDpi=[GameTest]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
+    if ($LegacyOne) {
+        Test-LegacyOneWindows
+        return
+    }
     if ($EraTest) {
         Test-EraWindows
         return

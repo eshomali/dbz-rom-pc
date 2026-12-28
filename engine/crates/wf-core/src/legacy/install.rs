@@ -1,0 +1,242 @@
+//! Bind authored objectives to the converted maps, with clearance for both
+//! the Buu fighter's feet and an opponent's approach.
+use super::*;
+use crate::content::{MapCollision, GRID};
+use crate::fieldcontent::{AreaDef, Cond, ObjKind, Song, TriggerKind};
+use crate::lab::{Campaign, Installed, Room};
+use crate::samples::{object, pad};
+use serde_json::Value;
+use std::sync::Arc;
+
+pub fn campaign() -> Campaign {
+    Campaign {
+        id: ID.into(),
+        version: 1,
+        registry: 1,
+        requires: "base".into(),
+        source: vec![],
+        rooms: NAMES
+            .iter()
+            .enumerate()
+            .map(|(i, &name)| Room {
+                id: if i == 42 {
+                    "ii.future.training".into()
+                } else {
+                    format!("i.area.{i:02}")
+                },
+                name: name.into(),
+                map: if i == 42 {
+                    "legacy_training".into()
+                } else {
+                    format!("l1_{i:02}")
+                },
+                spawn: (0, 0),
+            })
+            .collect(),
+    }
+}
+
+fn point(value: &Value) -> Result<Point, String> {
+    serde_json::from_value(value.clone()).map_err(|_| "Invalid Legacy location".into())
+}
+
+fn anchor(pack: &Campaign, goal: &Step) -> Result<Point, String> {
+    let src = &pack.source[goal.room];
+    let p = match goal.anchor {
+        Anchor::Actor(i) => point(&src["actors"][i]["at"])?,
+        Anchor::Approach => {
+            let (x, y) = point(&src["spawn"])?;
+            (x + 32, y - 56)
+        }
+        Anchor::Task(q, t) => {
+            let task = &pack.source[NAMES.len()]["quests"][q]["tasks"][t];
+            if task["area"].as_u64() != Some(goal.room as u64) {
+                return Err(format!("Wrong room for {}", goal.id));
+            }
+            if let Some(rect) = task["args"]["rect"].as_array() {
+                let [x, y, r, b]: [i32; 4] =
+                    serde_json::from_value(Value::Array(rect.clone())).map_err(|_| "Invalid target rectangle")?;
+                ((x + r) / 2, (y + b) / 2)
+            } else {
+                point(&task["args"]["at"])?
+            }
+        }
+    };
+    Ok(p)
+}
+
+// Choose a real strip of passable tiles. A scripted landing must never put
+// the player behind a solid wall or on top of a moving enemy.
+fn nearest(col: &MapCollision, (ax, ay): Point, run: i32) -> Result<Point, String> {
+    let w = col.world_w / 8;
+    let h = col.world_h / 8;
+    if !(4..=256).contains(&w)
+        || !(4..=256).contains(&h)
+        || !(-256..=4096).contains(&ax)
+        || !(-256..=4096).contains(&ay)
+    {
+        return Err("Invalid Legacy map limits".into());
+    }
+    let mut best = None;
+    let mut distance = i32::MAX;
+    for y in 1..h - 1 {
+        for x in 1 + run..w - 2 {
+            let d = (x * 8 - ax).pow(2) + (y * 8 - ay).pow(2);
+            if d >= distance {
+                continue;
+            }
+            if (y - 1..=y + 1)
+                .all(|v| (x - run - 1..=x + 2).all(|u| col.walk[v as usize * GRID + u as usize] != 0))
+            {
+                distance = d;
+                best = Some((x * 8, y * 8))
+            }
+        }
+    }
+    best.ok_or_else(|| format!("No safe landing ({ax},{ay}, run {run})"))
+}
+
+pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
+    if pack.rooms.len() != NAMES.len() || pack.source.len() != NAMES.len() + 1 {
+        return Err("Incomplete Legacy I campaign".into());
+    }
+    crate::samples::install_heroes(data)?;
+    let base = data.enemy(15).ok_or("Missing melee opponent")?.clone();
+    let xp = crate::progression::curve::trilogy_table(&data.xp_table)?;
+    let steps: Vec<_> = steps().collect();
+    for (i, goal) in steps.iter().enumerate() {
+        if goal.icon != 0 && data.sprite(goal.icon).is_none() {
+            return Err(format!("Missing fighter {} for {}", goal.icon, goal.id));
+        }
+        if goal.level == 0 {
+            continue;
+        }
+        let mut foe = base.clone();
+        foe.ty = opponent(i);
+        if data.enemy(foe.ty).is_some() {
+            return Err("Enemy type collision".into());
+        }
+        foe.name = goal.label.into();
+        foe.anim_as = Some(base.ty);
+        foe.sprite = Some(goal.icon);
+        foe.gfx = Some(goal.icon + crate::scene::SPRITE_BASE);
+        foe.hp = i64::from(12 + goal.level * 5);
+        foe.str_ = 1 + goal.level / 2;
+        foe.pow = 1 + goal.level / 3;
+        foe.end = 1 + goal.level / 6;
+        foe.exp = i64::from(10 + goal.level * 3);
+        foe.drop_script = 0;
+        data.enemies.push(foe);
+    }
+    let field = Arc::make_mut(data.field.as_mut().ok_or("Missing field")?);
+    let menu = Arc::make_mut(data.menu.as_mut().ok_or("Missing menus")?);
+    let strings = &mut menu.text.strings;
+    let chapter = strings.len() as i32;
+    for label in CHAPTERS {
+        strings.push(label.encode_utf16().collect())
+    }
+    let mut goals = vec![];
+    for goal in &steps {
+        goals.push(u16::try_from(strings.len()).map_err(|_| "Menu string limit")?);
+        strings.push(goal.label.encode_utf16().collect());
+    }
+    let mut targets = vec![Target::default(); steps.len()];
+    let mut pads = vec![];
+    for (index, room) in pack.rooms.iter().enumerate() {
+        let m = field
+            .maps
+            .get(&room.map)
+            .ok_or_else(|| format!("Missing {}", room.map))?;
+        if m.three_d {
+            return Err("Expected a 2D map".into());
+        }
+        let col = field.collision(m);
+        let (x, y) = nearest(&col, room.spawn, 0)?;
+        pads.push((x, y));
+        let mut save = pad(0, x, y, TriggerKind::SavePoint("s011".into()));
+        save.cond = Cond::FlagClear(COMBAT);
+        let mut objects = vec![save];
+        for (i, goal) in steps.iter().enumerate().filter(|(_, g)| g.room == index) {
+            let p = anchor(pack, goal)?;
+            let run = if goal.level > 0 { 10 } else { 6 };
+            let ((x, y), stride) = [run, 6, 4, 0]
+                .into_iter()
+                .find_map(|r| {
+                    if r < 6 && goal.level > 0 {
+                        return None;
+                    }
+                    let pos = nearest(&col, p, r).ok()?;
+                    if r > 4 && goal.level == 0 && (pos.0.abs_diff(p.0) > 88 || pos.1.abs_diff(p.1) > 88) {
+                        return None;
+                    }
+                    Some((pos, r * 8))
+                })
+                .ok_or_else(|| format!("No approach for {}", goal.id))?;
+            targets[i] = Target {
+                at: (x, y),
+                landing: (x - stride, y),
+            };
+            let sprite = goal.icon + crate::scene::SPRITE_BASE;
+            if goal.icon != 0 {
+                objects.push(object(
+                    i as u16 + 1,
+                    Cond::FlagSet(shown(i)),
+                    ObjKind::Npc {
+                        x,
+                        y,
+                        sprite,
+                        talk: None,
+                        behaviour: vec![],
+                    },
+                ));
+            }
+            if goal.level > 0 {
+                objects.push(object(
+                    enemy_key(i),
+                    Cond::FlagSet(battle(i)),
+                    ObjKind::Enemy {
+                        ty: opponent(i),
+                        x,
+                        y,
+                        sprite,
+                        on_defeat: None,
+                        behaviour: vec![],
+                    },
+                ));
+            }
+        }
+        let area = index as i32 + 1;
+        let name_id = strings.len() as i64;
+        strings.push(room.name.encode_utf16().collect());
+        field.areas.insert(
+            (WORLD, area),
+            AreaDef {
+                world: WORLD,
+                area,
+                key: room.id.clone(),
+                name: Some(room.name.clone()),
+                maps: vec![room.map.clone()],
+                variant_selector: 0,
+                name_id,
+                banner: room.name.clone(),
+                on_enter: None,
+                on_leave: None,
+                song: Song::None,
+                combat: true,
+                objects,
+                rom: 0,
+            },
+        );
+    }
+    field.lab = Some(Installed {
+        samples: false,
+        era_test: false,
+        chapter,
+        goals,
+        xp,
+        start: pads[0],
+        pads,
+        legacy: Some(Route { targets }),
+    });
+    Ok(())
+}

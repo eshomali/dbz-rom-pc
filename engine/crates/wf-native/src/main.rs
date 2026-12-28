@@ -38,6 +38,8 @@ use std::time::{Duration, Instant};
 
 mod controls;
 mod lab;
+#[cfg(test)]
+mod legacy_test;
 mod online;
 mod replays;
 mod storage;
@@ -162,9 +164,8 @@ fn in_app_bundle() -> bool {
     std::env::current_exe().ok().is_some_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"))
 }
 
-fn parse_args() -> Args {
-    let data = dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("wf-buu");
-    let mut a = Args {
+fn default_args(data: PathBuf) -> Args {
+    Args {
         rom: None,
         content: data.join("content"),
         data,
@@ -226,7 +227,12 @@ fn parse_args() -> Args {
         link_quick: false,
         dump: None,
         dump_every: 10,
-    };
+    }
+}
+
+fn parse_args() -> Args {
+    let data = dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("wf-buu");
+    let mut a = default_args(data);
     if a.headless && in_app_bundle() && std::env::var_os("WF_HEADLESS").is_none() && std::env::var_os("WF_AGENT").is_none() && std::env::var_os("CI").is_none() {
         a.headless = false;
     }
@@ -519,6 +525,9 @@ fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
 /// the mod folders this run loads: `<content>/mods/*` (unless `--no-mods`, minus the ones disabled in Settings), then
 /// the `--mod` folders
 fn mod_list(a: &Args) -> Vec<PathBuf> {
+    if a.campaign == wf_core::legacy::ID {
+        return vec![a.content.join(wf_core::legacy::ID), a.content.join("legacy-one-overrides")];
+    }
     if matches!(a.campaign.as_str(), wf_core::samples::ID | wf_core::era_test::ID) {
         return vec![a.content.join("legacy-samples"), a.content.join("legacy-overrides")];
     }
@@ -1408,7 +1417,9 @@ impl ApplicationHandler for Shell {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title(if self.args.campaign == wf_core::era_test::ID {
+            .with_title(if self.args.campaign == wf_core::legacy::ID {
+                "Legacy I  |  X interact  |  Z blast  |  Backspace flight  |  Enter menu"
+            } else if self.args.campaign == wf_core::era_test::ID {
                 "Era Test  |  Staged finales  |  X interact  |  Enter menu"
             } else if self.args.campaign == wf_core::samples::ID {
                 "Legacy Trials  |  X interact  |  Z blast  |  Enter menu"

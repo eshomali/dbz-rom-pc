@@ -611,7 +611,9 @@ impl Control {
             || v.fade_black > 0
             || v.palette_fade.is_some_and(|f| f.level > 0)
             || v.palette_scale.is_some_and(|f| f.level > 0);
-        self.hint_shown = !busy && self.hint_t > 0.0;
+        // The guided campaign already occupies the bottom line with its objective.
+        self.hint_shown = !busy && self.hint_t > 0.0
+            && !crate::story::lab_world(app).is_some_and(|w| wf_core::legacy::enabled(&w.data));
         if !self.hint_shown || app.renderer.fb.len() < w * h {
             return;
         }

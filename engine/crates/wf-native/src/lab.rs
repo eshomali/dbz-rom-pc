@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use wf_app::{launcher, wf_content::Packs, App};
 use wf_core::lab::{self, Campaign, WORLD};
-use wf_core::{era_test, eras, samples};
+use wf_core::{era_test, eras, legacy, samples};
 use wf_core::menu::{save::{SaveData, Saves}, title::Boot};
 
 const SCHEMA: u64 = 3;
@@ -30,8 +30,8 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         "classic" if a.campaign_pack.is_none() => return Ok(()),
         "classic" => return Err("--campaign-pack requires --campaign trilogy-lab".into()),
         "trilogy-lab" => {}
-        samples::ID | era_test::ID if a.campaign_pack.is_none() => {}
-        _ => return Err("choose --campaign classic, trilogy-lab, legacy-samples or era-test".into()),
+        samples::ID | era_test::ID | legacy::ID if a.campaign_pack.is_none() => {}
+        _ => return Err("choose --campaign classic, trilogy-lab, legacy-samples, era-test or legacy-one".into()),
     }
     if a.cli_mode
         || a.launcher == Some(false)
@@ -46,8 +46,11 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         return Err("This campaign requires the local launcher without mods, replays, links or imports".into());
     }
     let test = a.campaign == era_test::ID;
-    let is_trial = test || a.campaign == samples::ID;
-    let mut pack = if test {
+    let one = a.campaign == legacy::ID;
+    let is_trial = one || test || a.campaign == samples::ID;
+    let mut pack = if one {
+        legacy::campaign()
+    } else if test {
         era_test::campaign()
     } else if is_trial {
         samples::campaign()
@@ -81,8 +84,9 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     }
     let mut inputs = Vec::new();
     if is_trial {
-        let dir = a.content.join(samples::ID);
-        let overrides = a.content.join("legacy-overrides");
+        let key = if one { legacy::ID } else { samples::ID };
+        let dir = a.content.join(key);
+        let overrides = a.content.join(if one { "legacy-one-overrides" } else { "legacy-overrides" });
         let read = |path: &Path| {
             storage::read(path).map_err(|e| e.to_string())?.ok_or_else(|| {
                 format!(
@@ -93,11 +97,17 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         };
         let header: Value =
             serde_json::from_slice(&read(&dir.join("pack.json"))?).map_err(|_| "invalid sample pack")?;
-        if header["id"] != samples::ID || header["revision"] != 1 {
+        if header["id"] != key || header["revision"] != 1 {
             return Err("unsupported sample pack".into());
         }
         inputs.push(digest(&header));
-        for map in samples::MAPS {
+        let asset = |path: &str| {
+            let custom = overrides.join(path);
+            read(&if custom.exists() { custom } else { dir.join(path) })
+        };
+        for room in pack.rooms.iter_mut().take(if one { legacy::NAMES.len() } else { 3 }) {
+            let map = &room.map;
+            let mut bounds = (0i32, 0i32);
             for filename in [
                 "map.json",
                 "objects.json",
@@ -107,15 +117,38 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
                 "tiles.png",
             ] {
                 let path = format!("maps/{map}/{filename}");
-                let custom = overrides.join(&path);
-                let file = if custom.exists() { custom } else { dir.join(path) };
-                let bytes = read(&file)?;
+                let bytes = asset(&path)?;
+                if one && filename == "map.json" {
+                    let meta: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid Legacy map")?;
+                    let tiles = |key: &str| meta[key].as_i64().filter(|n| (1..=256).contains(n))
+                        .map(|n| n as i32 * 8).ok_or("Invalid Legacy map bounds");
+                    bounds = (tiles("width")?, tiles("height")?);
+                }
                 inputs.push(wf_rom::sha1_hex(&bytes));
                 if filename == "source.json" {
-                    pack.source
-                        .push(serde_json::from_slice(&bytes).map_err(|_| "invalid Legacy sample metadata")?);
+                    let mut src: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid Legacy metadata")?;
+                    if one {
+                        room.spawn = serde_json::from_value(src["spawn"].clone()).map_err(|_| "invalid spawn")?;
+                        src["bounds"] = json!(bounds);
+                    }
+                    pack.source.push(src);
                 }
             }
+        }
+        if one {
+            let bytes = asset("objectives.json")?;
+            inputs.push(wf_rom::sha1_hex(&bytes));
+            let index: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid quest index")?;
+            let actors = index["actors"].as_array().filter(|a| a.len() == 32)
+                .ok_or("Run wf-legacy --campaign-one again to install actor sheets")?;
+            for n in actors {
+                let id = n.as_u64().filter(|&n| n < 256).ok_or("Invalid actor")?;
+                for file in ["sprite.json", "sheet.png"] {
+                    let path = format!("sprites/{}_legacy_{id:03}/{file}", 400 + id);
+                    inputs.push(wf_rom::sha1_hex(&asset(&path)?));
+                }
+            }
+            pack.source.push(index);
         }
     }
     for room in &pack.rooms {
@@ -134,10 +167,10 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     };
     a.launcher = Some(true);
     a.no_mods = true;
-    a.profile.root.push(if test { "era-test" } else if is_trial { "legacy-trials" } else { "trilogy" });
+    a.profile.root.push(if one { legacy::ID } else if test { "era-test" } else if is_trial { "legacy-trials" } else { "trilogy" });
     // Recovery can run before a world exists. Validate saves against the
     // same thresholds used by the simulation, including levels above 60.
-    let xp = if test {
+    let xp = if test || one {
         let levels = storage::read(&base.join("levels.json"))
             .map_err(|e| format!("base levels: {e}"))?
             .ok_or("missing XP thresholds")?;
@@ -190,7 +223,12 @@ impl Lab {
         let room = &self.pack.rooms[index];
         let s = &d.story;
         let trial = self.pack.id == samples::ID;
-        let near = if test && index >= 3 {
+        let one = self.pack.id == legacy::ID;
+        let near = if one {
+            let bounds = &self.pack.source[index]["bounds"];
+            schema == SCHEMA && [d.x,d.y].iter().enumerate()
+                .all(|(i,&n)| (0..bounds[i].as_i64().unwrap_or(0)).contains(&(n as i64)))
+        } else if test && index >= 3 {
             let tolerance = if index == 3 { 0 } else { 32 };
             schema == SCHEMA && d.x.abs_diff(room.spawn.0) <= tolerance && d.y.abs_diff(room.spawn.1) <= tolerance
         } else if trial || test {
@@ -217,7 +255,13 @@ impl Lab {
             body["room"] = json!(room.id);
             body["history"] = json!(lab::history(s));
         }
-        if test {
+        if one {
+            if !legacy::valid(s, index, &self.xp) { return Err("invalid Legacy I progress".into()) }
+            body["chapter"] = json!(legacy::CHAPTERS[legacy::chapter(s)]);
+            body["history"] = json!(eras::history(s));
+            body["leader"] = json!(samples::leader(s).ok_or("unknown fighter")?);
+            body["progress"] = json!(s.ledger());
+        } else if test {
             if !era_test::valid(s, index, &self.xp) { return Err("inconsistent era or party".into()) }
             body["chapter"] = json!(era_test::chapter(s));
             body["history"] = json!(eras::history(s));

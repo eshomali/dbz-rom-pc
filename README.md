@@ -2,7 +2,7 @@
 
 A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long-term goal is one continuous campaign spanning **The Legacy of Goku**, **The Legacy of Goku II** and **Buu’s Fury**, with one set of controls, combat rules and character animations.
 
-**Playable today** — the Buu’s Fury campaign, local battles, two connected Legacy samples and a test route through all three eras with your own compatible game data. The complete earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+**Playable today** — the Buu’s Fury campaign, local battles, a guided Legacy I campaign through the opening of Legacy II, two connected samples and a test route through all three eras. The full Legacy II campaign and its connection to Classic remain planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
 
 [**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
 
@@ -15,6 +15,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 **Phase 4** — [Convert both Legacy inputs](docs/PHASE_4.md) and open **Play Legacy Trials.exe → Legacy Trials → Quick start**. Talk to Roshi on Kame Island, clear the beach and enter Kame House. The note leads to a training quest for Future Trunks and Gohan. The samples use Buu’s Fury movement and combat with independent saves.
 
 **Phase 5** — Open **Play Era Test.exe → Era Test → New route** after the Phase 4 conversion. [Play both crossings in one slot](docs/PHASE_5.md). The gold **II** and **III** markers in Kame House stage the unfinished finales. Keep your build through training, Snake Way, the mansion save and the fight at the cave. Era Test uses its own manual saves and recovery checkpoints.
+
+**Phase 6** — [Install the Legacy I campaign](docs/PHASE_6.md) with `wf-legacy --campaign-one`, then open **Play Legacy I.exe → Legacy I → New adventure**. Use **Backspace → Objective → X** to fly near Roshi. The guided adaptation connects the island, Snake Way, the Saiyans and Namek to Future Trunks’ training area. It uses its own saves.
 
 ## Build on Windows x64
 
@@ -63,6 +65,7 @@ The restore command checks the backup and keeps any different, readable current 
 | `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
 | `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
 | [examples/trilogy-lab](examples/trilogy-lab) | Opt-in test campaign. Its manual slots and checkpoints live in `userdata/saves/trilogy/`. |
+| [Legacy I](docs/PHASE_6.md#saves-and-local-edits) | Private campaign files in `userdata/content/legacy-one/`, overrides in `userdata/content/legacy-one-overrides/` and saves in `userdata/saves/legacy-one/`. |
 | [Legacy Trials](docs/PHASE_4.md#keep-your-edits) | Private converted files in `userdata/content/legacy-samples/`, overrides in `userdata/content/legacy-overrides/` and saves in `userdata/saves/legacy-trials/`. |
 | [examples/starter-stats](examples/starter-stats) | Optional JSON example. Sets Goku’s starting END to 30. Copy this folder into the mods directory to enable it. |
 
@@ -88,6 +91,8 @@ pwsh -NoProfile -File .\tests\Window-Test.ps1 -TrilogyLab -RunName ("lab-" + (Ge
 After converting the earlier games, run the [Legacy Trials checks](docs/PHASE_4.md#verify-the-two-trials) for both routes, keyboard and simulated gamepad inputs, save continuity and the native launcher.
 
 Run the [Phase 5 checks](docs/PHASE_5.md#verify-on-windows) to compare Other World with Classic, interrupt and recover both crossings, verify the cave fight and reload the same slot.
+
+The [Phase 6 playthrough](docs/PHASE_6.md#verify-on-windows) checks the adventure from a new save through Frieza and the handoff to Future Trunks.
 
 ## Source and attribution
 

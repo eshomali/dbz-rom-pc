@@ -1,6 +1,6 @@
 # Build the Windows engine, importer and double-click launcher.
 [CmdletBinding()]
-param([switch]$Test)
+param([switch]$Test, [switch]$TestLegacyOne)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -52,6 +52,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Legacy launcher compilation failed.' }
     & rustc.exe --edition=2021 -O --cfg era_test --crate-name play_eras "$root\tools\play.rs" -o "$root\.cache\target\release\play_eras.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Era Test launcher compilation failed.' }
+    & rustc.exe --edition=2021 -O --cfg legacy_one --crate-name play_one "$root\tools\play.rs" -o "$root\.cache\target\release\play_one.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Legacy I launcher compilation failed.' }
     if ($Test) {
         & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
@@ -60,12 +62,17 @@ try {
         & cargo.exe test --locked --release -p wf-native --bin buus-fury
         if ($LASTEXITCODE -ne 0) { throw 'Native storage tests failed.' }
     }
+    if ($TestLegacyOne) {
+        & cargo.exe test --locked --release -p wf-native --bin buus-fury -- play_legacy_one --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw 'Legacy I playthrough failed.' }
+    }
     $launcher = "$root\Play Buu's Fury.exe"
     $labLauncher = "$root\Play Trilogy Lab.exe"
     $trials = "$root\Play Legacy Trials.exe"
+    $one = "$root\Play Legacy I.exe"
     $eras = "$root\Play Era Test.exe"
     $game = "$root\bin\buus-fury.exe"
-    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab','Play Legacy Trials','Play Era Test' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher,$trials,$eras }) {
+    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab','Play Legacy Trials','Play Era Test','Play Legacy I' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher,$trials,$eras,$one }) {
         throw 'Close the game before replacing the binaries.'
     }
     Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
@@ -75,7 +82,8 @@ try {
     Copy-Item -LiteralPath "$root\.cache\target\release\play_lab.exe" -Destination $labLauncher -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play_trials.exe" -Destination $trials -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play_eras.exe" -Destination $eras -Force
-    Write-Output "Built $launcher, $labLauncher, $trials and $eras"
+    Copy-Item -LiteralPath "$root\.cache\target\release\play_one.exe" -Destination $one -Force
+    Write-Output "Built $launcher, $labLauncher, $trials, $eras and $one"
 } finally {
     Pop-Location
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }

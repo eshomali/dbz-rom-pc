@@ -479,6 +479,14 @@ impl Sim for StorySim {
     fn view(&self, out: &mut RenderView) {
         wf_core::view::render_view(&self.session.world, out);
         self.presenter.apply(out);
+        // Legacy tiles and actor sheets have their own palettes. A Classic
+        // indexed palette lookup would flash unrelated colors during travel.
+        if wf_core::legacy::enabled(&self.session.world.data)
+            && self.session.world.field.as_ref().is_some_and(|f| f.area.world == wf_core::lab::WORLD)
+            && out.menu.is_none() && out.palette_scale.is_none()
+        {
+            out.palette_scale = out.palette_fade.take();
+        }
     }
     fn frame(&self) -> u64 {
         self.steps

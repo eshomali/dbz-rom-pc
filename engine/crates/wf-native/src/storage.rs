@@ -189,6 +189,7 @@ impl Recovery {
             return;
         }
         let i = w.saves.current as usize;
+        if wf_core::legacy::enabled(&w.data) && !wf_core::legacy::safe(&w.story) { return }
         if i >= SLOTS || f.busy || f.arrival.is_some() || wf_core::menu::active(w)
             || !matches!(f.mode, wf_core::field::Mode::Normal)
         {

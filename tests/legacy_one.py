@@ -1,0 +1,87 @@
+"""Exercise Legacy I with fresh Windows profiles and the local converted pack."""
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+
+from campaign import CONTINUE, QUICK, ROOT, SAVE, SELECT, TITLE, check, run
+from eras import checksum
+
+ARGS = ("--campaign", "legacy-one")
+FLY = "E3,N6,A3,N148"
+SEARCH = FLY + ",R22,N10,A3,N10,A3,N148"
+
+
+def read(path, room):
+    doc = json.loads(path.read_bytes())
+    check(doc.pop("checksum") == checksum(doc), "Bad campaign checksum")
+    check(doc["campaign"] == "legacy-one" and doc["room"] == room, f"Wrong save location in {path}")
+    return doc
+
+
+def play(profile, name, menu, buttons, every=75):
+    folder = profile.parent / name
+    folder.mkdir()
+    script = folder / "buttons.txt"
+    script.write_text(buttons, encoding="ascii")
+    frames = sum(int(k.lstrip("UDLRAESBrlN")) for k in buttons.split(","))
+    frames = (frames + every - 1) // every * every
+    run(profile, *ARGS, "--launcher-keys", menu, "--input-file", script, "--frames", str(frames),
+        "--size", "480x320", "--dump", folder, "--dump-every", str(every))
+    rows = [json.loads(line) for line in (folder / "state.jsonl").read_bytes().splitlines()]
+    check(len(rows) == frames // every and rows[-1]["outcome"] == "Running", name)
+    return rows
+
+
+def main():
+    out = ROOT / "checks" / ("one-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    out.mkdir()
+    print("Isolated run", out, flush=True)
+    profile = out / "profile"
+    slot = profile / "saves/legacy-one/slot1.sav"
+    checkpoint = slot.with_suffix(".sav.checkpoint")
+    play(profile, "magazines", QUICK, "N155," + (SEARCH + ",") * 3 + SAVE + ",N100", 50)
+    opening = read(slot, "i.area.01")
+    check(opening["progress"]["quests"] == {
+        "i.island.roshi": "complete", "i.island.north": "complete",
+        "i.island.east": "complete", "i.house.book": "active",
+    }, "Missing opening progress")
+    before = slot.read_bytes()
+    for name, menu, prefix in [("continue", CONTINUE, ""), ("title", TITLE, SELECT + ",N215,")]:
+        row = play(profile, name, menu, prefix + "N155," + SEARCH + ",N70")[-1]
+        check(row["field"]["area"] == "i.area.00" and 10204 in row["story"]["flags"], "Wrong return")
+        check(slot.read_bytes() == before, "Travel overwrote the manual save")
+    record = read(checkpoint, "i.area.00")
+    check(record["progress"]["quests"]["i.house.book"] == "complete", "Lost the house magazine")
+    original = checkpoint.read_bytes()
+    record["progress"]["quests"]["i.frieza.final"] = "complete"
+    record["checksum"] = checksum(record)
+    checkpoint.write_text(json.dumps(record), encoding="utf8")
+    run(profile, *ARGS, "--recover-slot", "1", error="invalid Legacy I progress")
+    check(slot.read_bytes() == before, "Invalid progress replaced a healthy slot")
+    checkpoint.write_bytes(original)
+    run(profile, *ARGS, "--recover-slot", "1")
+    check(slot.read_bytes() == original, "Wrong checkpoint restored")
+    check({p.name for p in (profile / "saves").iterdir()} == {"legacy-one"}, "Other campaign affected")
+
+    if len(sys.argv) == 2:
+        # Replay the complete route captured by the Rust test in a second process.
+        long_profile = out / "complete"
+        controls = Path(sys.argv[1]).read_text(encoding="ascii").strip()
+        rows = play(long_profile, "adventure", QUICK, controls + ",N120," + SAVE + ",N100", 120)
+        final = long_profile / "saves/legacy-one/slot1.sav"
+        doc = read(final, "ii.future.training")
+        check(doc["history"] == ["era.i-to-ii"] and doc["story"]["current"] == 9, "Future leader")
+        check(doc["story"]["zenie"] == 215, "Side rewards or crossing bonus")
+        check(set(doc["progress"]["quests"].values()) == {"complete"}, "Unfinished quests")
+        check({0, 2, 3, 21} <= {r["players"][0]["form"] for r in rows if r["players"]}, "Forms")
+        check(all(r["field"] for r in rows), "Unexpected title screen")
+        saved = final.read_bytes()
+        last = play(long_profile, "trunks", CONTINUE, "N280")[-1]
+        check(last["story"]["current"] == 9 and last["players"][0]["form"] == 21, "Lost Trunks")
+        check(final.read_bytes() == saved, "Continue changed the handoff")
+    print("PASS", out)
+
+
+if __name__ == "__main__":
+    main()

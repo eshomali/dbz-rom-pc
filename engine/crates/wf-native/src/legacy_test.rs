@@ -1,0 +1,261 @@
+//! Private-content playthrough. Feeds buttons to the unmodified StorySim and
+//! round-trips snapshots with the same codec as real slots. No quest setters.
+use super::{default_args, lab, load_packs, make_app};
+use wf_app::App;
+use wf_core::{
+    field::Mode,
+    legacy::{self, Panel},
+    menu::save::{save_data, Saves},
+    world::World,
+};
+use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
+
+struct Run {
+    app: App,
+    buttons: Vec<u16>,
+}
+impl Drop for Run {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let w = self.world();
+            eprintln!(
+                "Failure after {} inputs, area {:?}, busy {:?}, menu {}, story flags {:?}",
+                self.buttons.len(),
+                w.field.as_ref().map(|f| f.area),
+                w.field.as_ref().map(|f| f.busy),
+                wf_core::menu::active(w),
+                legacy::hud(w).map(|h| (h.hero, h.at, h.combat, h.won, h.panel))
+            );
+            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../checks")
+                .join(format!("legacy-run-{}", std::process::id()))
+                .join("failed-input.txt");
+            let _ = std::fs::write(&file, self.script());
+            eprintln!("Inputs {:?}", file);
+        }
+    }
+}
+impl Run {
+    fn world(&self) -> &World {
+        wf_app::story::lab_world(&self.app).unwrap()
+    }
+    fn hud(&self) -> legacy::Hud {
+        legacy::hud(self.world()).unwrap()
+    }
+    fn hold(&mut self, key: u16, n: usize) {
+        for _ in 0..n {
+            self.buttons.push(key);
+            self.app.sim.step(&[key], &mut Vec::new());
+        }
+    }
+    fn press(&mut self, key: u16) {
+        self.hold(key, 2);
+        self.hold(0, 5)
+    }
+    fn ready(&mut self) {
+        self.hold(0, 4);
+        for _ in 0..220 {
+            if self.world().field.as_ref().is_some_and(|f| {
+                f.area.world == 99 && matches!(f.mode, Mode::Normal) && f.arrival.is_none() && !f.busy
+            }) {
+                return;
+            }
+            self.hold(0, 1);
+        }
+        panic!("No arrival after {} inputs", self.buttons.len())
+    }
+    fn fly(&mut self, row: usize, choice: usize) {
+        self.press(SELECT);
+        for _ in 0..row {
+            self.press(DOWN)
+        }
+        for _ in 0..choice {
+            self.press(RIGHT)
+        }
+        assert_eq!(self.hud().panel, Panel::Flight { row, choice });
+        self.press(A);
+        self.ready();
+        assert_eq!(self.hud().panel, Panel::Closed);
+    }
+    fn fight(&mut self) {
+        for frame in 0..7200 {
+            if self.hud().won {
+                self.hold(0, 36);
+                // Dismiss the stock level-up messages before accepting the victory.
+                for _ in 0..35 {
+                    if self.world().field.as_ref().is_some_and(|f| !f.busy) && !wf_core::menu::active(self.world())
+                    {
+                        break;
+                    }
+                    self.press(A);
+                    self.hold(0, 10);
+                }
+                self.hold(0, 12);
+                return;
+            }
+            let w = self.world();
+            let Some(&i) = w.live_enemies().first() else {
+                self.hold(0, 1);
+                continue;
+            };
+            let enemy = &w.en_ref(i).a;
+            let (x, y) = self.hud().hero;
+            let (dx, dy) = ((enemy.x >> 8) - x, (enemy.y >> 8) - y);
+            // Back out of a corner and change the angle of attack.
+            if frame % 300 >= 256 && frame % 300 < 286 {
+                self.hold(if dx >= 0 { LEFT } else { RIGHT }, 1);
+                continue;
+            }
+            let dir = if dy.abs() > 3 && dx.abs() < 60 {
+                if dy < 0 {
+                    UP
+                } else {
+                    DOWN
+                }
+            } else if dx < 0 {
+                LEFT
+            } else {
+                RIGHT
+            };
+            self.hold(
+                dir | if frame % 300 < 75 && dy.abs() <= 3 && frame % 26 < 4 {
+                    B
+                } else if frame % 8 < 3 && dx.abs() < 34 && dy.abs() <= 4 {
+                    A
+                } else {
+                    0
+                },
+                1,
+            );
+        }
+        panic!("Could not defeat {:?}", self.hud().goal.map(|g| g.id))
+    }
+    fn script(&self) -> String {
+        let mut parts = Vec::new();
+        for group in self.buttons.chunk_by(|a, b| a == b) {
+            let mut word = String::new();
+            for (bit, key) in [
+                (UP, 'U'),
+                (DOWN, 'D'),
+                (LEFT, 'L'),
+                (RIGHT, 'R'),
+                (A, 'A'),
+                (B, 'B'),
+                (SELECT, 'E'),
+            ] {
+                if group[0] & bit != 0 {
+                    word.push(key)
+                }
+            }
+            if word.is_empty() {
+                word.push('N')
+            }
+            parts.push(format!("{word}{}", group.len()));
+        }
+        parts.join(",")
+    }
+}
+
+#[test]
+#[ignore = "uses locally installed Classic and Legacy I packs"]
+fn play_legacy_one() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .unwrap();
+    let sandbox = root.join("checks").join(format!("legacy-run-{}", std::process::id()));
+    std::fs::create_dir_all(&sandbox).unwrap();
+    let mut args = default_args(sandbox.clone());
+    args.content = root.join("userdata/content");
+    args.campaign = legacy::ID.into();
+    args.story_launch = Some(None);
+    lab::configure(&mut args).unwrap();
+    let lab = args.profile.lab.as_ref().unwrap();
+    let app = make_app(&args, load_packs(&args).unwrap()).unwrap();
+    let mut sim = Run { app, buttons: vec![] };
+    sim.hold(0, 155);
+    let mut visits = std::collections::BTreeSet::new();
+    let mut wins = 0;
+    let mut goals = 0;
+    let snapshot = |sim: &Run| {
+        let mut saves = Saves::default();
+        saves.set(0, Some(save_data(sim.world(), true)));
+        let bytes = saves.slot_bytes(0);
+        let encoded = lab.encode(&bytes).unwrap();
+        let decoded = lab.decode(&encoded).unwrap();
+        assert_eq!(decoded, bytes, "slot changed on round trip");
+    };
+    for _ in 0..120 {
+        sim.ready();
+        snapshot(&sim);
+        let h = sim.hud();
+        let options = legacy::flight(&sim.world().story, h.room, 2, 0);
+        if !h.side && options[2].count > 0 {
+            sim.fly(2, 0);
+            continue;
+        }
+        let Some(goal) = h.goal else { break };
+        eprintln!("step {} {} room {} frame {}", goals, goal.id, h.room, sim.buttons.len());
+        visits.insert(h.room);
+        if goal.id == "i.bridge.first" {
+            sim.fly(3, 0);
+            assert_eq!(sim.hud().room, 0);
+        }
+        if matches!(goal.id, "i.city.park" | "i.tank") {
+            let count = legacy::flight(&sim.world().story, h.room, 3, 0)[3].count;
+            for n in 0..count {
+                let row = legacy::flight(&sim.world().story, h.room, 3, n)[3];
+                let r = legacy::NAMES.iter().position(|name| *name == row.value).unwrap();
+                if !visits.contains(&r) {
+                    sim.fly(3, n);
+                    visits.insert(sim.hud().room);
+                    snapshot(&sim)
+                }
+            }
+        }
+        if goal.level > 0 {
+            sim.fly(1, 0);
+        }
+        sim.fly(0, 0);
+        assert_eq!(sim.hud().room, goal.room);
+        for _ in 0..80 {
+            if sim.hud().near {
+                break;
+            }
+            sim.hold(RIGHT, 1);
+        }
+        assert!(sim.hud().near, "Unreachable {}", goal.id);
+        sim.hold(0, 6);
+        sim.press(A);
+        assert_eq!(sim.hud().panel, Panel::Talk);
+        sim.press(A);
+        sim.ready();
+        if goal.level > 0 {
+            assert!(sim.hud().combat);
+            sim.fight();
+            wins += 1;
+            sim.press(A);
+            sim.ready();
+        }
+        goals += 1;
+        assert_ne!(sim.hud().goal.map(|g| g.id), Some(goal.id));
+    }
+    let s = &sim.world().story;
+    assert!(wf_core::eras::has(s, wf_core::eras::FIRST));
+    assert_eq!(s.current, 9);
+    assert_eq!(sim.hud().room, 42);
+    assert_eq!(goals, legacy::steps().count());
+    assert_eq!(wins, legacy::steps().filter(|g| g.level > 0).count());
+    assert_eq!(visits.len(), legacy::NAMES.len());
+    sim.fly(1, 0);
+    snapshot(&sim);
+    std::fs::write(sandbox.join("buttons.txt"), sim.script()).unwrap();
+    eprintln!(
+        "{} goals, {} wins, {} areas, {} inputs. {:?}",
+        goals,
+        wins,
+        visits.len(),
+        sim.buttons.len(),
+        sandbox
+    );
+}

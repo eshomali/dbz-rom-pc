@@ -211,6 +211,8 @@ impl Field {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Field {
+    #[serde(skip)]
+    pub journey: crate::legacy::Panel,
     pub area: AreaId,
     pub key: String,
     /// map id (`area_08_003`)
@@ -642,6 +644,7 @@ fn renew_player(w: &World, old: &Player) -> Player {
 
 fn new_field() -> Field {
     Field {
+        journey: Default::default(),
         area: AreaId::default(),
         key: String::new(),
         map: String::new(),
@@ -1013,7 +1016,9 @@ pub fn load_area_with(
     let had_area = w.field.as_ref().is_some_and(|f| f.loads > 0);
     if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD {
         crate::story::sync_from_players(w);
-        if crate::era_test::enabled(&w.data) {
+        if crate::legacy::enabled(&w.data) {
+            crate::legacy::arrive(w, from, to);
+        } else if crate::era_test::enabled(&w.data) {
             if !crate::era_test::arrive(w, from, to) {
                 // A rejected handoff leaves the source slot and party intact.
                 let (x, y) = if from.area == 3 { crate::era_test::TRAINING } else { (112, 128) };
@@ -1716,6 +1721,9 @@ pub fn arrival_idle(w: &mut World) {
 /// before the entity update: the deferred calls due (start of the world update); the item-get presentation holds the
 /// players' input
 pub fn pre_step(w: &mut World) {
+    if crate::legacy::enabled(&w.data) {
+        crate::legacy::tick(w);
+    }
     if let Some(f) = w.field.as_mut() {
         f.coins_moved = false;
     }
@@ -2510,6 +2518,7 @@ fn defeats(w: &mut World) {
                         None,
                     ),
                 };
+                crate::legacy::defeated(w, area.1, obj);
                 crate::samples::defeated(w, area.1, obj);
                 // the dying enemy sets the loot block (0x03001010 position, 0x03001018 velocity) for its drop script and
                 // its on-defeat callback: the footprint's centre x / bottom y and 1 px per frame along the killing hit

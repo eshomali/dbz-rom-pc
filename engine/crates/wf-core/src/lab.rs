@@ -40,6 +40,7 @@ pub struct Campaign {
 
 #[derive(Clone, Debug)]
 pub struct Installed {
+    pub legacy: Option<crate::legacy::Route>,
     pub samples: bool,
     pub era_test: bool,
     pub start: (i32, i32),
@@ -77,6 +78,9 @@ impl Campaign {
         // The one starter item can be removed and put back on at level 1.
         data.equipment.iter_mut().find(|e| e.id == OUTFIT).unwrap().level = 1;
         menu.items.equipment.get_mut(OUTFIT as usize).ok_or("missing lab outfit")?.level = 1;
+        if self.id == crate::legacy::ID {
+            return crate::legacy::install(data, self);
+        }
         if matches!(self.id.as_str(), crate::samples::ID | crate::era_test::ID) {
             return crate::samples::install(data, &self.source, self.id == crate::era_test::ID);
         }
@@ -87,6 +91,7 @@ impl Campaign {
         strings.push("Go right to meet your partner.".encode_utf16().collect());
         strings.push("Return through the left gate.".encode_utf16().collect());
         field.lab = Some(Installed {
+            legacy: None,
             samples: false, era_test: false, start: self.rooms[0].spawn,
             goals: vec![first, first.checked_add(1).ok_or("too many menu strings")?],
             pads: vec![self.rooms[0].spawn, self.rooms[1].spawn], chapter,
@@ -144,6 +149,10 @@ pub fn new_story(data: &GameData) -> Story {
     hero.rec.points -= 1;
     hero.rec.str_ += 1;
     hero.equip[0] = OUTFIT;
+    if crate::legacy::enabled(data) {
+        crate::legacy::begin(&mut story);
+        return story;
+    }
     let first = if crate::samples::active(data) { crate::samples::GOALS[0] } else { GOALS[0] };
     story.ledger_mut().unwrap().begin(first);
     if crate::era_test::enabled(data) { crate::era_test::begin(&mut story); }

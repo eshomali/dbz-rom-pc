@@ -440,6 +440,7 @@ pub struct Launcher {
     pub saves_error: Option<String>,
     lab: bool,
     samples: bool,
+    legacy: bool,
     era_test: bool,
     pub mods: Vec<ModEntry>,
     /// native shells: Quit, Fullscreen, "Open mods folder"; web: "Add mod folder"
@@ -602,6 +603,7 @@ impl Launcher {
             saves_error: None,
             lab: false,
             samples: false,
+            legacy: false,
             era_test: false,
             mods: Vec::new(),
             native,
@@ -626,6 +628,7 @@ impl Launcher {
     pub fn set_lab(&mut self, pack: &wf_core::lab::Campaign) -> Result<(), String> {
         self.lab = true;
         self.samples = pack.id == wf_core::samples::ID;
+        self.legacy = pack.id == wf_core::legacy::ID;
         self.era_test = pack.id == wf_core::era_test::ID;
         pack.install(Arc::make_mut(self.data.as_mut().ok_or("missing game data")?))
     }
@@ -1013,6 +1016,7 @@ impl Launcher {
         let b = &self.settings.battle;
         let t = |s: &str| s.to_string();
         match row {
+            Row::Story if self.legacy => (t("Legacy I"), t("Earth to Namek")),
             Row::Story if self.era_test => (t("Era Test"), t("I > II > III")),
             Row::Story if self.samples => (t("Legacy Trials"), String::new()),
             Row::Story if self.lab => (t("Trilogy Lab"), String::new()),
@@ -1030,6 +1034,7 @@ impl Launcher {
                 format!("< {} >", ["Off", "Host a room", "Join a room"][self.settings.link_mode.min(2) as usize]),
             ),
             Row::LinkRoom => (t("Room"), format!("< {:04} >", self.settings.link_room)),
+            Row::NewGame if self.legacy => (t("New adventure"), t("Kame Island")),
             Row::NewGame if self.era_test => (t("New route"), t("Staged finales")),
             Row::NewGame if self.lab => (t("Quick start"), t("Level 1 / first free slot")),
             Row::NewGame => (t("Quick start"), t("Snakeway, no prologue")),
@@ -1092,6 +1097,7 @@ impl Launcher {
             let rows = self.rows();
             self.cursor = self.cursor.min(rows.len().saturating_sub(1));
             let (title, note) = match self.screen {
+                Screen::Story if self.legacy => ("Legacy I", "Backspace for flight"),
                 Screen::Story if self.era_test => ("Era Test", "Save before crossing"),
                 Screen::Story if self.samples => ("Legacy Trials", "X to interact"),
                 Screen::Story if self.lab => ("Trilogy Lab", "X saves on blue"),

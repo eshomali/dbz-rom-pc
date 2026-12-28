@@ -79,7 +79,7 @@ pub const LINES: [(i32, &str); 9] = [
     (808, "Finish training first.\nCheck your Journal."),
 ];
 
-fn object(index: u16, cond: Cond, kind: ObjKind) -> ObjDef {
+pub(crate) fn object(index: u16, cond: Cond, kind: ObjKind) -> ObjDef {
     ObjDef {
         at: ObjRef::List(0, index),
         cond,
@@ -114,7 +114,7 @@ fn fight(x: i32, y: i32, flag: i32) -> ObjDef {
         },
     )
 }
-fn pad(i: u16, x: i32, y: i32, kind: TriggerKind) -> ObjDef {
+pub(crate) fn pad(i: u16, x: i32, y: i32, kind: TriggerKind) -> ObjDef {
     object(
         i,
         Cond::Always,
@@ -127,6 +127,27 @@ fn pad(i: u16, x: i32, y: i32, kind: TriggerKind) -> ObjDef {
 }
 fn point(v: &Value) -> Result<[i32; 2], String> {
     serde_json::from_value(v.clone()).map_err(|_| "invalid sample position".into())
+}
+
+pub(crate) fn install_heroes(data: &mut GameData) -> Result<(), String> {
+    // Classic starts in Other World. The island uses the living base form.
+    data.chars.iter_mut().find(|c| c.index == 0).ok_or("missing Goku")?.form = 0;
+    // The source's training scene uses young Future Trunks. Use the existing
+    // Trunks motion set, leaving the Kid Trunks save slot untouched.
+    let mut actor = data
+        .chars
+        .iter()
+        .find(|c| c.index == 3)
+        .ok_or("missing Trunks template")?
+        .clone();
+    actor.index = Fighter::FutureTrunks.slot() as i32;
+    actor.name = "Future Trunks".into();
+    actor.in_party = false;
+    for f in data.forms.iter_mut().filter(|f| actor.forms.contains(&f.id)) {
+        f.char_ = actor.index;
+    }
+    data.chars.push(actor);
+    Ok(())
 }
 
 pub fn install(data: &mut GameData, source: &[Value], era_test: bool) -> Result<(), String> {
@@ -150,23 +171,7 @@ pub fn install(data: &mut GameData, source: &[Value], era_test: bool) -> Result<
             return Err(format!("missing required sprite {id}"));
         }
     }
-    // Classic starts in Other World. The island uses the living base form.
-    data.chars.iter_mut().find(|c| c.index == 0).ok_or("missing Goku")?.form = 0;
-    // The source's training scene uses young Future Trunks. Use the existing
-    // Trunks motion set, leaving the Kid Trunks save slot untouched.
-    let mut actor = data
-        .chars
-        .iter()
-        .find(|c| c.index == 3)
-        .ok_or("missing Trunks template")?
-        .clone();
-    actor.index = Fighter::FutureTrunks.slot() as i32;
-    actor.name = "Future Trunks".into();
-    actor.in_party = false;
-    for f in data.forms.iter_mut().filter(|f| actor.forms.contains(&f.id)) {
-        f.char_ = actor.index;
-    }
-    data.chars.push(actor);
+    install_heroes(data)?;
     let enemy = data
         .enemies
         .iter_mut()
@@ -200,6 +205,7 @@ pub fn install(data: &mut GameData, source: &[Value], era_test: bool) -> Result<
     }
     let start = (216, 236);
     field.lab = Some(Installed {
+        legacy: None,
         samples: true,
         era_test,
         chapter,
