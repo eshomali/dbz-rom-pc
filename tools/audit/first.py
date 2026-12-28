@@ -9,6 +9,7 @@ import struct
 
 from tools.inventory import legacy1
 from tools.inventory.rom import require
+from .encounters import rounds
 
 
 # Flight remaps these four rooms only for the visit-history check in legacy.rs.
@@ -29,7 +30,7 @@ def _load(file):
 
 
 def _links(steps):
-    return " ".join(step["id"] for step in steps)
+    return " ".join(dict.fromkeys(step["id"] for step in steps))
 
 
 def _anchor_row(category, key, detail, matched):
@@ -82,7 +83,7 @@ def _room(rom, pack, area, number, steps, flags, items, calls):
             and [scene["width"], scene["height"]] == source["size_tiles"],
             "Legacy I area or map dimensions changed")
     goals = [s for s in steps if s["room"] == number]
-    note = f"layout=l1_{number:02} objectives={len(goals)}"
+    note = f"layout=l1_{number:02} objectives={len({s['id'] for s in goals})}"
     if number in REVISITS:
         note += f" revisit unlocked by area {REVISITS[number]}"
     yield _anchor_row("area", key, note, goals)
@@ -277,6 +278,7 @@ def _quests(rom, quests, steps, items, calls, scenes):
 
 
 def rows(rom, content, steps):
+    steps = [*steps, *rounds(steps)]
     pack = content / "legacy-one"
     index = _load(pack / "objectives.json")
     areas = [_load(pack / "maps" / f"l1_{n:02}" / "source.json") for n in range(42)]
@@ -324,7 +326,7 @@ def rows(rom, content, steps):
         status = "linked" if targets else "installed" if has_sheet else "review"
         yield "sprite", f"sprite{sprite:03}", status, f"template_index={template} converted={has_sheet}", _links(targets)
     for i, _ in enumerate(rom.records(0x6B6094, 34, 64)):
-        info = f"sprite table refs={templates[i]} shared melee replaces native AI"
+        info = f"sprite table refs={templates[i]} guided combat uses authored tactics"
         yield "enemy_template", f"template{i:02}", "gap", info, ""
     for sprite in (52, 53, 98):
         descriptor = rom.byte(0x15A709 + sprite)

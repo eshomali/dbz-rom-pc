@@ -377,9 +377,9 @@ pub const STORY: &[Step] = &[
         "i.vegeta",
         23,
         Actor(0),
-        270,
+        503,
         "Face Vegeta",
-        "This is our last stand.\nSpend your points first.",
+        "Watch for a second wind.\nSave ki for his last charge.",
     )
     .fight(15),
     step(

@@ -109,19 +109,17 @@ def journal(rom, ids):
     return rows
 
 
-def _code(rom, event, number):
+def _instructions(rom, event, number):
     # Indexed entry access also covers lists with unused/null intermediary
     # slots, which the original linear event-list scan intentionally omits.
     header = rom.pointer(event + 4 * (number - 1), 4)
     require(rom.half(header) == number and rom.byte(header + 2) == 0, "unexpected event entry")
-    pos = header + 3
-    events.code_calls(rom, pos)
-    return pos
+    yield from instructions_at(rom, header + 3)
 
 
-def _instructions(rom, event, number):
+def instructions_at(rom, pos):
     """Normalize all literal pushes into individual (0, value) instructions."""
-    pos = _code(rom, event, number)
+    events.code_calls(rom, pos)
     end = pos
     while True:
         op = rom.byte(pos)

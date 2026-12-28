@@ -30,6 +30,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8D** — [Review the story and party rules](docs/PHASE_8D.md). Help River Town before heading to the crater. After the time chamber, collect all seven Dragon Balls for Dende and enter the Games with Goku. Older slots already at the Games or beyond keep their history. The local story report compares all 166 guided objectives with the two Legacy games.
 
+**Phase 8E** — [Play the revised fights](docs/PHASE_8E.md). Watch the round indicator for Vegeta’s second form, No. 17’s pursuit, Trunks’ duel with Cell and the Cell Games. Fighters switch automatically during the Junior encounters. Save at a pad before starting a fight.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

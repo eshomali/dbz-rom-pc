@@ -280,6 +280,8 @@ def _story(rom, journey, known):
 
 def rows(rom, content, steps):
     """One stable key per structural record. Only resolved anchors count as links."""
+    from .encounters import rounds
+    steps = [*steps, *rounds(steps)]
     path = content / "legacy-two/journey.json"
     journey = json.loads(path.read_bytes()) if path.is_file() else {}
     known = set()
@@ -298,7 +300,7 @@ def rows(rom, content, steps):
         layout, info, encounters = legacy2.room(rom, index, area)
         require(layout in layouts, "unknown Legacy II layout")
         source = _source(content, index)
-        links = [s["id"] for s in targets[index]]
+        links = list(dict.fromkeys(s["id"] for s in targets[index]))
         if source:
             require([source["zone"], source["area"]] == info["zone_area"], "Legacy II area mismatch")
             status = "linked" if links else "installed"
@@ -326,9 +328,9 @@ def rows(rom, content, steps):
         yield "map", f"{addr:06x}", state, detail, " ".join(step for _, _, ids in uses for step in ids)
 
     for i, pos in enumerate(rom.records(0x6D56AC, 109, 24)):
-        links = [key for ids in class_refs[i] for key in ids]
+        links = list(dict.fromkeys(key for ids in class_refs[i] for key in ids))
         detail = (f"placements={len(class_refs[i])} behaviour={rom.pointer(pos + 20):06x} "
-                  "anchors only, shared melee replaces native AI")
+                  "placement links, guided combat uses authored tactics")
         yield "enemy_class", f"{i:03}", "linked" if links else "review", detail, " ".join(links)
 
     # Item layout from the pinned log2-decomp tools/assets/tables.py.
@@ -350,7 +352,7 @@ def rows(rom, content, steps):
             require(rom.word(slot) == 0, "unexpected reserved actor")
             continue
         descriptor = rom.pointer(slot)
-        links = [s["id"] for s in steps if s["icon"] == 700 + actor]
+        links = list(dict.fromkeys(s["id"] for s in steps if s["icon"] == 700 + actor))
         listed = actor in journey.get("actors", [])
         path = content / "legacy-two/sprites" / f"{700 + actor}_legacy_{actor:03}"
         present = listed and all((path / part).is_file() for part in ("sheet.png", "sprite.json"))

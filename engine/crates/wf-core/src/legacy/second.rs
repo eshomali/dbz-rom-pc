@@ -68,6 +68,7 @@ pub const AREAS: &[(usize, &str)] = &[
     (227, "Northern heights"),
     (278, "Outer district"),
     (306, "Island coast"),
+    (296, "Island shore"),
 ];
 
 // Source object centers for the six pickups. The fourth ball is held by Tao.
@@ -90,7 +91,7 @@ pub fn rooms() -> impl Iterator<Item = crate::lab::Room> {
         spawn: (0, 0),
     })
 }
-const fn room(index: usize) -> usize {
+pub(super) const fn room(index: usize) -> usize {
     if index == 0 {
         return NAMES.len() - 1;
     }
@@ -305,10 +306,12 @@ pub const MAIN: &[Step] = &[
     beat(
         "ii.cliff",
         229,
-        260,
-        "Follow Trunks",
-        "These aren't the two I know.\nThere are more in the lab.",
-    ),
+        714,
+        "Cut off Dr. Gero",
+        "He doubled back on the ice!\nKeep him away from the lab.",
+    )
+    .enemy(7)
+    .fight(39),
     beat(
         "ii.trail",
         242,
@@ -395,10 +398,10 @@ pub const MAIN: &[Step] = &[
     .fight(42),
     beat(
         "ii.seventeen",
-        298,
+        296,
         709,
         "Duel No. 17",
-        "Piccolo must stop him before\nCell reaches the island.",
+        "Start at the shore. Keep up\nwhen he moves inland!",
     )
     .enemy(3)
     .fight(43),
@@ -539,7 +542,7 @@ pub const MAIN: &[Step] = &[
     .fight(48),
     beat(
         "ii.pass",
-        324,
+        325,
         106,
         "Pass the fight on",
         "Your turn, Gohan. You saw\nmore than I did out there.",
@@ -547,11 +550,11 @@ pub const MAIN: &[Step] = &[
     beat(
         "ii.juniors",
         325,
-        731,
+        730,
         "Protect your friends",
-        "The little ones are fast.\nKeep them off the others.",
+        "Face Cell. Piccolo, Vegeta and\nTrunks take the Juniors.",
     )
-    .enemy(26)
+    .enemy(23)
     .fight(49),
     beat(
         "ii.awaken",
@@ -567,7 +570,7 @@ pub const MAIN: &[Step] = &[
         "Drive out No. 18",
         "Force Cell to release No. 18\nbefore he can regenerate.",
     )
-    .enemy(22)
+    .enemy(24)
     .fight(51),
     beat(
         "ii.sacrifice",

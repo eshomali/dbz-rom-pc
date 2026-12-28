@@ -27,8 +27,18 @@ def check(paths):
                 if g == game and k == kind and (status is None or status == s)]
 
     require(len(subset("legacy1", "warp", "gap")) == 95, "review Legacy I travel changes")
-    require(len(subset("legacy2", "area", "installed")) == 267, "review Legacy II map bindings")
-    require(len(subset("legacy2", "boss_phase", "gap")) == 9, "review Legacy II encounter changes")
+    require(len(subset("legacy2", "area", "installed")) == 266 and
+            any(k == "296" and link == "ii.seventeen" for k, _, link in subset("legacy2", "area", "linked")),
+            "review Legacy II map bindings")
+    require(any(k == "q52.task00" and link == "i.vegeta" for k, _, link in subset("legacy1", "boss_phase")),
+            "missing Plateau transition")
+    require(len(subset("legacy2", "boss_phase", "linked")) == 29 and
+            [k for k, _, _ in subset("legacy2", "boss_phase", "review")] == ["297.0"],
+            "review Legacy II encounter changes")
+    arena = {k: link for k, _, link in subset("legacy2", "boss_phase") if k.startswith(("324.", "325."))}
+    require(arena == {"324.1": "ii.duel", "325.0": "ii.duel", "325.5": "ii.juniors",
+                      "325.8": "ii.juniors", "325.9": "ii.juniors", "325.10": "ii.juniors",
+                      "325.11": "ii.fall", "325.12": "ii.victory"}, "review Cell Games anchors")
     require(len(subset("legacy2", "gate", "review")) == 3, "review unmatched labels")
     checks = subset("legacy2", "gate", "gap")
     require(len(checks) == 19 and sum("flag_clear" in d for _, d, _ in checks) == 4,

@@ -62,7 +62,7 @@ pub(super) fn icon(goal: &Step) -> i32 {
         "ii.scout" => 1044,
         "ii.highway" => 1246,
         "ii.training.end" => 1276,
-        "ii.cliff" | "ii.farewell" => 912,
+        "ii.farewell" => 912,
         _ => match goal.icon {
             7 => 1211,
             400..=508 => goal.icon + 600,

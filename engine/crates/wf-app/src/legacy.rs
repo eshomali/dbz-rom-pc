@@ -106,6 +106,16 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         return;
     }
     if info.combat {
+        if let Some(goal) = info.goal {
+            let count = legacy::combat::stages(goal.id);
+            if count > 1 {
+                let round = legacy::combat::phase(&world.story) + 1;
+                let label = format!("ROUND {round}/{count}");
+                let x = width - text_width(&label) - 18;
+                frame(fb, x, top, width - x - 5, 14, GOLD);
+                text(fb, x + 6, top + 4, &label, PAPER);
+            }
+        }
         return;
     }
     let mut door = None;

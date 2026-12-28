@@ -11,6 +11,7 @@ use wf_core::{
 use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 
 mod art;
+mod combat;
 mod story;
 mod travel;
 
@@ -82,7 +83,7 @@ impl Run {
         self.ready();
         assert_eq!(self.hud().panel, Panel::Closed);
     }
-    fn complete(&mut self, goal: &legacy::Step) {
+    fn complete(&mut self, goal: &legacy::Step, lab: &lab::Lab) {
         if goal.level > 0 {
             self.fly(1, 0);
         }
@@ -106,54 +107,25 @@ impl Run {
         art::approach(self.world(), goal);
         self.press(A);
         assert_eq!(self.hud().panel, Panel::Talk);
-        self.press(A);
-        if goal.id == legacy::second::EXIT {
-            self.hold(0, 150);
-            return;
-        }
-        self.ready();
         if goal.level > 0 {
-            assert!(self.hud().combat);
-            art::fight(self.world(), goal);
-            self.fight();
+            self.fight(goal, lab);
+        } else {
             self.press(A);
-            self.ready();
-        }
-    }
-    fn fight(&mut self) {
-        // Try alternate button timings after a KO. Restore the exact start
-        // of the encounter, RNG included. Only the winning attempt goes in
-        // the input file, which is replayed from a fresh Windows process.
-        let start = self.app.sim.snapshot().unwrap();
-        let offset = self.buttons.len();
-        for (ranged, delay) in [(75, 0), (150, 0), (26, 5), (0, 12), (104, 17), (208, 8), (52, 3), (75, 10)] {
-            if self.attempt(ranged, delay) {
-                return;
+            if goal.id == legacy::second::EXIT {
+                self.hold(0, 150);
+            } else {
+                self.ready();
             }
-            eprintln!("Retry {:?} after KO, ranged={ranged}, delay={delay}", self.hud().goal.map(|g| g.id));
-            assert!(self.app.sim.restore(&start));
-            self.buttons.truncate(offset);
         }
-        panic!("No winning inputs at {:?}", self.hud().goal.map(|g| g.id))
     }
     fn attempt(&mut self, ranged: usize, delay: usize) -> bool {
+        let kills = self.world().stats.kills;
         self.hold(0, delay);
         for frame in 0..7200 {
             if self.world().story.chars[self.world().story.current as usize].rec.hp <= 0 {
                 return false;
             }
-            if self.hud().won {
-                self.hold(0, 36);
-                // Dismiss the stock level-up messages before accepting the victory.
-                for _ in 0..35 {
-                    if self.world().field.as_ref().is_some_and(|f| !f.busy) && !wf_core::menu::active(self.world())
-                    {
-                        break;
-                    }
-                    self.press(A);
-                    self.hold(0, 10);
-                }
-                self.hold(0, 12);
+            if self.world().stats.kills > kills {
                 return true;
             }
             let w = self.world();
@@ -200,11 +172,8 @@ impl Run {
                 (a.x >> 8, a.y >> 8)
             })
             .collect();
-        panic!(
-            "Could not defeat {:?}, enemies {:?}",
-            self.hud().goal.map(|g| g.id),
-            enemies
-        )
+        eprintln!("Timed out at {:?}, enemies {:?}", self.hud().goal.map(|g| g.id), enemies);
+        false
     }
     fn script(&self) -> String {
         let mut parts = Vec::new();
@@ -299,7 +268,7 @@ fn play(extend: bool) {
                 }
             }
         }
-        sim.complete(goal);
+        sim.complete(goal, lab);
         wins += usize::from(goal.level != 0);
         goals += 1;
         assert_ne!(sim.hud().goal.map(|g| g.id), Some(goal.id));
@@ -401,7 +370,7 @@ fn play(extend: bool) {
             continue;
         }
         visits.insert(goal.room);
-        sim.complete(goal);
+        sim.complete(goal, lab);
         wins += usize::from(goal.level != 0);
         goals += 1;
         if goal.id == legacy::second::EXIT {
@@ -461,7 +430,7 @@ pub(super) fn direct(app: App, lab: &lab::Lab) -> Vec<u8> {
             assert_eq!(legacy::flight(&sim.world().story, goal.room, 2, 0, true)[2].name, "Town task");
         }
         story::town(&sim, goal.id);
-        sim.complete(goal);
+        sim.complete(goal, lab);
         if goal.id == legacy::second::EXIT {
             let w = sim.world();
             assert!(wf_core::eras::has(&w.story, wf_core::eras::SECOND));
@@ -495,7 +464,7 @@ pub(super) fn deferred(app: App, lab: &lab::Lab) {
         assert_eq!(lab.decode(&lab.encode(&bytes).unwrap()).unwrap(), bytes);
         if let Some(goal) = h.goal {
             assert!(h.side);
-            sim.complete(goal);
+            sim.complete(goal, lab);
             wins += usize::from(goal.level != 0);
         } else if legacy::flight(&w.story, h.room, 2, 0, true)[2].count > 0 {
             sim.fly(2, 0);

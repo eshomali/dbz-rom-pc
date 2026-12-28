@@ -16,8 +16,8 @@ def check_story(rows):
     seen = []
     expected = [(10293, 46, 1), (10304, 191, 1), (10305, 191, 4), (10327, 263, 1)]
     expected += [(10357 + n, area, 0) for n, area in enumerate((263, 61, 113, 227, 46, 320, 278, 306, 263))]
-    expected += [(10328, 323, 0), (10329, 324, 0), (10330, 324, 1), (10334, 325, 1),
-                 (10335, 325, 1), (10336, 326, 1)]
+    expected += [(10328, 323, 0), (10329, 324, 0), (10330, 325, 1), (10334, 325, 1),
+                 (10335, 325, 1), (10336, 326, 10)]
     for row in rows:
         if not row["field"] or not row["players"]:
             continue
@@ -30,6 +30,27 @@ def check_story(rows):
             if not seen or seen[-1] != flag:
                 seen.append(flag)
     check(seen == [flag for flag, _, _ in expected], f"Missing or reordered story markers {seen}")
+
+
+def check_rounds(rows):
+    # Verify the live type, room and leader together after each fade. The
+    # three Juniors differ only in their encounter slot and their opponent.
+    expected = [(608, 229, 10), (620, 296, 10), (820, 298, 10), (1020, 298, 10),
+                (624, 304, 9), (824, 304, 9), (638, 324, 0), (838, 325, 0),
+                (640, 325, 1), (840, 325, 10), (1040, 325, 4), (1240, 325, 9),
+                (642, 325, 1), (644, 325, 1)]
+    sequence = []
+    for row in rows:
+        field = row["field"]
+        if not field or field["transition"] or 10100 not in row["story"]["flags"]:
+            continue
+        for enemy in row["enemies"]:
+            if enemy["ty"] not in {x[0] for x in expected}:
+                continue
+            phase = (enemy["ty"], int(field["area"].split(".")[-1]), row["story"]["current"])
+            if not sequence or sequence[-1] != phase:
+                sequence.append(phase)
+    check(sequence == expected, f"Wrong sequence of staged fights {sequence}")
 
 
 def main(controls, source=None):
@@ -49,8 +70,9 @@ def main(controls, source=None):
     old = fixture.read_bytes()
     slot.write_bytes(old)
     route = controls.read_text(encoding="ascii").strip()
-    rows = play(profile, "second", CONTINUE, route, 150)
+    rows = play(profile, "second", CONTINUE, route, 60)
     check_story(rows)
+    check_rounds(rows)
     check(slot.read_bytes() == old, "Playthrough overwrote the Legacy I slot")
     check(rows[-1]["field"]["area"] == "1-1", "No Snake Way arrival")
     check({0, 1, 4, 9, 10} <= {r["story"]["current"] for r in rows}, "Missing fighter")

@@ -93,6 +93,10 @@ pub(super) fn unlocked(s: &Story, room: usize) -> bool {
     if room < 42 || (room <= 45) != future(s) {
         return false;
     }
+    // Pre-8E slots could rest on the island before the shore fight.
+    if room == second::room(298) && current(s).is_some_and(|i| all_steps().nth(i).unwrap().id == "ii.seventeen") {
+        return true;
+    }
     all_steps().any(|q| q.room == room && s.ledger().is_some_and(|b| b.quests.contains_key(q.id)))
 }
 pub(super) fn open(s: &Story) -> bool {
@@ -128,7 +132,7 @@ fn required(s: &Story) -> Option<Fighter> {
         "ii.games" if eras::has(s, TIMELINE) => Some(Goku),
         "ii.home" | "ii.virus" | "ii.duel" | "ii.dende" | "ii.ball.4" | "ii.wishes" => Some(Goku),
         "ii.dream" | "ii.second.chamber" | "ii.mastery" | "ii.juniors" | "ii.awaken" | "ii.fall"
-        | "ii.sacrifice" | "ii.victory" | "ii.farewell" => Some(Gohan),
+        | "ii.sacrifice" | "ii.victory" => Some(Gohan),
         "ii.gravity" | "ii.nineteen" | "ii.eighteen" | "ii.second.form" => Some(Vegeta),
         "ii.gero" | "ii.union" | "ii.imperfect" | "ii.seventeen" | "ii.absorb17" | "ii.cooler" => Some(Piccolo),
         "ii.blueprints" | "ii.first.chamber" | "ii.perfect" | "ii.repair" => Some(FutureTrunks),
@@ -151,6 +155,10 @@ fn eligible(s: &Story, id: Fighter) -> bool {
     s.ledger().is_some_and(|l| l.roster.contains_key(&id))
         && absence(s, id).is_none()
         && (!future(s) || id == FutureTrunks)
+        // The post-Games scene now defaults to Piccolo. Older saves
+        // and players returning to the farewell as Gohan remain valid.
+        && (!current(s).is_some_and(|i| all_steps().nth(i).unwrap().id == "ii.farewell")
+            || matches!(id, Piccolo | Gohan))
         && required(s).is_none_or(|target| target == id)
 }
 pub(super) fn party(s: &Story, room: usize) -> Vec<Entry> {
@@ -158,7 +166,7 @@ pub(super) fn party(s: &Story, room: usize) -> Vec<Entry> {
         .filter_map(|&(id, name)| eligible(s, id).then_some((name, Change::Leader(id.slot()), room)))
         .collect()
 }
-fn select(s: &mut Story, id: Fighter) {
+pub(super) fn select(s: &mut Story, id: Fighter) {
     if lead(s) != Some(id) {
         s.ledger_mut().unwrap().roster.get_mut(&id).unwrap().absent_until = None;
         let moved = s.handoff(id, RESERVE, true);
@@ -235,6 +243,12 @@ pub(super) fn reward(s: &mut Story, key: &str, data: &GameData, rng: &mut Rng) {
             r.end += 2;
         }
         "ii.south" => s.event(RETURN),
+        "ii.eighteen" => select(s, Piccolo),
+        "ii.seventeen" => heal(s),
+        "ii.second.form" => {
+            select(s, FutureTrunks);
+            heal(s);
+        }
         "ii.union" => {
             s.event(key);
             let rec = &mut s.chars[Piccolo.slot()].rec;
@@ -286,7 +300,13 @@ pub(super) fn reward(s: &mut Story, key: &str, data: &GameData, rng: &mut Rng) {
             heal(s);
         }
         "ii.sacrifice" => s.event(eras::CELL[2]),
-        "ii.victory" => s.event(eras::CELL[1]),
+        "ii.victory" => {
+            s.event(eras::CELL[1]);
+            let gohan = &mut s.chars[Gohan.slot()];
+            gohan.form = 10;
+            gohan.ss_gauge = 0;
+            select(s, Piccolo);
+        }
         "ii.future.cell" => s.event(eras::CELL[3]),
         "ii.sleeve" | "ii.egg" | "ii.chip" | "ii.rescue" => {
             s.ledger_mut().unwrap().rewards.insert(format!("collect.{key}"));

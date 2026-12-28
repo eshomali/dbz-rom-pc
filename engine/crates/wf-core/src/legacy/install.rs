@@ -133,7 +133,24 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     }
     let artwork = data.sprite(art::FIRST_PLAYER).is_some();
     let icon = |goal: &Step| if artwork { art::icon(goal) } else { goal.icon };
-    for (i, goal) in steps.iter().enumerate() {
+    combat::install(data)?;
+    let mut placements = vec![];
+    for (i, base_goal) in steps.iter().enumerate() {
+        for stage in 0..combat::stages(base_goal.id) {
+            let goal = combat::step(base_goal, stage);
+            if let Some(n) = combat::extra(goal.id, stage) {
+                let r = combat::ROUNDS[n];
+                if let Some(class) = r.class {
+                    let a = &pack.source[r.room]["actors"][r.object];
+                    if a["class"].as_u64() != Some(class) {
+                        return Err(format!("Wrong stage {} opponent for {}", stage + 1, goal.id));
+                    }
+                }
+            }
+            placements.push((i, stage, goal));
+        }
+    }
+    for &(i, stage, ref goal) in &placements {
         let graphic = icon(goal);
         if graphic != 0 && data.sprite(graphic).is_none() {
             return Err(format!("Missing fighter {} for {}", graphic, goal.id));
@@ -142,7 +159,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             continue;
         }
         let mut foe = base.clone();
-        foe.ty = opponent(i);
+        foe.ty = combat::enemy_type(i, stage);
+        foe.ai = combat::ai(goal, stage);
         if data.enemy(foe.ty).is_some() {
             return Err("Enemy type collision".into());
         }
@@ -155,13 +173,32 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             _ if goal.room >= 42 => (goal.level - 16).min(30),
             _ => goal.level,
         };
-        foe.hp = i64::from(12 + scale * 5);
+        // Divide the endurance budget across the rounds of a duel.
+        // Each Junior fights a fresh opponent and gets its own budget.
+        let hp = i64::from(12 + scale * 5);
+        foe.hp = match goal.id {
+            "i.vegeta" => if stage == 0 { hp * 3 / 5 } else { hp * 4 / 5 },
+            "ii.seventeen" => hp / 2,
+            "ii.perfect" | "ii.duel" => hp * 2 / 3,
+            "ii.juniors" if stage != 0 => hp * 2 / 3,
+            // After the breakthrough Gohan could end both bouts before
+            // Cell finished his first attack and recovery cycle.
+            "ii.fall" => hp * 3 / 2,
+            "ii.victory" => hp * 5 / 2,
+            _ => hp,
+        };
         // Several II fights require an ally with a lower base HP pool.
         // Keep melee survivable before the player spends their stat points.
         foe.str_ = 1 + scale / if goal.room >= 42 { 3 } else { 2 };
         foe.pow = 1 + scale / 3;
+        // A double blast should leave room to approach even on a
+        // direct run without the optional training and equipment.
+        if matches!(goal.id, "i.frieza.third" | "i.frieza.final") {
+            foe.pow -= 3;
+            foe.str_ -= 2;
+        }
         foe.end = 1 + scale / 6;
-        foe.exp = i64::from(10 + goal.level * 3);
+        foe.exp = combat::experience(goal, stage);
         foe.drop_script = 0;
         data.enemies.push(foe);
     }
@@ -178,6 +215,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         strings.push(goal.label.encode_utf16().collect());
     }
     let mut targets = vec![Target::default(); steps.len()];
+    let mut rounds = vec![Target::default(); combat::ROUNDS.len()];
     let mut pads = vec![];
     for (index, room) in pack.rooms.iter().enumerate() {
         let m = field
@@ -190,7 +228,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         let col = field.collision(m);
         let mut objects = Vec::new();
         let mut occupied = Vec::new();
-        for (i, goal) in steps.iter().enumerate().filter(|(_, g)| g.room == index) {
+        for &(i, stage, ref goal) in placements.iter().filter(|(_, _, g)| g.room == index) {
             let p = anchor(pack, goal)?;
             let run = if goal.level > 0 { 10 } else { 6 };
             let ((x, y), stride) = [run, 6, 4, 0]
@@ -207,12 +245,17 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 })
                 .ok_or_else(|| format!("No approach for {}", goal.id))?;
             occupied.push((x, y));
-            targets[i] = Target {
+            let target = Target {
                 at: (x, y),
                 landing: (x - stride, y),
             };
+            if let Some(n) = combat::extra(goal.id, stage) {
+                rounds[n] = target;
+            } else {
+                targets[i] = target;
+            }
             let sprite = icon(goal) + crate::scene::SPRITE_BASE;
-            if goal.icon != 0 {
+            if stage == 0 && goal.icon != 0 {
                 objects.push(object(
                     i as u16 + 1,
                     Cond::FlagSet(shown(i)),
@@ -226,11 +269,12 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 ));
             }
             if goal.level > 0 {
+                let (flag, key) = combat::placement(i, goal.id, stage);
                 objects.push(object(
-                    enemy_key(i),
-                    Cond::FlagSet(battle(i)),
+                    key,
+                    Cond::FlagSet(flag),
                     ObjKind::Enemy {
-                        ty: opponent(i),
+                        ty: combat::enemy_type(i, stage),
                         x,
                         y,
                         sprite,
@@ -277,7 +321,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         xp,
         start: pads[0],
         pads,
-        legacy: Some(Route { targets, extended, network }),
+        legacy: Some(Route { targets, rounds, extended, network }),
     });
     Ok(())
 }

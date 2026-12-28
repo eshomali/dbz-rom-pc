@@ -2,25 +2,17 @@
 from collections import defaultdict
 import json
 
-from tools.inventory import legacy2
 from tools.inventory.baseline import DIRECTIONS, MOVES, covers
 from tools.inventory.rom import Invalid, require
 
-# Review groups, not visibility flags. Each actual spawn is read separately.
-# Based on the class/map associations documented in docs/PHASE_8A.md.
-GROUPS = (
-    ("Nightmare", [14], [41]), ("Tao", [46], [44]), ("Valley", [105], [101]),
-    ("Gravity drive", [155], [74]), ("Cooler", [172], [29]), ("Sparring", [175], [106, 64, 98]),
-    ("Android 19", [191], [5]), ("Gero", [195, 215, 229, 242], [6, 7]),
-    ("Android 18", [251], [4]), ("Imperfect Cell", [287], [60]), ("Android 17", [296, 297, 298], [3]),
-    ("Cell transformations", [302, 304], [76, 78, 79]), ("Cell Games", [324, 325], [21, 22, 23, 26, 24, 25]),
-)
+from . import encounters
+
 
 def first_phases(rom, pack, steps):
     # Activation and defeat may be separate tasks for a single story fight.
     # Compare both the original placement and the graphic chosen by the route.
     positions = defaultdict(list)
-    for s in steps:
+    for s in [*steps, *encounters.rounds(steps)]:
         if not s["level"]:
             continue
         room = s["room"]
@@ -46,33 +38,12 @@ def first_phases(rom, pack, steps):
 
 
 def second_phases(rom, steps):
-    by_class = defaultdict(list)
-    for step in steps:
-        if step["level"] and step["anchor"] == "Enemy":
-            by_class[step["room"], step["args"][0]].append(step["id"])
-    for name, rooms, classes in GROUPS:
-        for room in rooms:
-            area = legacy2.AREAS + room * 56
-            used = set()
-            for i, link in enumerate(rom.indirect(area + 20, rom.byte(area + 4), 4)):
-                pos = rom.pointer(link)
-                if legacy2.FACTORIES.get(rom.pointer(pos)) != "enemy":
-                    continue
-                cls = rom.word(pos + 8)
-                if cls not in classes:
-                    continue
-                # install.rs resolves Enemy(class) with .find(), even on repeated spawns.
-                matches = by_class[room, cls] if cls not in used else []
-                detail = f"{name} · area {room} · class {cls} · "
-                if matches:
-                    detail += "Position anchor only · shared melee"
-                elif cls in used:
-                    detail += "Repeated placement without a separate anchor"
-                else:
-                    detail += "No fight anchored to this class in this area"
-                used.add(cls)
-                yield ("boss_phase", f"{room}.{i}", "linked" if matches else "gap",
-                       detail, " ".join(matches))
+    rows = encounters.inspect(rom, steps)
+    encounters.verify(rows)
+    for (room, i), row in rows.items():
+        ids = [s["id"] for s in row["bindings"]]
+        yield ("boss_phase", f"{room}.{i}", "linked" if ids else "review",
+               f"Area {room} · {encounters.describe(row)}", " ".join(ids))
 
 
 def pose_checks(path, sprite):
@@ -107,9 +78,12 @@ def pose_checks(path, sprite):
 def audit_art(content, routes):
     catalog = {}
     uses = defaultdict(list)
+    phases = defaultdict(list)
     for steps in routes.values():
-        for step in steps:
-            if step["icon"]:
+        for step in [*steps, *encounters.rounds(steps)]:
+            if step["level"]:
+                phases[step["id"]].append(step)
+            if step["icon"] and step["id"] not in uses[step["icon"]]:
                 uses[step["icon"]].append(step["id"])
     root = content / "base/sprites"
     for entry in json.loads((root / "index.json").read_bytes()):
@@ -149,16 +123,18 @@ def audit_art(content, routes):
         for step in steps:
             if not step["level"]:
                 continue
-            index = step["icon"]
-            sprite, same = catalog[index]
-            desc = [step["label"], f'sprite {index}', f'floor {step["level"]}', "shared melee"]
-            if "attack1" in same:
-                desc.append("Attack repeats idle in every direction")
-            if "blank" in same:
-                desc.append("Blank frame")
-            slots = {a["raw_index"] for a in sprite["animations"].values()}
-            if 5 not in slots:
-                desc.append("No raw attack slot 5 · check in play")
-            if index == 168:
-                desc.append("Majin soldier graphic before Buu saga")
+            desc = [step["label"], f'floor {step["level"]}']
+            for n, phase in enumerate(phases[step["id"]], 1):
+                index = phase["icon"]
+                sprite, same = catalog[index]
+                desc.append(f"Round {n} sprite {index}")
+                if "attack1" in same:
+                    desc.append("Attack repeats idle in every direction")
+                if "blank" in same:
+                    desc.append("Blank frame")
+                slots = {a["raw_index"] for a in sprite["animations"].values()}
+                if 5 not in slots:
+                    desc.append("No raw attack slot 5 · check in play")
+                if index == 168:
+                    desc.append("Majin soldier graphic before Buu saga")
             yield (game, "fight_art", step["id"], "review", " · ".join(desc), step["id"])

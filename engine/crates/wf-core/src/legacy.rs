@@ -1,6 +1,7 @@
 //! Guided Legacy I and II adventure. The persistent ledger owns the story. The
 //! temporary panel holds only input focus and a proposed fade transition.
 pub mod art;
+pub mod combat;
 mod install;
 mod journey;
 mod route;
@@ -47,9 +48,6 @@ const fn battle(i: usize) -> i32 {
 const fn enemy_key(i: usize) -> u16 {
     256 + i as u16
 }
-const fn opponent(i: usize) -> i32 {
-    500 + i as i32
-}
 type Point = (i32, i32);
 #[derive(Debug, Clone, Copy)]
 pub struct Step {
@@ -69,6 +67,7 @@ struct Target {
 #[derive(Debug, Clone)]
 pub struct Route {
     targets: Vec<Target>,
+    rounds: Vec<Target>,
     network: travel::Network,
     extended: bool,
 }
@@ -76,6 +75,7 @@ pub struct Route {
 pub enum Change {
     Next,
     Fight,
+    Round,
     Rest,
     Fly,
     Side(usize),
@@ -262,7 +262,7 @@ fn following(s: &Story, i: usize) -> Option<usize> {
 }
 
 pub fn safe(s: &Story) -> bool {
-    !s.flag(COMBAT) && !s.flag(WON)
+    !s.flag(COMBAT) && !s.flag(WON) && combat::clear(s)
 }
 pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     let Some(l) = s.ledger() else { return false };
@@ -511,41 +511,34 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
                 journey::assign(s);
             }
         }
+        Change::Round => {
+            let Some(i) = active else { return };
+            let goal = all_steps().nth(i).unwrap();
+            let stage = combat::phase(s) + 1;
+            if s.flag(COMBAT) && stage < combat::stages(goal.id)
+                && to.area == combat::step(goal, stage).room as i32 + 1
+            {
+                combat::start(w, i, stage);
+            }
+        }
         Change::Fight | Change::Next => {
             let Some(i) = active else { return };
             let goal = all_steps().nth(i).unwrap();
-            if from.area != goal.room as i32 + 1 {
+            let last = if s.flag(WON) { combat::stages(goal.id) - 1 } else { 0 };
+            if from.area != combat::step(goal, last).room as i32 + 1 {
                 return;
             }
             if change == Change::Next && (goal.level == 0 || s.flag(WON)) {
                 reward(w, i);
             } else if change == Change::Fight && goal.level > 0 && to.area == from.area {
-                let id = s
-                    .ledger()
-                    .unwrap()
-                    .roster
-                    .keys()
-                    .copied()
-                    .find(|f| f.slot() == s.current as usize)
-                    .unwrap();
-                let hero = w.data.chars.iter().find(|c| c.index == s.current).unwrap();
-                s.catch_up(id, goal.id, goal.level, w.data.curve(), hero, &mut w.rng);
-                s.set_flag(shown(i), false);
-                s.set_flag(battle(i), true);
-                s.set_flag(COMBAT, true);
+                combat::start(w, i, 0);
             }
         }
     }
 }
 pub(crate) fn defeated(w: &mut World, area: i32, obj: ObjRef) {
-    if !enabled(&w.data) || !w.story.flag(COMBAT) {
-        return;
-    }
-    let Some(i) = current(&w.story) else { return };
-    if obj == ObjRef::List(0, enemy_key(i)) && area == all_steps().nth(i).unwrap().room as i32 + 1 {
-        w.story.set_flag(COMBAT, false);
-        w.story.set_flag(battle(i), false);
-        w.story.set_flag(WON, true);
+    if enabled(&w.data) {
+        combat::defeated(w, area, obj);
     }
 }
 
@@ -716,6 +709,9 @@ pub(crate) fn tick(w: &mut World) {
     {
         return;
     }
+    if combat::advance(w) {
+        return;
+    }
     let k = w.input[0].pressed;
     if k == 0 && w.field.as_ref().is_some_and(|f| f.journey == Panel::Closed) {
         return;
@@ -728,6 +724,7 @@ pub(crate) fn tick(w: &mut World) {
     }
     let Some(h) = hud(w) else { return };
     if h.combat {
+        w.input[0].pressed &= !input::SELECT;
         return;
     }
     let prev = h.panel;

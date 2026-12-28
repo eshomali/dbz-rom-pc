@@ -1216,7 +1216,14 @@ fn leaf_enter(w: &mut World, c: &C, n: u16, r: &mut NodeRt) {
             w.en(i).detached = true;
         }
         K::KiBlast => {
-            timed_enter(w, i, &[an(3)], true);
+            if crate::legacy::combat::casting(w, i) {
+                // Guided sheets use a brace for the 16-tick tell. Their
+                // strike animation would otherwise finish before release.
+                en::face_player(w, i);
+                hold_pose(w, i, 8, 0);
+            } else {
+                timed_enter(w, i, &[an(3)], true);
+            }
             r.d[6] = w.en_ref(i).anim_seq as i32;
         }
         // (r.d[6] = the animation state the shot runs under: see `shot_state_gone`)
@@ -2424,6 +2431,10 @@ fn leaf_update(w: &mut World, c: &C, n: u16, f: i32, r: &mut NodeRt) -> bool {
         K::KiBlast if r.d[6] != w.en_ref(i).anim_seq as i32 => true,
         K::KiBlast => {
             if f == 16 {
+                if crate::legacy::combat::casting(w, i) {
+                    set_anim(w, i, &[an(4)], true, Some(false));
+                    r.d[6] = w.en_ref(i).anim_seq as i32;
+                }
                 let (mx, my) = en::hand_point(w, i);
                 let dir = w.en_ref(i).a.facing;
                 let id = shots::ki_blast(w, me, dir, 0, mx << 8, my << 8, atk(4), 1024, true);
