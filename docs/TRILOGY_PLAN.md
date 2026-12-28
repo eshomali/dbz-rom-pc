@@ -170,6 +170,7 @@ The player sees I → II → III. Development should first prove that one small 
 | [M8E · Combat](PHASE_8E.md) | The 56 guided fights use nine behavior profiles across 64 rounds. | Check opponent-specific moves, timing and difficulty with human play during balance and full-route testing. |
 | [M8F · Balance](PHASE_8F.md) | New guided saves earn XP through combat and training. Tested both routes, shop prices, equipment, five Legacy II doors and 26 staged native checks. | Resolve 14 unmounted Legacy II conditions. Verify later native gate arrivals and difficulty during continuous play. |
 | M8G · Optional content | [Guided Journal, side paths and gallery checks](PHASE_8G.md) | 13 paths, 52 Journal steps and 40 unique displays checked. Natural exhibit acquisition and free-roam coverage remain open. |
+| Before M8H | [Resolve the outstanding issues](PRE_8H_REPAIR_PLAN.md) and [verify each door](PRE_8H_GATES.csv). | Close the repair and evidence checklist on one tested revision before beginning the three complete runs. |
 | M8H · Full validation | Play main-only, normal and completionist routes with ordinary inputs. | Reach credits and postgame without staged events, resolve blockers and rerun Classic independently. |
 | M9 · Windows release candidate | Polish installation, controls, display, pause, recovery, performance, mod diagnostics and documentation. | Pass the release checks below on a fresh installation and on an upgraded profile. Publish source and setup instructions without personal content. |
 

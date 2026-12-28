@@ -50,4 +50,4 @@ python -B tests/journal.py $oldDeparture
 python -B tests/regression.py
 ~~~
 
-These tests use isolated profiles and include staged events in III. The [full campaign validation](TRILOGY_PLAN.md#delivery-order) remains on hold.
+These tests use isolated profiles and include staged events in III. The [repair and verification plan](PRE_8H_REPAIR_PLAN.md) precedes [full campaign validation](TRILOGY_PLAN.md#delivery-order), which remains on hold.
