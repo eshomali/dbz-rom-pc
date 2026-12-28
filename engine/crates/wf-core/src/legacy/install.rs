@@ -52,6 +52,9 @@ fn anchor(pack: &Campaign, goal: &Step) -> Result<Point, String> {
         }
         Anchor::Actor(i) => point(&src["actors"][i]["at"])?,
         Anchor::Approach => {
+            if let Some(point) = second::pickup(goal.id) {
+                return Ok(point);
+            }
             let (x, y) = point(&src["spawn"])?;
             (x + 32, y - 56)
         }

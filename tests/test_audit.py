@@ -13,15 +13,15 @@ class AuditTests(unittest.TestCase):
     def test_live_route_order_and_site_types(self):
         paths = route.read_routes()
         one, two = paths["legacy1"], paths["legacy2"]
-        self.assertEqual((len(one), len(two)), (83, 74))
+        self.assertEqual((len(one), len(two)), (83, 83))
         all_steps = one + two
-        self.assertEqual(sum(s["path"] == "main" for s in all_steps), 122)
+        self.assertEqual(sum(s["path"] == "main" for s in all_steps), 131)
         self.assertEqual(sum(s["level"] > 0 for s in all_steps), 55)
         self.assertEqual((two[0]["id"], two[0]["room"], two[1]["after"]), ("ii.training", 0, "ii.training"))
         self.assertEqual(two[0]["after"], "i.frieza.final")
         self.assertEqual(next(s["args"] for s in two if s["id"] == "ii.juniors"), (26,))
         self.assertEqual(route.objective(one[1])[-1], "q00.task00")
-        self.assertEqual(len({s["room"] for s in two}), 54)
+        self.assertEqual(len({s["room"] for s in two}), 59)
 
     def test_table_reader_ignores_dialogue_and_rejects_unknown_syntax(self):
         body = 'step("i.test", 4, Actor(1), 6, "Target", "redacted, \\"quote\\" and .fight(43)"),'

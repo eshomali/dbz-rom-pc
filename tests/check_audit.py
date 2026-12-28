@@ -27,7 +27,7 @@ def check(paths):
                 if g == game and k == kind and (status is None or status == s)]
 
     require(len(subset("legacy1", "warp", "gap")) == 95, "review Legacy I travel changes")
-    require(len(subset("legacy2", "area", "installed")) == 272, "review Legacy II map bindings")
+    require(len(subset("legacy2", "area", "installed")) == 267, "review Legacy II map bindings")
     require(len(subset("legacy2", "boss_phase", "gap")) == 9, "review Legacy II encounter changes")
     require(len(subset("legacy2", "gate", "review")) == 3, "review unmatched labels")
     checks = subset("legacy2", "gate", "gap")

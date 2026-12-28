@@ -10,6 +10,28 @@ from legacy_one import ARGS, play, read
 from regression import INPUTS
 
 
+def check_story(rows):
+    # Observe the foreground marker and actual fighter together, including
+    # the two different visits to the forest and the arena handoff.
+    seen = []
+    expected = [(10293, 46, 1), (10304, 191, 1), (10305, 191, 4), (10327, 263, 1)]
+    expected += [(10357 + n, area, 0) for n, area in enumerate((263, 61, 113, 227, 46, 320, 278, 306, 263))]
+    expected += [(10328, 323, 0), (10329, 324, 0), (10330, 324, 1), (10334, 325, 1),
+                 (10335, 325, 1), (10336, 326, 1)]
+    for row in rows:
+        if not row["field"] or not row["players"]:
+            continue
+        for flag, area, leader in expected:
+            if flag not in row["story"]["flags"] or row["field"]["area"] != f"ii.area.{area:03}":
+                continue
+            check(row["story"]["current"] == leader, f"Wrong leader at marker {flag}")
+            if area == 323:
+                check(row["players"][0]["lv"] >= 40, "Underlevelled at the Games")
+            if not seen or seen[-1] != flag:
+                seen.append(flag)
+    check(seen == [flag for flag, _, _ in expected], f"Missing or reordered story markers {seen}")
+
+
 def main(controls, source=None):
     controls = controls.resolve(strict=True)
     fixture = source or controls.parent / "saves/legacy-one/slot1.sav"
@@ -28,6 +50,7 @@ def main(controls, source=None):
     slot.write_bytes(old)
     route = controls.read_text(encoding="ascii").strip()
     rows = play(profile, "second", CONTINUE, route, 150)
+    check_story(rows)
     check(slot.read_bytes() == old, "Playthrough overwrote the Legacy I slot")
     check(rows[-1]["field"]["area"] == "1-1", "No Snake Way arrival")
     check({0, 1, 4, 9, 10} <= {r["story"]["current"] for r in rows}, "Missing fighter")
@@ -38,12 +61,14 @@ def main(controls, source=None):
     check(crossing["history"] == ["era.i-to-ii", "era.ii-to-iii"] and crossing["spawn"] == [144, 152],
           "Wrong crossing or spawn")
     book, story = crossing["progress"], crossing["story"]
-    check(len(book["quests"]) == 157 and set(book["quests"].values()) == {"complete"}, "Journal")
+    check(len(book["quests"]) == 166 and set(book["quests"].values()) == {"complete"}, "Journal")
     check(set(book["roster"]) == {"goku", "gohan", "vegeta", "piccolo", "future_trunks"}, "Roster")
     check({"ii.goku.return", "ii.cell.games", "ii.gohan.victory", "ii.goku.sacrifice", "ii.future.resolved",
-           "ii.absorb17", "ii.absorb18", "ii.awaken", "iii.other_world"} <= set(book["events"]), "Events")
+           "ii.absorb17", "ii.absorb18", "ii.awaken", "iii.other_world",
+           "ii.timeline", "ii.radar", "ii.balls.returned"} <= set(book["events"]), "Events")
     check({"collect.ii.sleeve", "collect.ii.egg", "collect.ii.chip", "collect.ii.rescue"} <= set(book["rewards"]),
           "Lost collectible")
+    check({f"collect.ii.ball.{i}" for i in range(1, 8)} <= set(book["rewards"]), "Missing Dragon Ball")
     check(story["current"] == 0 and story["chars"][0]["form"] == 2 and
           story["chars"][0]["skills"] == [7, 15, 14] and story["chars"][0]["rec"]["level"] >= 60 and
           story["chars"][1]["rec"]["level"] >= 55, "Other World party")

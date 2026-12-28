@@ -7,6 +7,8 @@ use super::{
 
 pub const JOURNEY: &str = "ii.journey";
 pub const EXIT: &str = "ii.depart";
+// The original 53 entries are part of the Phase 7 save fingerprint.
+pub const ORIGINAL_AREAS: usize = 53;
 pub const AREAS: &[(usize, &str)] = &[
     (1, "Pepper Town"),
     (4, "The ruins"),
@@ -61,7 +63,24 @@ pub const AREAS: &[(usize, &str)] = &[
     (324, "Cell Games"),
     (325, "The arena"),
     (326, "Aftermath"),
+    (61, "Wasteland cave"),
+    (113, "Jungle trail"),
+    (227, "Northern heights"),
+    (278, "Outer district"),
+    (306, "Island coast"),
 ];
+
+// Source object centers for the six pickups. The fourth ball is held by Tao.
+pub(super) fn pickup(id: &str) -> Option<(i32, i32)> {
+    Some(match id {
+        "ii.ball.1" => (136, 152),
+        "ii.ball.2" => (568, 568),
+        "ii.ball.3" => (224, 416),
+        "ii.ball.5" | "ii.ball.6" => (192, 136),
+        "ii.ball.7" => (312, 248),
+        _ => return None,
+    })
+}
 
 pub fn rooms() -> impl Iterator<Item = crate::lab::Room> {
     AREAS.iter().map(|&(id, name)| crate::lab::Room {
@@ -167,12 +186,10 @@ pub const MAIN: &[Step] = &[
     beat(
         "ii.road",
         46,
-        750,
-        "Clear the forest road",
-        "Tao is blocking the way to\nWest City.",
-    )
-    .enemy(44)
-    .fight(33),
+        0,
+        "Follow the forest road",
+        "Follow the road to West City.\nBulma is waiting for you.",
+    ),
     beat(
         "ii.city",
         64,
@@ -254,7 +271,7 @@ pub const MAIN: &[Step] = &[
         191,
         712,
         "Hold off No. 19",
-        "Goku can barely breathe. Hold\non until Vegeta arrives.",
+        "Dad can't breathe! Keep 19\naway until Vegeta arrives.",
     )
     .enemy(5)
     .fight(37),
@@ -437,7 +454,72 @@ pub const MAIN: &[Step] = &[
         263,
         109,
         "Master Super Saiyan",
-        "Gohan can now transform.\nThe arena waits to the north.",
+        "Stay in this form, Gohan.\nI need to speak with Dende.",
+    ),
+    beat(
+        "ii.dende",
+        263,
+        0,
+        "Speak with Dende",
+        "I can restore the Dragon Balls.\nUse the radar to find all seven.",
+    ),
+    beat(
+        "ii.ball.1",
+        61,
+        0,
+        "Find the one-star ball",
+        "One star. The next signal is\ncoming from the jungle.",
+    ),
+    beat(
+        "ii.ball.2",
+        113,
+        0,
+        "Find the two-star ball",
+        "Two down. Another signal is\ncoming from the north.",
+    ),
+    beat(
+        "ii.ball.3",
+        227,
+        0,
+        "Find the three-star ball",
+        "Three down. The fourth ball\nis moving along the forest road.",
+    ),
+    beat(
+        "ii.ball.4",
+        46,
+        750,
+        "Recover the fourth ball",
+        "Tao has Grandpa's Dragon Ball!\nGet it back before he escapes.",
+    )
+    .enemy(44)
+    .fight(40),
+    beat(
+        "ii.ball.5",
+        320,
+        0,
+        "Find the five-star ball",
+        "Five down. The next signal\nis near Gingertown.",
+    ),
+    beat(
+        "ii.ball.6",
+        278,
+        0,
+        "Find the six-star ball",
+        "Just one more. The last signal\nis coming from the islands.",
+    ),
+    beat(
+        "ii.ball.7",
+        306,
+        0,
+        "Find the seven-star ball",
+        "That's all seven. Take them\nback to Dende at the Lookout.",
+    ),
+    beat(
+        "ii.wishes",
+        263,
+        0,
+        "Return to Dende",
+        "I'll keep them safe until the\nGames are over. Go, Goku!",
     ),
     beat(
         "ii.games",
@@ -499,7 +581,7 @@ pub const MAIN: &[Step] = &[
         325,
         730,
         "Father and son",
-        "Cell returns with one last\nblast. Answer with your own.",
+        "Cell is back! Trunks is down.\nGohan, give it everything!",
     )
     .enemy(25)
     .fight(53),
@@ -508,7 +590,7 @@ pub const MAIN: &[Step] = &[
         326,
         260,
         "Send Trunks home",
-        "One future is safe. Trunks\nstill has a promise to keep.",
+        "Shenron brought Trunks back.\nDad chose to stay behind.",
     ),
     beat(
         "ii.future.18",
@@ -539,7 +621,7 @@ pub const MAIN: &[Step] = &[
         7,
         32,
         "Tell Bulma it's over",
-        "The city can rebuild. Make\none last visit to your friends.",
+        "The city can rebuild. Tell our\nfriends the future is safe.",
     ),
     beat(
         EXIT,

@@ -12,7 +12,7 @@ use wf_core::{
 pub(super) fn check(world: &World, lab: &lab::Lab) {
     let extras = legacy::travel::extra_maps(&lab.pack).unwrap();
     let expanded = lab.pack.source.last().unwrap().get("travel").is_some();
-    assert_eq!(extras.len(), if expanded { 126 } else { 0 });
+    assert_eq!(extras.len(), if expanded { 124 } else { 0 });
     let mut checked = [0, 0];
     let mut blocked = 0;
     let mut transit = 0;

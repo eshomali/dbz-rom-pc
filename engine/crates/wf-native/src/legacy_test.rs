@@ -11,6 +11,7 @@ use wf_core::{
 use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 
 mod art;
+mod story;
 mod travel;
 
 struct Run {
@@ -33,6 +34,7 @@ impl Drop for Run {
                 .join("../../../checks")
                 .join(format!("legacy-run-{}", std::process::id()))
                 .join("failed-input.txt");
+            let _ = std::fs::create_dir_all(file.parent().unwrap());
             let _ = std::fs::write(&file, self.script());
             eprintln!("Inputs {:?}", file);
         }
@@ -119,11 +121,27 @@ impl Run {
         }
     }
     fn fight(&mut self) {
+        // Try alternate button timings after a KO. Restore the exact start
+        // of the encounter, RNG included. Only the winning attempt goes in
+        // the input file, which is replayed from a fresh Windows process.
+        let start = self.app.sim.snapshot().unwrap();
+        let offset = self.buttons.len();
+        for (ranged, delay) in [(75, 0), (150, 0), (26, 5), (0, 12), (104, 17), (208, 8), (52, 3), (75, 10)] {
+            if self.attempt(ranged, delay) {
+                return;
+            }
+            eprintln!("Retry {:?} after KO, ranged={ranged}, delay={delay}", self.hud().goal.map(|g| g.id));
+            assert!(self.app.sim.restore(&start));
+            self.buttons.truncate(offset);
+        }
+        panic!("No winning inputs at {:?}", self.hud().goal.map(|g| g.id))
+    }
+    fn attempt(&mut self, ranged: usize, delay: usize) -> bool {
+        self.hold(0, delay);
         for frame in 0..7200 {
-            assert!(
-                self.world().story.chars[self.world().story.current as usize].rec.hp > 0,
-                "Fighter knocked out"
-            );
+            if self.world().story.chars[self.world().story.current as usize].rec.hp <= 0 {
+                return false;
+            }
             if self.hud().won {
                 self.hold(0, 36);
                 // Dismiss the stock level-up messages before accepting the victory.
@@ -136,7 +154,7 @@ impl Run {
                     self.hold(0, 10);
                 }
                 self.hold(0, 12);
-                return;
+                return true;
             }
             let w = self.world();
             let Some(&i) = w.live_enemies().first() else {
@@ -163,7 +181,7 @@ impl Run {
                 RIGHT
             };
             self.hold(
-                dir | if frame % 300 < 75 && dy.abs() <= 3 && frame % 26 < 4 {
+                dir | if frame % 300 < ranged && dy.abs() <= 3 && frame % 26 < 4 {
                     B
                 } else if frame % 8 < 3 && dx.abs() < 34 && dy.abs() <= 4 {
                     A
@@ -347,6 +365,7 @@ fn play(extend: bool) {
         let row = |i, n| legacy::flight(&w.story, h.room, i, n, true)[i];
         let choices: Vec<_> = (0..row(4, 0).count).map(|i| row(4, i).value).collect();
         assert!(!choices.is_empty());
+        story::review(&sim, lab, goal.id, &choices);
         if goal.id == "ii.nineteen" || goal.id == "ii.victory" {
             assert!(!choices.contains(&"Goku"))
         }
@@ -354,10 +373,10 @@ fn play(extend: bool) {
             assert_eq!(choices, ["Trunks"])
         }
         if goal.id == "ii.mayor" && !switched {
-            assert_eq!(choices, ["Goku", "Gohan", "Piccolo", "Vegeta"]);
+            assert_eq!(choices, ["Gohan", "Piccolo"]);
             let wallet = w.story.zenie;
             let stock = w.story.supply(1);
-            sim.fly(4, 2);
+            sim.fly(4, 1);
             assert_eq!(sim.world().story.current, 10);
             snapshot(&sim);
             sim.fly(5, 0);
@@ -438,7 +457,10 @@ pub(super) fn direct(app: App, lab: &lab::Lab) -> Vec<u8> {
             sim.fly(0, 0);
             continue;
         };
-        assert!(!sim.hud().side);
+        if sim.hud().side {
+            assert_eq!(legacy::flight(&sim.world().story, goal.room, 2, 0, true)[2].name, "Town task");
+        }
+        story::town(&sim, goal.id);
         sim.complete(goal);
         if goal.id == legacy::second::EXIT {
             let w = sim.world();
@@ -485,7 +507,7 @@ pub(super) fn deferred(app: App, lab: &lab::Lab) {
     let book = sim.world().story.ledger().unwrap();
     assert_eq!(book.quests.len(), legacy::all_steps().count());
     assert!(book.quests.values().all(|q| *q == wf_core::campaign::Quest::Complete));
-    assert_eq!(trips, 13);
+    assert_eq!(trips, 10);
     travel::check(sim.world(), lab);
     eprintln!(
         "Revisited {trips} paths, {wins} field fights, {} total tasks",

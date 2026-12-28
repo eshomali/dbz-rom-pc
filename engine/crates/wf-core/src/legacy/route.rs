@@ -187,7 +187,7 @@ pub const STORY: &[Step] = &[
         Actor(0),
         196,
         "Bring her home",
-        "Thank you! A fighter in a cape\nran toward the crater.",
+        "Help with the boat, flowers\nand cat before the crater.",
     ),
     step(
         "i.crater",
@@ -250,7 +250,7 @@ pub const STORY: &[Step] = &[
     step(
         "i.spirit.guide",
         12,
-        Actor(0),
+        Actor(2),
         0,
         "Return the spirits",
         "Take a piece of fruit before\nyou climb back to Snake Way.",
@@ -332,7 +332,7 @@ pub const STORY: &[Step] = &[
     step(
         "i.city.north",
         17,
-        Actor(0),
+        Actor(10),
         486,
         "Stop the first robber",
         "Force him away from the\ncrowd. Watch your energy.",
@@ -341,7 +341,7 @@ pub const STORY: &[Step] = &[
     step(
         "i.city.park",
         17,
-        Actor(2),
+        Actor(11),
         487,
         "Catch the second robber",
         "He has a stolen capsule.\nClose the gap.",
@@ -350,7 +350,7 @@ pub const STORY: &[Step] = &[
     step(
         "i.city.last",
         17,
-        Actor(5),
+        Actor(12),
         488,
         "Catch the last robber",
         "End the chase. Check Flight\nfor the capsule delivery.",
@@ -567,7 +567,7 @@ pub const STORY: &[Step] = &[
     step(
         "i.tank",
         37,
-        Approach,
+        Task(70, 0),
         0,
         "Recover in the tank",
         "Energy restored. Get to the\nshore before it's too late.",
@@ -678,7 +678,7 @@ pub const SIDES: &[Path] = &[
     },
     Path {
         name: "Flowers for Sue",
-        after: "i.bridge.cross",
+        after: "i.rescue.home",
         steps: &[
             step(
                 "i.detour.bloom1",
@@ -718,15 +718,15 @@ pub const SIDES: &[Path] = &[
                 Task(17, 4),
                 0,
                 "Finish the bouquet",
-                "Take the flowers inside.",
+                "Take the flowers to the boy\nby the river.",
             ),
             step(
                 "i.detour.sue",
-                8,
-                Actor(0),
+                5,
+                Actor(1),
                 172,
-                "Visit Sue",
-                "These will brighten the\ncottage. Take this in return.",
+                "Deliver the bouquet",
+                "Now I can give Sue all five!\nThanks for finding them.",
             ),
         ],
     },

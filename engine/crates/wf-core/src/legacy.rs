@@ -29,11 +29,20 @@ pub const ID: &str = "legacy-one";
 const REACH: u32 = 28;
 const COMBAT: i32 = 10100;
 const WON: i32 = 10101;
+// Story flags are serialized. Allocate new slots after the original 157,
+// even though the hunt takes place in the middle of the second story.
+const fn marker_index(i: usize) -> i32 {
+    match i {
+        128..=136 => (157 + i - 128) as i32,
+        137.. => (i - 9) as i32,
+        _ => i as i32,
+    }
+}
 const fn shown(i: usize) -> i32 {
-    10200 + i as i32
+    10200 + marker_index(i)
 }
 const fn battle(i: usize) -> i32 {
-    10400 + i as i32
+    10400 + marker_index(i)
 }
 const fn enemy_key(i: usize) -> u16 {
     256 + i as u16
@@ -121,7 +130,9 @@ fn done(s: &Story, key: &str) -> bool {
 }
 fn next(s: &Story) -> Option<usize> {
     let (base, main, _) = series(s);
-    main.iter().position(|q| !done(s, q.id)).map(|i| base + i)
+    main.iter()
+        .position(|q| !done(s, q.id) && !journey::historical(s, q.id))
+        .map(|i| base + i)
 }
 fn current(s: &Story) -> Option<usize> {
     let l = s.ledger()?;
@@ -130,10 +141,36 @@ fn current(s: &Story) -> Option<usize> {
         .filter_map(|(i, q)| (l.quests.get(q.id) == Some(&Quest::Active)).then_some(i))
         .last()
 }
+// The original River Town exit (quest 21) depends on the rescue and
+// three local hand-ins. Keep each errand's existing key and reward.
+const RIVER: &str = "i.river";
+fn town_task(s: &Story, finishing: Option<usize>) -> Option<usize> {
+    SIDES[1..=3].iter().flat_map(|path| path.steps).find_map(|q| {
+        if done(s, q.id) {
+            return None;
+        }
+        steps().position(|g| g.id == q.id).filter(|i| Some(*i) != finishing)
+    })
+}
+fn crater_open(s: &Story) -> bool {
+    done(s, "i.rescue.home")
+        && (town_task(s, None).is_none()
+            || !eras::has(s, RIVER) && s.ledger().is_some_and(|l| l.quests.contains_key("i.crater")))
+}
+fn focus_step(s: &Story, i: usize, finishing: Option<usize>) -> usize {
+    if all_steps().nth(i).unwrap().id == "i.crater" {
+        return town_task(s, finishing).unwrap_or(i);
+    }
+    i
+}
 fn activate(s: &mut Story, i: usize) {
     let key = all_steps().nth(i).unwrap().id;
     s.ledger_mut().unwrap().begin(key);
-    s.set_flag(shown(i), true);
+    let focus = focus_step(s, i, None);
+    if focus != i {
+        s.ledger_mut().unwrap().begin(all_steps().nth(focus).unwrap().id);
+    }
+    s.set_flag(shown(focus), true);
 }
 pub fn begin(s: &mut Story) {
     // Grow the extra party slot on recruitment so pre-II saves remain identical.
@@ -170,13 +207,28 @@ fn unlocked(s: &Story, room: usize) -> bool {
         return room == 42;
     }
     let room = match room {
+        8 => 5,
+        9 if !crater_open(s) => return false,
         19 | 21 => 17,
         38 | 39 => 36,
         n => n,
     };
     steps().any(|q| q.room == room && s.ledger().is_some_and(|b| b.quests.contains_key(q.id)))
 }
+fn confined(s: &Story) -> bool {
+    (done(s, "i.ginyu") && !done(s, "i.restore"))
+        || (done(s, "ii.games") && !done(s, "ii.victory"))
+}
+fn other_world(s: &Story) -> bool {
+    done(s, "i.raditz") && !done(s, "i.revive")
+}
+fn visit(s: &Story, room: usize) -> bool {
+    !confined(s) && (other_world(s) == matches!(room, 3 | 10..=15))
+}
 fn side_index(s: &Story, n: usize) -> Option<usize> {
+    if confined(s) || other_world(s) {
+        return None;
+    }
     if eras::has(s, eras::SECOND) {
         let path = SIDES.iter().chain(second::SIDES).nth(n)?;
         let key = path.steps.iter().find(|q| !done(s, q.id))?.id;
@@ -225,7 +277,8 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
         return false;
     }
     let finished = done(s, "i.frieza.final");
-    if eras::has(s, eras::NAMEK) != finished
+    if eras::has(s, RIVER) && done(s, "i.crater") && !crater_open(s)
+        || eras::has(s, eras::NAMEK) != finished
         || eras::has(s, eras::FIRST) != finished
         || (!two
             && (eras::has(s, eras::SECOND)
@@ -265,6 +318,9 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
         for (line, path) in std::iter::once(main).chain(sides.iter().map(|p| p.steps)).enumerate() {
             let mut gap = false;
             for step in path {
+                if journey::historical(s, step.id) {
+                    continue;
+                }
                 match l.quests.get(step.id) {
                     None => {
                         if line == 0 && !gap {
@@ -280,14 +336,24 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
                     Some(Quest::Complete) if !gap => {}
                     _ => return false,
                 }
-                if line > 0 && !done(s, sides[line - 1].after) {
-                    return false;
+                if line > 0 {
+                    let after = sides[line - 1].after;
+                    // Older saves could collect the flowers before the rescue.
+                    let old_flowers = after == "i.rescue.home" && !eras::has(s, RIVER) && done(s, "i.bridge.cross");
+                    if !done(s, after) && !old_flowers {
+                        return false;
+                    }
                 }
                 count += 1;
             }
         }
     }
     let focus = current(s);
+    if eras::has(s, RIVER) && l.quests.contains_key("i.crater") && !crater_open(s)
+        && focus != town_task(s, None)
+    {
+        return false;
+    }
     count == l.quests.len()
         && (!third || focus.is_none() || s.flag(third::CLEAR))
         && active <= if third || finished && !two { 1 } else { 2 }
@@ -317,6 +383,7 @@ fn reward(w: &mut World, i: usize) {
         journey::reward(s, goal.id, &w.data, &mut w.rng);
     }
     match goal.id {
+        "i.bridge.cross" | "i.rescue.home" => s.event(RIVER),
         "i.raditz" => {
             s.chars[0].form = 2;
             heal(s)
@@ -416,6 +483,7 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
                 && f.area.world == WORLD
             {
                 s.event(second::JOURNEY);
+                s.event(journey::TIMELINE);
                 activate(s, steps().count());
             }
         }
@@ -517,7 +585,7 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         .collect();
     let room_count = NAMES.len() + if base == 0 { 0 } else { second::AREAS.len() };
     let previous: Vec<_> = (0..room_count)
-        .filter(|&i| post || unlocked(s, i))
+        .filter(|&i| post || visit(s, i) && unlocked(s, i))
         .map(|i| (name(i), Change::Fly, i))
         .collect();
     let option = |i, name, choices: &[(&'static str, Change, usize)]| {
@@ -532,7 +600,11 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
     };
     let side = if focus.is_some_and(|i| on_side(s, i)) {
         let r = next(s).and_then(|i| all_steps().nth(i)).map_or(room, |q| q.room);
-        option(2, "Resume", &[(name(r), Change::Resume, r)])
+        if r == 9 && !crater_open(s) {
+            option(2, "Town task", &[(name(dest), Change::Fly, dest)])
+        } else {
+            option(2, "Resume", &[(name(r), Change::Resume, r)])
+        }
     } else {
         option(2, "Side trip", &trips)
     };
@@ -629,6 +701,7 @@ fn advance(w: &mut World, h: &Hud) {
     } else {
         let room = following(&w.story, i)
             .filter(|_| !walk)
+            .map(|j| focus_step(&w.story, j, Some(i)))
             .and_then(|j| all_steps().nth(j))
             .map_or(h.room, |q| q.room);
         let p = if room == h.room { h.hero } else { lab.pads[room] };

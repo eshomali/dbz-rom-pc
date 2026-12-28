@@ -105,7 +105,7 @@ def west_city(out, controls, source):
     fixture = (source or controls.parent / slot).resolve(strict=True)
     check(fixture.is_relative_to(ROOT / "checks"), "Use a test fixture under checks")
     read(fixture, "ii.future.training")
-    switch = ",E2,N5," + "D2,N5," * 4 + "R2,N5,R2,N5,A2,"
+    switch = ",E2,N5," + "D2,N5," * 4 + "R2,N5,A2,"
     prefix, marker, _ = controls.read_text(encoding="ascii").strip().partition(switch)
     check(marker, "Expected a Legacy II route with a West City fighter switch")
     arrival, bulma = prefix.rsplit(",E2,", 1)

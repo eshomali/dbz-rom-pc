@@ -221,7 +221,9 @@ pub(crate) fn apply_openings(w: &mut World, area: i32) {
     };
     let Some(col) = w.col.as_mut() else { return };
     for edit in &route.network.edits {
-        if edit.room as i32 + 1 == area && done(&w.story, edit.after) {
+        if edit.room as i32 + 1 == area && done(&w.story, edit.after)
+            && (edit.after != "i.rescue.home" || crater_open(&w.story))
+        {
             col.mark_both(edit.rect, 1);
         }
     }
@@ -254,7 +256,7 @@ impl Link {
     }
     fn locked(&self, s: &Story) -> Option<String> {
         let e = &self.edge;
-        if e.after.is_some_and(|key| !done(s, key)) {
+        if (!eras::has(s, eras::SECOND) && !visit(s, e.to)) || e.after.is_some_and(|key| !done(s, key)) {
             return Some("Story locked".into());
         }
         if e.from < 42 {
@@ -314,7 +316,9 @@ pub(super) fn take(w: &mut World, h: &Hud) -> bool {
 // Accept the reward in place when the next objective is one local exit
 // away. Never intercept a battle start, a timeline change or an era handoff.
 pub fn can_walk_next(w: &World, h: &Hud) -> bool {
-    if h.room >= 42 || h.side || h.goal.is_none_or(|g| g.level > 0 && !h.won) {
+    if h.room >= 42 || h.side || h.goal.is_none_or(|g| {
+        (g.level > 0 && !h.won) || matches!(g.id, "i.raditz" | "i.revive" | "i.ginyu" | "i.rescue.home")
+    }) {
         return false;
     }
     let Some(to) = current(&w.story)

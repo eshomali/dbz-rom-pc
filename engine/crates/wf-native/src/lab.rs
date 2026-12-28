@@ -182,7 +182,8 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
             let custom = overrides.join(path);
             read(&if custom.exists() { custom } else { dir.join(path) })
         };
-        for room in pack.rooms.iter_mut().skip(start).take(if legacy { usize::MAX } else { 3 }) {
+        for (index, room) in pack.rooms.iter_mut().skip(start).take(if legacy { usize::MAX } else { 3 }).enumerate() {
+            let mut hashes = Vec::new();
             let map = &room.map;
             let mut bounds = (0i32, 0i32);
             for filename in [
@@ -201,7 +202,7 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
                         .map(|n| n as i32 * 8).ok_or("Invalid Legacy map bounds");
                     bounds = (tiles("width")?, tiles("height")?);
                 }
-                inputs.push(wf_rom::sha1_hex(&bytes));
+                hashes.push(wf_rom::sha1_hex(&bytes));
                 if filename == "source.json" {
                     let mut src: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid Legacy metadata")?;
                     if legacy {
@@ -210,6 +211,13 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
                     }
                     pack.source.push(src);
                 }
+            }
+            // Keep the expansion digest for existing slots. Rooms added by
+            // the hunt bind their six inputs individually when saving there.
+            if two && index >= legacy::second::ORIGINAL_AREAS {
+                pack.source.last_mut().unwrap()["map_digest"] = json!(digest(&json!(hashes)));
+            } else {
+                inputs.extend(hashes);
             }
         }
         if legacy {
@@ -310,6 +318,9 @@ impl Lab {
         if one {
             if eras::has(s, legacy::second::JOURNEY) {
                 body["expansion"] = json!(self.expansion.as_ref().ok_or("Install the Legacy II pack")?);
+                if !past && index >= legacy::NAMES.len() + legacy::second::ORIGINAL_AREAS {
+                    body["region"] = self.pack.source[index]["map_digest"].clone();
+                }
             }
             let third = eras::has(s, eras::SECOND);
             let trip = third && !past && s.flag(legacy::third::CLEAR) && (0..=4).contains(&s.current);

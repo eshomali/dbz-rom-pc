@@ -22,7 +22,9 @@ use wf_view::{
 fn advance(sim: &mut StorySim, key: u16, n: usize) {
     for _ in 0..n {
         sim.step(&[key], &mut Vec::new());
-        assert!(sim.errors.is_empty(), "script errors: {:?}", sim.errors);
+        assert!(sim.errors.is_empty(), "script errors: {:?}, area {:?}, leader {}, players {:?}, trace {}",
+            sim.errors, sim.world().field.as_ref().map(|f| f.area), sim.world().story.current,
+            sim.world().players, sim.host().thread_summary());
     }
 }
 
@@ -41,6 +43,26 @@ fn event(sim: &mut StorySim, num: u16) -> bool {
             }
         }
         assert!(sim.host().running(), "no ending trigger in the lobby");
+    } else if num == 342 {
+        // Stage an arrival through the normal fade so the room's entry
+        // script runs before Vegeta tries the passage.
+        field::warp_fade_slow(&mut sim.session.world, 8, 16, 1, 48, 96);
+        advance(sim, 0, 200);
+        let w = sim.world();
+        assert_eq!(w.field.as_ref().unwrap().area, field::AreaId { world: 8, area: 16, variant: 1 });
+        assert!(w.player_idx(0).is_some(), "missing player in the passage");
+        assert!(!sim.host().running(), "still entering the passage");
+        press(sim, A);
+        assert!(sim.host().running(), "missing passage trigger");
+    } else if matches!(num, 325 | 338 | 340 | 341 | 344) {
+        // Use the actual defeat callbacks. The duel replaces the boss's
+        // map object three times before control passes to Vegeta.
+        let w = &mut sim.session.world;
+        let foes = w.live_enemies();
+        let ty = if num == 344 { 27 } else { 70 };
+        let boss = foes.iter().copied().find(|&i| w.en_ref(i).ty == ty);
+        assert!(w.player_idx(0).is_some(), "missing player before {num}");
+        wf_core::enemy::scripted_defeat(w, boss.expect("missing boss"));
     } else {
         field::queue_run(
             &mut sim.session.world,
@@ -71,6 +93,8 @@ fn event(sim: &mut StorySim, num: u16) -> bool {
         }
         let title = menu::title::on_title(w);
         if t > 8
+            && (!matches!(num, 325 | 338 | 340 | 341 | 344) || t > 100)
+            && (num != 344 || (w.story.flag(75) && w.story.current == 0))
             && (title || (!sim.host().running() && !menu::active(w) && !w.field.as_ref().is_some_and(|f| f.busy)))
         {
             eprintln!(
@@ -145,11 +169,23 @@ fn play_third() {
     assert_eq!(sim.world().data.form(55).unwrap().char_, 9);
     let stored = before.chars[9].clone();
     let pending = before.ledger().unwrap().quests.len() < legacy::all_steps().count();
-    // Start at the time jump and play the scene in the installed VM.
+    // Goku starts with his training transformation off the active list.
+    // The tournament restores it before the native time jump.
+    assert_eq!(before.current, 0);
+    assert!(before.chars[0].in_party());
+    assert!(before.chars.iter().skip(1).all(|c| !c.in_party()));
+    let mut misplaced = save_data(sim.world(), true);
+    misplaced.story.current = 1;
+    let mut bad = Saves::default();
+    bad.set(0, Some(misplaced));
+    assert!(lab.encode(&bad.slot_bytes(0)).is_err(), "early Earth leader");
+    event(&mut sim, 102);
+    assert_eq!(sim.world().story.chars[0].skills.iter().filter(|&&m| m == 20).count(), 1);
     event(&mut sim, 103);
     let s = &sim.world().story;
     assert!(s.flag(13) && eras::has(s, third::YEARS));
     assert_eq!(s.current, 1);
+    assert!(s.chars[1].in_party() && !s.chars[0].in_party());
     assert_eq!(s.chars[1].rec.level, before.chars[1].rec.level);
     assert!(s.chars[1].skills.contains(&17));
     let mut saves = Saves::default();
@@ -177,10 +213,22 @@ fn play_third() {
         roundtrip(lab, saves.slot_bytes(0));
     }
     eprintln!("Validated {} pad positions", lab.pads.len());
-    // Stage distinct native scenes, including a repeat visit to the Elder.
-    let seq = [191, 214, 314, 327, 455, 455, 457, 458, 470, 476, 478, 482, 489, 463];
+    // The two foes in the Earth encounter each jump into the same
+    // conditional script (128). Only the second defeat restores Goku's
+    // transformation. The Majin victory (344) chains to Goku's return.
+    let seq = [
+        125, 126, 127, 191, 192, 260, 314, 327, 339, 325, 338, 340, 341, 342, 344, 214,
+        455, 455, 457, 458, 470, 476, 478, 482, 489, 463,
+    ];
     let mut trained = None;
     for n in seq {
+        if n == 342 {
+            // The original 8-16 passage trigger requires these two flags.
+            // Stage the arrival without walking across the intervening maps.
+            let s = &sim.world().story;
+            assert!(s.flag(73) && !s.flag(74));
+            assert!(sim.world().player_idx(0).is_some());
+        }
         let level = sim.world().story.chars[1].rec.level;
         event(&mut sim, n);
         let s = &sim.world().story;
@@ -194,9 +242,44 @@ fn play_third() {
             "invalid party after {n}"
         );
         match n {
+            125 | 126 => {
+                assert!(!s.flag(18));
+                assert_eq!(s.flag(16), n == 126);
+                assert!(!s.chars[0].skills.contains(&20));
+            }
+            127 => {
+                assert!(s.flag(16) && s.flag(17) && s.flag(18));
+                assert_eq!(s.chars[0].skills.iter().filter(|&&m| m == 20).count(), 1);
+            }
             191 => {
                 assert_eq!(s.current, 3);
                 assert_eq!(s.chars[3].form, 25)
+            }
+            192 => {
+                assert!(s.flag(44));
+                assert_eq!(s.chars[3].form, 21);
+            }
+            260 => {
+                assert!(s.flag(50) && s.chars[0].in_party());
+                assert_eq!(s.current, 0);
+                assert!(s.chars[0].skills.contains(&20));
+            }
+            314 => {
+                assert!(s.flag(54));
+                assert!(s.chars[0].in_party() && s.chars[1].in_party() && s.chars[4].in_party());
+            }
+            339 => assert_eq!(s.current, 0),
+            342 => assert!(s.flag(74)),
+            341 => {
+                assert!(s.flag(73));
+                assert_eq!(s.chars[4].form, 30);
+                assert!(s.chars[4].skills.contains(&21) && !s.chars[4].skills.contains(&20));
+            }
+            344 => {
+                assert!(s.flag(75));
+                assert_eq!(s.current, 0);
+                assert_eq!(s.chars[4].flags & 2, 0);
+                assert!(s.chars[4].skills.contains(&20) && !s.chars[4].skills.contains(&21));
             }
             214 => {
                 assert_eq!(s.current, 2);
@@ -212,9 +295,14 @@ fn play_third() {
                 assert!(s.chars[4].rec.level >= 75)
             }
             455 => {
-                let expected = *trained.get_or_insert((level + 25).min(200));
-                assert_eq!(s.chars[1].rec.level, expected);
+                assert!(s.flag(132));
+                let rec = &s.chars[1].rec;
+                let stats = (rec.str_, rec.pow, rec.end, rec.spd, rec.points);
+                let expected = *trained.get_or_insert(((level + 25).min(200), stats));
+                assert_eq!((rec.level, stats), expected, "duplicate Elder training grant");
             }
+            457 => assert!(s.chars[0].skills.contains(&21) && !s.chars[0].skills.contains(&20)),
+            458 => assert!(s.chars[0].skills.contains(&20) && !s.chars[0].skills.contains(&21)),
             476 => {
                 assert_eq!(s.current, 6);
                 assert_eq!(s.chars[6].fusion & 0xff, 4, "expected Goku and Vegeta");
@@ -280,6 +368,9 @@ fn play_third() {
         assert!(eras::has(&clear.story, third::CREDITS));
         assert_eq!((clear.world, clear.area), (4, 1));
         assert_eq!(clear.story.chars[9], stored);
+        assert!(clear.story.chars[0].skills.contains(&20));
+        assert!(clear.story.chars[4].skills.contains(&20));
+        assert!(clear.story.chars[0..5].iter().all(|c| c.in_party()));
         let chosen = clear.story.current;
         run.session.world.saves.pending = Some(Boot::Continue { slot: 0, chosen });
         advance(run, 0, 155);

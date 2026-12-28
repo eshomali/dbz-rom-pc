@@ -28,6 +28,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8C** — [Walk through Legacy doors and interiors](docs/PHASE_8C.md). Use **X** at a door, or **S+X** where a save point or objective overlaps it. Install the optional Legacy II connections with `wf-legacy --campaign-travel`. Flight remains available throughout the guided campaign.
 
+**Phase 8D** — [Review the story and party rules](docs/PHASE_8D.md). Help River Town before heading to the crater. After the time chamber, collect all seven Dragon Balls for Dende and enter the Games with Goku. Older slots already at the Games or beyond keep their history. The local story report compares all 166 guided objectives with the two Legacy games.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

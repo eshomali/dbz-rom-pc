@@ -1080,6 +1080,8 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             let i = lead(h.w, n)?;
             let mut p = h.w.pl_ref(i).clone();
             if arg(a, 0) == 0 {
+                // The installed script set uses the permanent variant only for Elder training.
+                if !wf_core::legacy::third::first_stat_grant(h.w) { return unit() }
                 // the record's base stats are bytes (rec+0x28..0x2B): the add wraps
                 p.rec.str_ = (p.rec.str_ + arg(a, 1)) & 0xff;
                 p.rec.pow = (p.rec.pow + arg(a, 2)) & 0xff;

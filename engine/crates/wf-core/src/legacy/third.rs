@@ -238,6 +238,13 @@ pub fn rank(w: &World, slot: i32, skill: i32) -> i32 {
         .map_or(0, |m| m.rank)
 }
 
+// Event 455 raises Gohan's level, adds permanent stats, then sets native
+// flag 132. A replay must skip BOTH grants. The flag already exists in
+// completed saves, including slots created before the stat guard.
+pub fn first_stat_grant(w: &World) -> bool {
+    !active(w) || !w.story.flag(132)
+}
+
 pub fn first_level_grant(w: &mut World) -> bool {
     !active(w)
         || w.story
@@ -263,6 +270,15 @@ pub(super) fn valid(s: &Story) -> bool {
         || !l.roster[&Gohan].learned.contains_key(&6)
         || !l.roster[&FutureTrunks].learned.contains_key(&20)
         || s.flag(13) != eras::has(s, YEARS)
+        // During the Other World prologue the II roster is still recorded
+        // but only Goku can be on the field. The native time jump unlocks
+        // the Earth cast. Scripted guests and fusions remain valid later.
+        || !s.flag(13)
+            && (s.current != Goku.slot() as i32
+                || !s.chars[Goku.slot()].in_party()
+                || s.chars.iter().skip(1).any(|c| c.in_party())
+                || eras::has(s, "iii.vegeta")
+                || KIDS.iter().any(|(_, event)| eras::has(s, event)))
         || s.flag(132) && !l.rewards.contains("iii.elder_training")
         || eras::has(s, "iii.vegeta") && s.chars[4].rec.level < 75
         || !matches!(s.chars[9].form, 55 | 56)

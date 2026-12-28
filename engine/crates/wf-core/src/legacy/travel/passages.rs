@@ -133,7 +133,7 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
     // At equal distances require both neighborhoods. Guided rooms always
     // consult their own visit history, even when their exits are adjacent.
     let mut queue = VecDeque::new();
-    for &(id, _) in second::AREAS {
+    for &(id, _) in &second::AREAS[..second::ORIGINAL_AREAS] {
         if id >= 8 && adj.contains_key(&id) {
             queue.push_back((id, id, 0));
         }

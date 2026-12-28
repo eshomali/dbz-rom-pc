@@ -52,6 +52,9 @@ pub(super) fn accessible(s: &Story, room: usize) -> bool {
     if eras::has(s, eras::SECOND) {
         return s.flag(third::CLEAR);
     }
+    if room == 9 && !crater_open(s) {
+        return false;
+    }
     !eras::has(s, eras::FIRST) && (gate(room).is_none_or(|key| done(s, key)) || unlocked(s, room))
 }
 
@@ -224,6 +227,13 @@ mod tests {
         }
         let mut story = story();
         for step in main.iter().take_while(|step| step.room < ROOMS) {
+            if step.id == "i.crater" {
+                assert!(!accessible(&story, 9));
+                while let Some(i) = super::super::town_task(&story, None) {
+                    let id = super::super::steps().nth(i).unwrap().id;
+                    story.ledger_mut().unwrap().quests.insert(id.into(), Quest::Complete);
+                }
+            }
             assert!(accessible(&story, step.room), "{} is blocked by its own gate", step.id);
             story
                 .ledger_mut()

@@ -13,6 +13,19 @@ const TEAM: [(Fighter, &str); 5] = [
     (Vegeta, "Vegeta"),
     (FutureTrunks, "Trunks"),
 ];
+pub(super) const TIMELINE: &str = "ii.timeline";
+const BALLS: [&str; 7] = [
+    "ii.ball.1", "ii.ball.2", "ii.ball.3", "ii.ball.4", "ii.ball.5", "ii.ball.6", "ii.ball.7",
+];
+
+// Pre-hunt slots that have already entered the Games keep their actual
+// history. Do not insert missing rewards, rewind the story or re-run fights.
+pub(super) fn historical(s: &Story, key: &str) -> bool {
+    (matches!(key, "ii.dende" | "ii.wishes") || BALLS.contains(&key))
+        && !eras::has(s, TIMELINE)
+        && s.ledger().is_some_and(|b| b.quests.contains_key("ii.games"))
+}
+
 const RESERVE: &str = "ii.reserve";
 const RETURN: &str = "ii.future.revisit";
 const PICCOLO: i32 = 54;
@@ -22,6 +35,24 @@ const SALE: [(&str, i32, u32); 3] = [
     ("Steak  30 Z", 7, 30),
 ];
 type Entry = (&'static str, Change, usize);
+
+#[test]
+fn hunt_preserves_existing_save_markers() {
+    use super::{battle, shown};
+    let mut old = 0;
+    let mut new = 0;
+    for (i, q) in all_steps().enumerate() {
+        let index = if BALLS.contains(&q.id) || matches!(q.id, "ii.dende" | "ii.wishes") {
+            new += 1;
+            156 + new
+        } else {
+            old += 1;
+            old - 1
+        };
+        assert_eq!((shown(i), battle(i)), (10200 + index, 10400 + index), "{}", q.id);
+    }
+    assert_eq!((old, new), (157, 9));
+}
 
 pub(super) fn install(data: &mut GameData) -> Result<(), String> {
     super::third::install(data)?;
@@ -93,7 +124,9 @@ fn lead(s: &Story) -> Option<Fighter> {
 fn required(s: &Story) -> Option<Fighter> {
     let id = all_steps().nth(current(s)?)?.id;
     match id {
-        "ii.home" | "ii.virus" | "ii.duel" => Some(Goku),
+        "ii.virus" | "ii.pass" if eras::has(s, TIMELINE) => Some(Gohan),
+        "ii.games" if eras::has(s, TIMELINE) => Some(Goku),
+        "ii.home" | "ii.virus" | "ii.duel" | "ii.dende" | "ii.ball.4" | "ii.wishes" => Some(Goku),
         "ii.dream" | "ii.second.chamber" | "ii.mastery" | "ii.juniors" | "ii.awaken" | "ii.fall"
         | "ii.sacrifice" | "ii.victory" | "ii.farewell" => Some(Gohan),
         "ii.gravity" | "ii.nineteen" | "ii.eighteen" | "ii.second.form" => Some(Vegeta),
@@ -107,6 +140,9 @@ fn absence(s: &Story, id: Fighter) -> Option<&'static str> {
         Goku if !eras::has(s, eras::RETURNED) => Some(eras::RETURNED),
         Goku if done(s, "ii.sacrifice") => Some("iii.other_world"),
         Goku if done(s, "ii.virus") && !done(s, "ii.cure") => Some("ii.cure"),
+        Goku if eras::has(s, TIMELINE) && done(s, "ii.home") && !done(s, "ii.mastery") => Some("ii.mastery"),
+        Piccolo if eras::has(s, TIMELINE) && !done(s, "ii.city") => Some("ii.city"),
+        Vegeta if eras::has(s, TIMELINE) && !done(s, "ii.cargo") => Some("ii.cargo"),
         FutureTrunks if eras::has(s, eras::RETURNED) && !done(s, "ii.south") => Some(RETURN),
         _ => None,
     }
@@ -223,8 +259,14 @@ pub(super) fn reward(s: &mut Story, key: &str, data: &GameData, rng: &mut Rng) {
         }
         "ii.absorb17" | "ii.absorb18" | "ii.farewell" | "ii.report" => s.event(key),
         "ii.mastery" => {
+            s.event(TIMELINE);
             s.learn(Gohan, 15, Move::default());
             unlock(s, Gohan, key, 16, &[7, 17, 20, 15]);
+        }
+        "ii.dende" => s.event("ii.radar"),
+        "ii.wishes" => s.event("ii.balls.returned"),
+        id if BALLS.contains(&id) => {
+            s.ledger_mut().unwrap().rewards.insert(format!("collect.{id}"));
         }
         "ii.games" => s.event(eras::CELL[0]),
         "ii.awaken" => {
@@ -294,6 +336,8 @@ pub(super) fn valid(s: &Story) -> bool {
         || ![
             (eras::RETURNED, "ii.return"),
             (RETURN, "ii.south"),
+            ("ii.radar", "ii.dende"),
+            ("ii.balls.returned", "ii.wishes"),
             (eras::CELL[0], "ii.games"),
             (eras::CELL[1], "ii.victory"),
             (eras::CELL[2], "ii.sacrifice"),
@@ -315,8 +359,11 @@ pub(super) fn valid(s: &Story) -> bool {
         ]
         .iter()
         .all(|id| eras::has(s, id) == done(s, id))
+        || (!eras::has(s, TIMELINE) && l.quests.contains_key("ii.dende"))
+        || (!past && done(s, "ii.ball.4") && s.chars[Goku.slot()].rec.level < 40)
         || !["ii.sleeve", "ii.egg", "ii.chip", "ii.rescue"]
             .iter()
+            .chain(BALLS.iter())
             .all(|id| l.rewards.contains(&format!("collect.{id}")) == done(s, id))
     {
         return false;
