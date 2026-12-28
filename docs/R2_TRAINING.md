@@ -173,3 +173,40 @@ at frame 19,500. The other four flags persisted. A second run matched all
 47,945 input frames and the saved bytes. A fresh Continue crossed III08 in
 215 frames. Keep the starting slot, traces and
 `checks/earth-search-*/results.json` private.
+
+## Nataday village after collecting six balls
+
+Run `python tests/earth_village.py checks/earth-49gf2s7f/six93.sav` with
+the private 9-1 checkpoint, optionally passing `--exe` for the test binary.
+The starting save has Goten at 93 and Trunks at 102. It has flags 112,
+113, 114, 116, 117 and 118. Nataday's arrival, priest and elder events
+have yet to run.
+
+That checkpoint followed the five-wall test above. Trunks obtained the
+bandana from a world-map encounter **after** reaching level 80. The party
+cleared Pilaf's castle, the pyramid, the airship including its timed escape,
+the train, the ninja stronghold and the bandit hideout. Ten input recordings
+totalling 170,210 frames reproduced all ten intermediate saves byte for
+byte. To verify the lineage in `tests/earned_walls.py`, follow the West City
+route and `earth_children.py` trace with the following private recordings
+in order under `checks/earth-rematch-*/`, then the village test's `first`
+trace. Each recording begins with the previous save.
+
+```text
+pilafpad pilaf114 pyrmid pyrboss pyr118
+ship116 desertpad desert113 banditpad six93
+```
+
+The test takes the normal flight from 9-1, visits the priest in 15-33, then
+speaks to the elder in 15-1. At frame 3,585 Goten interacted with III21 at
+level 93 and 336,260 XP. He remained blocked. He returned to the den and
+cleared 9-2 from 9-1 a total of 32 times. Each visit brought back two type
+47 and two type 108 opponents, worth 7,570 XP together. Those 128 wins
+earned 242,240 XP.
+
+Goten opened III21 on his second interaction at frame 29,708, with level
+100 and 578,500 XP. He entered 15-2, returned south to the village and
+saved. The cold replay matched all 30,592 frames and the saved bytes. A
+fresh Continue crossed the still-open gate into 15-2 in 651 frames. The
+seventh ball remained uncollected throughout. Keep saves, controller
+inputs, traces and `checks/earth-village-*/results.json` private.
