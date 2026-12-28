@@ -1352,8 +1352,24 @@ fn obs_line(app: &App) -> Option<String> {
         .map(|e| serde_json::json!({"name": e.name, "ty": e.ty, "hp": e.hp, "hp_max": e.hp_max, "x": e.actor.x, "y": e.actor.y, "defeated": e.defeated, "primary": e.primary}))
         .collect();
     let field = o.field.as_ref().map(|f| serde_json::json!({"area": f.area, "name": f.name, "busy": f.busy, "transition": f.transition, "zenie": f.zenie}));
+    // Numeric state for comparing a campaign arrival with a clean story run.
+    // Keep private dialogue, scripts and assets out of diagnostics.
+    let story = o.field.as_ref().map(|_| {
+        let w = &s.world;
+        let t = &w.story;
+        let flags: Vec<_> = (0..t.flags.len() as i32 * 8).filter(|&i| t.flag(i)).collect();
+        let quests: Vec<_> = t.quests.iter().enumerate().filter(|(_, q)| q.state != 0)
+            .map(|(i, q)| (i, q.state)).collect();
+        let party: Vec<_> = t.chars.iter().enumerate().filter(|(_, c)| c.in_party())
+            .map(|(i, c)| (i, c.flags, c.form)).collect();
+        let items: Vec<_> = t.supplies.iter().enumerate().filter(|(_, n)| **n != 0).collect();
+        serde_json::json!({"flags":flags, "quests":quests, "party":party, "current":t.current,
+            "bits":t.game_bits, "g":t.g, "l":t.l, "variant":t.variant_byte,
+            "depth":w.scene.depth, "frames":t.play_frames, "items":items, "gear":t.equipment,
+            "triggers":w.field.as_ref().map(|f| f.triggers.len())})
+    });
     Some(
-        serde_json::json!({"frame": o.frame, "outcome": format!("{:?}", s.outcome), "players": pl, "enemies": en, "shots": o.projectiles.len(), "camera": o.camera, "field": field})
+        serde_json::json!({"story": story, "frame": o.frame, "outcome": format!("{:?}", s.outcome), "players": pl, "enemies": en, "shots": o.projectiles.len(), "camera": o.camera, "field": field})
             .to_string(),
     )
 }
