@@ -4,7 +4,7 @@ Trilogy Lab exercises a two-room route in the Windows story engine. The [campaig
 
 ## Try the route
 
-[Build and import Classic](../README.md#build-on-windows-x64) once. From the checkout root, run the following command.
+[Build and import Classic](../README.md#build-on-windows-x64) once. Double-click **Play Trilogy Lab.exe** in the project folder. **Play Buu's Fury.exe** keeps launching Classic. For a terminal launch, use the following command from the checkout root.
 
 ```powershell
 .\bin\buus-fury.exe --window --data .\userdata --campaign trilogy-lab
@@ -50,6 +50,7 @@ The reader maps schema 1's numeric area to the current key in memory. The next m
 pwsh -NoProfile -File .\Build-Windows.ps1 -Test
 python -B tests/regression.py
 python -B tests/campaign.py
+pwsh -NoProfile -File .\tests\Window-Test.ps1 -TrilogyLab -RunName ("lab-" + (Get-Date -Format yyyyMMddHHmmss))
 ```
 
-The [storage tests](../engine/crates/wf-native/src/storage/tests.rs) cover locks, invalid bytes, interrupted replacement, permission and disk-full errors, retry and recovery. The [campaign regression](../tests/campaign.py) creates three distinct Classic saves and checks their SHA-256 hashes during a series of separate Windows processes. It exercises both menus, quick start, three Trilogy slots, repeated crossings, checkpoint and backup recovery, migration and incompatible inputs. Test artifacts stay under the ignored `checks/` directory.
+The [storage tests](../engine/crates/wf-native/src/storage/tests.rs) cover locks, invalid bytes, interrupted replacement, permission and disk-full errors, retry and recovery. The [campaign regression](../tests/campaign.py) creates three distinct Classic saves and checks their SHA-256 hashes during a series of separate Windows processes. It exercises both menus, quick start, three Trilogy slots, repeated crossings, checkpoint and backup recovery, migration and incompatible inputs. The [window test](../tests/Window-Test.ps1) opens the dedicated launcher twice with a disposable profile, checks the two crossing checkpoints and verifies the manual save survives the restart. Test artifacts stay under the ignored `checks/` directory.

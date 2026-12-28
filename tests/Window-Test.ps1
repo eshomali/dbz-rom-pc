@@ -1,4 +1,4 @@
-param([string]$RunName = 'window')
+param([string]$RunName = 'window', [switch]$TrilogyLab)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $here=Join-Path $root "checks\interactive"
@@ -21,16 +21,36 @@ public static class GameTest {
 }
 "@
 function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
-    $info=[Diagnostics.ProcessStartInfo]::new($engine)
+    $targetExe=if ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
+    $info=[Diagnostics.ProcessStartInfo]::new($targetExe)
     $info.WorkingDirectory=$root
     $info.UseShellExecute=$false
     $info.CreateNoWindow=$true
     $info.RedirectStandardError=$true
     $info.Environment['WF_WINDOW']='1'
     [void]$info.Environment.Remove('WF_ROM')
-    foreach ($s in (@('--window','--mute','--no-mods','--data',$profileDir,'--content',"$root\userdata\content")+$ModeArgs)) { $info.ArgumentList.Add($s) }
-    $script:proc=[Diagnostics.Process]::Start($info)
-    $script:stderr=$proc.StandardError.ReadToEndAsync()
+    $arguments = if ($TrilogyLab) {
+        @('--mute','--data',$profileDir)
+    } else {
+        @('--window','--mute','--no-mods','--data',$profileDir,'--content',"$root\userdata\content")+$ModeArgs
+    }
+    foreach ($s in $arguments) { $info.ArgumentList.Add($s) }
+    $script:driver=[Diagnostics.Process]::Start($info)
+    $script:stderr=$driver.StandardError.ReadToEndAsync()
+    $script:proc=$driver
+    if ($TrilogyLab) {
+        $deadline = [DateTime]::UtcNow.AddSeconds(20)
+        do {
+            if ($driver.HasExited) { throw 'Lab launcher exited before opening the game' }
+            $child = Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$($driver.Id) AND Name='buus-fury.exe'"
+            if ($child) { break }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if (!$child -or $child.ExecutablePath -ne $engine) { throw 'Missing expected game process' }
+        $script:proc=Get-Process -Id $child.ProcessId
+        # Keep the native handle until WaitForExit has collected the child.
+        [void]$proc.Handle
+    }
     $script:sessionLabel=$Label
     $end=[DateTime]::UtcNow.AddSeconds(35)
     do {
@@ -39,7 +59,8 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
         if ($proc.HasExited) { throw $stderr.Result }
         $script:hwnd=$proc.MainWindowHandle
     } until ($hwnd -ne 0 -or [DateTime]::UtcNow -gt $end)
-    if (!$hwnd -or $proc.MainWindowTitle -ne "Buu's Fury" -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
+    $expected = if ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    if (!$hwnd -or $proc.MainWindowTitle -notlike $expected -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
     "Opened $Label, PID $($proc.Id)"
     Start-Sleep -Milliseconds 1700
 }
@@ -76,12 +97,74 @@ function Close-PlaytestGame {
         Test-GameWindow
         if (!$proc.CloseMainWindow() -or !$proc.WaitForExit(10000)) {throw 'Game failed to close normally'}
     }
-    $stderr.Result | Set-Content -LiteralPath "$outdir\$sessionLabel.log"
-    "Closed $sessionLabel, PID $($proc.Id), exit $($proc.ExitCode)"
-    if ($proc.ExitCode -ne 0) { throw $stderr.Result }
+    if (!$driver.WaitForExit(10000)) { throw 'Launcher failed to close normally' }
+    if ($TrilogyLab) {
+        Copy-Item -LiteralPath "$profileDir\logs\trilogy-lab.log" -Destination "$outdir\$sessionLabel.log"
+    } else {
+        $stderr.Result | Set-Content -LiteralPath "$outdir\$sessionLabel.log"
+    }
+    # The wrapper waits for the game and propagates engine failures.
+    "Closed $sessionLabel, PID $($proc.Id), exit $($driver.ExitCode)"
+    if ($driver.ExitCode -ne 0) { throw "Session failed, see $outdir\$sessionLabel.log" }
+}
+function Wait-TrilogySave([string]$Path, [string]$Room, [int]$Cash) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(12)
+    do {
+        Test-GameWindow
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+            if ($record.campaign -eq 'trilogy-lab' -and $record.room -eq $Room -and $record.story.zenie -eq $Cash) {
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 180
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Did not see $Room with $Cash in $Path"
+}
+function Test-TrilogyWindows {
+    $manual = Join-Path $profileDir 'saves\trilogy\slot1.sav'
+    $checkpoint = "$manual.checkpoint"
+    Start-PlaytestGame 'lab-new' @()
+    Save-GameCapture '01-launcher'
+    Send-GameKey Enter
+    foreach ($step in 1..4) { Send-GameKey Down }
+    Save-GameCapture '02-quick-start'
+    Send-GameKey Enter 85 5300
+    Save-GameCapture '03-home'
+    Send-GameKey X 80 2100
+    Wait-TrilogySave $manual 'lab.home' 0
+    Send-GameKey X 80 550
+    Send-GameKey Right 710 1800
+    Wait-TrilogySave $checkpoint 'lab.away' 10
+    Save-GameCapture '04-away'
+    Send-GameKey X 80 2100
+    Wait-TrilogySave $manual 'lab.away' 10
+    Save-GameCapture '05-saved'
+    $before = (Get-FileHash -LiteralPath $manual).Hash
+    Close-PlaytestGame
+
+    Start-PlaytestGame 'lab-continue' @()
+    Send-GameKey Enter
+    Send-GameKey Down
+    Save-GameCapture '06-slots'
+    Send-GameKey Enter 85 5300
+    Save-GameCapture '07-continue'
+    Send-GameKey Left 710 1800
+    Wait-TrilogySave $checkpoint 'lab.home' 30
+    Save-GameCapture '08-return'
+    Close-PlaytestGame
+    $after = (Get-FileHash -LiteralPath $manual).Hash
+    if ($before -ne $after) { throw 'Crossing changed the manual save' }
+    if (Test-Path -Path "$profileDir\saves\slot*.sav") { throw 'Unexpected Classic save' }
+    [pscustomobject]@{Slot1=$before; AfterContinue=$after; Unchanged=$true; Checkpoint='lab.home'; Money=30} |
+        ConvertTo-Json | Tee-Object -FilePath "$outdir\slot.json"
 }
 $oldDpi=[GameTest]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
+    if ($TrilogyLab) {
+        Test-TrilogyWindows
+        return
+    }
     Start-PlaytestGame 'new' @('--story','1-10')
     Save-GameCapture '01-spawn'
     Send-GameKey Down 1530 350

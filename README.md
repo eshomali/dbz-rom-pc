@@ -8,7 +8,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 1** — [Read the inventory and conversion risks](docs/PHASE_1.md) or [run the offline inventory tool](docs/INVENTORY.md) against your own standalone US games. The tool reads metadata for planning. It does not install either Legacy campaign.
 
-**Phase 2** — [Try Trilogy Lab](docs/PHASE_2.md) to test a level-1 start, two linked rooms, manual saves, crossing checkpoints and three independent slots. It uses the Windows story engine and your installed base. The two rooms are a development fixture.
+**Phase 2** — After importing Classic, double-click **Play Trilogy Lab.exe**. [Trilogy Lab](docs/PHASE_2.md) lets you test a level-1 start, two linked rooms, manual saves, crossing checkpoints and three independent slots. It uses the Windows story engine and your installed base. The two rooms are a development fixture.
 
 ## Build on Windows x64
 
@@ -52,7 +52,7 @@ The restore command checks the backup and keeps any different, readable current 
 | Location | Role |
 | --- | --- |
 | [engine](engine) | Editable Rust workspace. Start with [simulation](engine/crates/wf-core/src), [application](engine/crates/wf-app/src) or [desktop shell](engine/crates/wf-native/src). |
-| [tools/play.rs](tools/play.rs) | Double-click launcher with project-local storage. |
+| [tools/play.rs](tools/play.rs) | Separate Classic and Trilogy Lab launchers with project-local storage. |
 | `userdata/content/base` | Imported reference files. Re-importing replaces the base. |
 | `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
 | `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
@@ -69,12 +69,13 @@ Read the [upstream mod guide](https://github.com/prof64/buus-fury-decomp/blob/4c
 
 ## Verify gameplay
 
-With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command checks campaign isolation, recovery and migration. The third exercises a save and restart in two visible test windows. Leave those windows alone while it runs. All tests use isolated profiles under `checks` and disable mods.
+With a locally installed base pack and Python 3.10 or later, run the automated regression. It selects New Game, follows the opening route to Grand Kai’s Mansion, saves, exits, continues through both menus in fresh processes and checks movement and combat. The second command checks campaign isolation, recovery and migration. The last two exercise Classic and the lab launcher in visible Windows sessions. Leave the test windows alone while each runs. All tests use isolated profiles under `checks` and disable mods.
 
 ```powershell
 python -B tests/regression.py
 python -B tests/campaign.py
 pwsh -NoProfile -File .\tests\Window-Test.ps1 -RunName ("window-" + (Get-Date -Format yyyyMMddHHmmss))
+pwsh -NoProfile -File .\tests\Window-Test.ps1 -TrilogyLab -RunName ("lab-" + (Get-Date -Format yyyyMMddHHmmss))
 ```
 
 ## Source and attribution

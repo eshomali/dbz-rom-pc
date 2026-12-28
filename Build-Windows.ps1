@@ -46,6 +46,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Engine compilation failed.' }
     & rustc.exe --edition=2021 -O --crate-name play "$root\tools\play.rs" -o "$root\.cache\target\release\play.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
+    & rustc.exe --edition=2021 -O --cfg trilogy_lab --crate-name play_lab "$root\tools\play.rs" -o "$root\.cache\target\release\play_lab.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Lab launcher compilation failed.' }
     if ($Test) {
         & cargo.exe test --locked --release -p wf-rom -p wf-app --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
@@ -53,14 +55,16 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Native storage tests failed.' }
     }
     $launcher = "$root\Play Buu's Fury.exe"
+    $labLauncher = "$root\Play Trilogy Lab.exe"
     $game = "$root\bin\buus-fury.exe"
-    if (Get-Process -Name 'buus-fury',"Play Buu's Fury" -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher }) {
+    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher }) {
         throw 'Close the game before replacing the binaries.'
     }
     Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\wf-extract.exe" -Destination "$root\bin\wf-extract.exe" -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play.exe" -Destination $launcher -Force
-    Write-Output "Built $launcher"
+    Copy-Item -LiteralPath "$root\.cache\target\release\play_lab.exe" -Destination $labLauncher -Force
+    Write-Output "Built $launcher and $labLauncher"
 } finally {
     Pop-Location
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
