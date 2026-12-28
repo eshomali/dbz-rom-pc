@@ -436,6 +436,8 @@ pub struct Launcher {
     pub settings: Settings,
     /// slot summaries (None = empty)
     pub slots: Vec<Option<String>>,
+    /// An unreadable profile must never appear to have free slots.
+    pub saves_error: Option<String>,
     pub mods: Vec<ModEntry>,
     /// native shells: Quit, Fullscreen, "Open mods folder"; web: "Add mod folder"
     pub native: bool,
@@ -594,6 +596,7 @@ impl Launcher {
             hits: Vec::new(),
             settings,
             slots: vec![None; SLOTS],
+            saves_error: None,
             mods: Vec::new(),
             native,
             bindings: Bindings::default(),
@@ -615,6 +618,7 @@ impl Launcher {
 
     /// Slot files (bytes as written from [`saves_of`]; empty = no game) -> the Story page's summaries.
     pub fn set_slots(&mut self, files: &[Vec<u8>]) {
+        self.saves_error = None;
         self.slots = (0..SLOTS).map(|i| files.get(i).and_then(|b| self.data.as_ref().and_then(|d| slot_summary(b, d)))).collect();
     }
 
@@ -938,6 +942,12 @@ impl Launcher {
 
     fn activate(&mut self, row: Row) -> Choice {
         self.message.clear();
+        if row == Row::Story {
+            if let Some(error) = &self.saves_error {
+                self.message = error.clone();
+                return Choice::None;
+            }
+        }
         match row {
             Row::Story => self.show(Screen::Story),
             Row::Battle => {

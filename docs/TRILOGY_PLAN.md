@@ -139,7 +139,7 @@ The current [level calculation](../engine/crates/wf-core/src/progression.rs) sta
 
 ## Save continuity
 
-Classic currently has three [Postcard story slots](../engine/crates/wf-core/src/menu/save.rs) with world, area, variant, position and story data. The [Windows storage code](../engine/crates/wf-native/src/main.rs) advances its saved generation before writing, discards filesystem errors and treats read failures as empty slots. Extend persistence before trusting a multi-game playthrough to it.
+Classic currently has three [Postcard story slots](../engine/crates/wf-core/src/menu/save.rs) with world, area, variant, position and story data. The [Windows storage code](../engine/crates/wf-native/src/storage.rs) now validates reads, keeps backups, reports errors and acknowledges a generation after all changed files finish. See [save recovery](../README.md#save-recovery-on-windows).
 
 1. **Separate the modes.** Leave Classic slot paths and bytes readable as they are. Store three independent Trilogy slots under `userdata/saves/trilogy/`. Label each by campaign, chapter, location, character, level and play time. Keep shared controls and display settings independent of story slots. No automatic conversion of Classic or GBA saves.
 2. **Define a versioned envelope.** Store schema and content versions, campaign ID, registry version, simulation mod fingerprint, active chapter and timeline, safe spawn, story payload, roster bindings, unlocked forms, inventory, quest states, one-time rewards, revisits, transition history and integrity check. Make each value authoritative in one place. Resolve numeric IDs from stable keys on load.
@@ -170,7 +170,7 @@ The player sees I → II → III. Development should first prove that one small 
 Each numbered change should be tested and pushed independently. Keep the Trilogy menu unavailable in normal builds until there is a playable route.
 
 1. **Inventory implemented.** The [read-only command](INVENTORY.md) identifies local inputs and counts verified records. [Synthetic tests](../tests/test_inventory.py) cover wrong titles, malformed data and duplicate inputs. Keep art and dialogue out of reports.
-2. **Make storage failures observable.** Refactor the Windows slot reader and writer behind tests. Exercise successful replacement, locked files, simulated disk-full, invalid bytes and interrupted replacement. Maintain compatibility with existing Classic slot bytes.
+2. **Storage hardening implemented.** [Windows tests](../engine/crates/wf-native/src/storage/tests.rs) exercise successful replacement, locked files, simulated disk-full, invalid bytes and interrupted replacement. The Classic regression checks both Continue routes.
 3. **Separate campaign identity.** Add a campaign descriptor, separate slot directory, required pack validation and one versioned synthetic save. Assert that the launcher and in-game title restore the same record.
 4. **Prove level 1 and two crossings.** Introduce the minimum curve and transition support needed by a synthetic test campaign. Award one item, equip it, change a stat, switch timelines twice, close the process and verify exactly one copy of every reward. Finish the balancing and party rules in M3.
 5. **Measure conversion effort.** Implement the first real room for each game. Track time per simple room, scripted location, multi-phase boss and missing animation set. Use those measurements and M1 counts to estimate the remaining schedule before promising a release date.

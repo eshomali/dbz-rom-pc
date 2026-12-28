@@ -49,6 +49,8 @@ try {
     if ($Test) {
         & cargo.exe test --locked --release -p wf-rom -p wf-app --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
+        & cargo.exe test --locked --release -p wf-native --bin buus-fury
+        if ($LASTEXITCODE -ne 0) { throw 'Native storage tests failed.' }
     }
     $launcher = "$root\Play Buu's Fury.exe"
     $game = "$root\bin\buus-fury.exe"

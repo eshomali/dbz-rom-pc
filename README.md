@@ -16,7 +16,7 @@ Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual St
 pwsh -NoProfile -File .\Build-Windows.ps1 -Test
 ```
 
-The script builds with the checked-in Cargo lockfile, runs the frontend and import library tests and installs the executables locally. Close the game before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
+The script builds with the checked-in Cargo lockfile, runs the frontend, import library and native storage tests and installs the executables locally. Close the game before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
 
 ## Start the game
 
@@ -32,6 +32,18 @@ The script builds with the checked-in Cargo lockfile, runs the frontend and impo
 | Enter / Backspace | Start / Select |
 | Esc / Shift+Esc | System menu / launcher |
 | F1 / F11 | Change view / fullscreen |
+
+## Save recovery on Windows
+
+Classic uses three unmodified story files in `userdata/saves`. The desktop game verifies a temporary file, backs up the previous version as `.bak` and replaces each changed file separately. Leave the small `.lock` files in place. Windows releases the locks when the process closes. A failed save offers a retry and is retried on exit. Leaving without saving discards the pending changes.
+
+Story access stops if a slot or its options are unreadable. Close the game and copy the whole saves folder somewhere safe first. Resolve any permissions problem, or restore a valid backup with the following command. Replace `1` with `2`, `3` or `options` as needed.
+
+```powershell
+.\bin\buus-fury.exe --data .\userdata --restore-slot 1
+```
+
+The restore command checks the backup and keeps any different, readable current file as `.before-restore-*`. The first save has no previous version. Classic uses its original format, so structurally valid data corruption can go undetected. Keep an independent backup.
 
 ## Where to make changes
 

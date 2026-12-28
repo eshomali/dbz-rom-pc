@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 
 mod online;
 mod replays;
+mod storage;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wf_app::audio::AudioEngine;
@@ -62,6 +63,7 @@ struct Args {
     rom: Option<PathBuf>,
     content: PathBuf,
     data: PathBuf,
+    restore: Option<String>,
     area: String,
     players: usize,
     mode: ViewMode,
@@ -160,6 +162,7 @@ fn parse_args() -> Args {
         rom: None,
         content: data.join("content"),
         data,
+        restore: None,
         area: "8-3".into(),
         players: 1,
         mode: ViewMode::Pc { zoom: 0 },
@@ -240,6 +243,7 @@ fn parse_args() -> Args {
                     a.content = a.data.join("content");
                 }
             }
+            "--restore-slot" => a.restore = Some(next(&mut i)),
             "--launcher" => a.launcher = Some(true),
             "--no-launcher" => a.launcher = Some(false),
             "--launcher-keys" => a.launcher_keys = next(&mut i).split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
@@ -467,13 +471,13 @@ fn spawn_extract(rom: Vec<u8>, content: PathBuf, data: PathBuf) -> mpsc::Receive
 /// The simulation: `wf-core`'s battle by default, the frontend demo world with `--demo`.
 fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
     if let (true, Some((host, room))) = (a.title_launch, &a.link) {
-        return wf_app::link::link_title_app(packs, &read_slots(&a.data), a.seed, link_config(a, *host, room));
+        return wf_app::link::link_title_app(packs, &storage::load(&a.data.join("saves"))?, a.seed, link_config(a, *host, room));
     }
     if a.title_launch {
-        return wf_app::launcher::title_app(packs, &read_slots(&a.data), a.seed);
+        return wf_app::launcher::title_app(packs, &storage::load(&a.data.join("saves"))?, a.seed);
     }
     if let Some(slot) = a.story_launch {
-        return wf_app::launcher::story_app(packs, &read_slots(&a.data), slot, a.seed);
+        return wf_app::launcher::story_app(packs, &storage::load(&a.data.join("saves"))?, slot, a.seed);
     }
     if let Some(cfg) = &a.battle_cfg {
         return App::battle(packs, cfg.clone());
@@ -609,8 +613,7 @@ struct Running {
     mods: Mods,
     /// the online lobby menu / room / match switching
     online: online::Online,
-    /// story mode: the save slots' generation last written to disk
-    saves_gen: u32,
+    saves: storage::Writer,
     /// the window size of the picture last presented, and whether an input / window event came since: a redraw
     /// with no new step and neither of those presents nothing (the loop wakes every 4 ms, the sim steps every
     /// 16.7 ms - three of four wake-ups had rendered and blitted the same picture again)
@@ -683,41 +686,16 @@ fn link_config(a: &Args, host: bool, room: &str) -> wf_app::link::LinkConfig {
     }
 }
 
-fn slot_path(data: &Path, i: usize) -> PathBuf {
-    // (after the games: the options block - text speed, volumes)
-    if i == wf_app::launcher::SLOTS {
-        return data.join("saves").join("options.sav");
-    }
-    data.join("saves").join(format!("slot{}.sav", i + 1))
-}
-
-/// the story save slots on disk (empty = no game), then the options block
-fn read_slots(data: &Path) -> Vec<Vec<u8>> {
-    (0..=wf_app::launcher::SLOTS).map(|i| std::fs::read(slot_path(data, i)).unwrap_or_default()).collect()
-}
-
-/// write the story save slots when the game saved (the in-game Save screen bumps the generation)
-fn persist_saves(data: &Path, app: &App, last: &mut u32) {
-    if let Some((g, files)) = wf_app::launcher::saves_of(app) {
-        if g != *last {
-            *last = g;
-            let _ = std::fs::create_dir_all(data.join("saves"));
-            for (i, b) in files.iter().enumerate() {
-                let p = slot_path(data, i);
-                if b.is_empty() {
-                    let _ = std::fs::remove_file(&p);
-                } else {
-                    let _ = std::fs::write(&p, b);
-                }
-            }
-            eprintln!("saved the story slots ({})", data.join("saves").display());
-        }
-    }
-}
-
 fn new_launcher(a: &Args, packs: &Packs) -> wf_app::launcher::Launcher {
     let mut l = wf_app::launcher::Launcher::new(packs, load_settings(&a.data), true);
-    l.set_slots(&read_slots(&a.data));
+    match storage::load(&a.data.join("saves")) {
+        Ok(slots) => l.set_slots(&slots),
+        Err(error) => {
+            eprintln!("Story saves unavailable: {error}");
+            l.saves_error = Some(error.clone());
+            l.message = error;
+        }
+    }
     let off = l.settings.disabled_mods.clone();
     l.mods = wf_app::mods::mod_dirs(&a.content.join("mods"))
         .iter()
@@ -1000,6 +978,7 @@ impl Shell {
                     store: replays::Store::new(&self.args.data),
                     mods: Mods::default(),
                     dev: dev_watch(&self.args),
+                    saves: storage::Writer::new(&app),
                     app,
                     keys: KeyState::default(),
                     bindings,
@@ -1010,7 +989,6 @@ impl Shell {
                     menu: Default::default(),
                     bindings_path: bpath.clone(),
                     fps: (0, Instant::now(), 0.0),
-                    saves_gen: 0,
                     shown: (0, 0),
                     dirty: true,
                     fit: (240, 160, 1),
@@ -1105,7 +1083,7 @@ impl Shell {
             if sys_quit.0 || sys_quit.1 {
                 r.ctl.finalize(&r.app);
                 replays::service(&r.store, &mut r.ctl, &mut r.app, &mut r.replay_menu);
-                persist_saves(&self.args.data, &r.app, &mut r.saves_gen);
+                if !r.saves.window_flush(&self.args.data.join("saves"), &r.app, true) { return; }
                 if r.online.in_match || r.online.lobby.is_some() {
                     r.online.leave(&mut r.app, &mut r.ctl);
                 }
@@ -1213,14 +1191,15 @@ impl Shell {
                     r.keys.consumed();
                 }
                 // (after the frame's steps: a safe point for a dev reload; the restarted scene records afresh)
-                if dev_poll(&mut r.dev, &self.args, &mut r.app) {
+                if r.saves.window_flush(&self.args.data.join("saves"), &r.app, false)
+                    && dev_poll(&mut r.dev, &self.args, &mut r.app) {
+                    r.saves = storage::Writer::new(&r.app);
                     r.ctl = Control::new(&mut r.app, load_hotkeys(&self.args.data), now_unix());
                     r.ctl.end_screen = true;
                     r.ctl.link_configured = self.args.link.is_some();
                     sys_setup(&mut r.ctl, &self.args.data, &r.bindings, self.window.as_ref().is_some_and(|w| w.fullscreen().is_some()));
                     r.dirty = true;
                 }
-                persist_saves(&self.args.data, &r.app, &mut r.saves_gen);
                 if let Some((_, tx)) = &r.audio {
                     for g in r.app.take_audio_frames() {
                         let _ = tx.send(g);
@@ -1423,6 +1402,7 @@ impl ApplicationHandler for Shell {
         match ev {
             WindowEvent::CloseRequested => {
                 if let Phase::Ready(r) = &mut self.phase {
+                    if !r.saves.window_flush(&self.args.data.join("saves"), &r.app, true) { return; }
                     r.ctl.finalize(&r.app);
                     replays::service(&r.store, &mut r.ctl, &mut r.app, &mut r.replay_menu);
                 }
@@ -1495,7 +1475,7 @@ impl ApplicationHandler for Shell {
                 if down && code == KeyCode::Escape && r.mods.shift && !r.online.in_match {
                     r.ctl.finalize(&r.app);
                     replays::service(&r.store, &mut r.ctl, &mut r.app, &mut r.replay_menu);
-                    persist_saves(&self.args.data, &r.app, &mut r.saves_gen);
+                    if !r.saves.window_flush(&self.args.data.join("saves"), &r.app, true) { return; }
                     self.enter_launcher();
                     return;
                 }
@@ -1673,7 +1653,8 @@ fn headless(a: &mut Args) -> Result<(), String> {
     app.mode = a.mode;
     app.original_pacing = a.original_pacing;
     app.auto_zoom.max = a.auto_zoom_max;
-    let mut saves_gen = 0;
+    let mut saves = storage::Writer::new(&app);
+    let save_dir = a.data.join("saves");
     let mut s = wf_app::session::Session::new(app, bank);
     eprintln!("content ready + world loaded in {:.0} ms (headless, muted)", t0.elapsed().as_secs_f64() * 1e3);
     let mut script: Vec<u16> = Vec::new();
@@ -1789,7 +1770,9 @@ fn headless(a: &mut Args) -> Result<(), String> {
             }
         }
         // (between frames: a safe point for a dev reload; the restarted scene records afresh)
+        saves.flush(&save_dir, &s.app)?;
         if dev_poll(&mut dev, a, &mut s.app) {
+            saves = storage::Writer::new(&s.app);
             ctl = Control::new(&mut s.app, Hotkeys::default(), now_unix());
             ctl.end_screen = true;
             ctl.link_configured = a.link.is_some();
@@ -1804,7 +1787,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
             }
         }
     }
-    persist_saves(&a.data, &s.app, &mut saves_gen);
+    saves.flush(&save_dir, &s.app)?;
     let step_ms = t1.elapsed().as_secs_f64() * 1e3 / frames.max(1) as f64;
     let (ww, wh) = a.size;
     let t2 = Instant::now();
@@ -1934,6 +1917,14 @@ s.textContent=await (await fetch('/state')).text();requestAnimationFrame(f)}f()<
 
 fn main() {
     let mut args = parse_args();
+    if let Some(slot) = &args.restore {
+        if let Err(e) = storage::restore(&args.data.join("saves"), slot) {
+            eprintln!("Restore failed: {e}");
+            std::process::exit(1);
+        }
+        println!("Restored {slot} from backup.");
+        return;
+    }
     if let Some(name) = args.new_mod.clone() {
         // `buus-fury --new-mod NAME [--dir PARENT]`: a new mod folder, valid and playable as it is
         let parent = args.new_mod_dir.clone().unwrap_or_else(|| args.content.join("mods"));
