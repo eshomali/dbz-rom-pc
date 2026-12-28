@@ -1,4 +1,4 @@
-//! Convert three locations from verified local cartridges into a private Tiled pack.
+//! Convert verified local cartridges into private Tiled packs.
 //! Layout references and revision IDs are recorded in docs/INVENTORY.md.
 use serde_json::{json, Value};
 use std::{
@@ -146,7 +146,7 @@ fn props(values: &[(&str, usize)]) -> Value {
 }
 
 struct Room {
-    id: &'static str,
+    id: String,
     w: usize,
     h: usize,
     layers: Vec<Value>,
@@ -194,7 +194,7 @@ impl Room {
     }
 
     fn write(&self, base: &Path) -> Result<()> {
-        let dir = base.join("maps").join(self.id);
+        let dir = base.join("maps").join(&self.id);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         fs::write(dir.join("preview.png"), self.preview()).map_err(|e| e.to_string())?;
         let count = self.tiles.len() / 64;
@@ -248,21 +248,55 @@ fn put(dir: &Path, file: &str, value: &Value) -> Result<()> {
     fs::write(dir.join(file), value.to_string()).map_err(|e| e.to_string())
 }
 
-fn island(d: &[u8], index: usize) -> Result<Room> {
+// Each 30 x 20 screen can swap in a different bank at tile 346. Flatten
+// those banks into one Tiled atlas, preserving the two flip bits separately.
+fn screens(mut selectors: Vec<u8>) -> Vec<u8> {
+    let mut current = selectors.iter().copied().find(|&v| v != 0).unwrap_or(0);
+    for n in &mut selectors {
+        if *n != 0 {
+            current = *n;
+        }
+        *n = current;
+    }
+    selectors
+}
+
+fn tileset(d: &[u8], record: usize) -> Result<Vec<u8>> {
+    let mut bytes = d[ptr(d, record)..].to_vec();
+    for flag in [16, 8, 4, 1] {
+        if d[record + 4] & flag != 0 {
+            bytes = expand(&bytes, flag)?;
+        }
+    }
+    // Area 35 writes a partial final tile in its first bank. Apply the
+    // byte copy before the second bank overwrites the shared range.
+    if bytes.is_empty() || bytes.len() > 750 * 64 {
+        return Err(format!("invalid bank size {}", bytes.len()));
+    }
+    Ok(bytes)
+}
+
+fn legacy_room(d: &[u8], index: usize, full: bool) -> Result<Room> {
     let area = ptr(d, 0x1ca09c + index * 4);
     let [w, h] = xy(d, area + 4);
+    let selectors = ptr(d, area + 24);
+    let banks = screens(d[selectors..selectors + (w / 30) * (h / 20)].to_vec());
     let mut tiles = vec![0u8; 896 * 64];
-    for (record, slot, n) in [(ptr(d, area + 48), 146, 200), (ptr(d, ptr(d, area + 28)), 346, 550)] {
-        let mut bytes = d[ptr(d, record)..].to_vec();
-        for flag in [16, 8, 4, 1] {
-            if d[record + 4] & flag != 0 {
-                bytes = expand(&bytes, flag)?;
-            }
+    let common = tileset(d, ptr(d, area + 48))?;
+    tiles[146 * 64..146 * 64 + common.len()].copy_from_slice(&common);
+    let mut offsets = [0; 4];
+    for bank in 1..=3 {
+        if !banks.contains(&(bank as u8)) {
+            continue;
         }
-        if bytes.len() != n * 64 {
-            return Err("incorrect tile bank".into());
+        let extra = tileset(d, ptr(d, ptr(d, area + 28) + (bank - 1) * 4))?;
+        if extra.len() != 550 * 64 {
+            return Err(format!("incorrect extra tile bank size {}", extra.len()));
         }
-        tiles[slot * 64..(slot + n) * 64].copy_from_slice(&bytes);
+        let dest = if bank == 1 { 346 } else { tiles.len() / 64 };
+        offsets[bank] = dest - 346;
+        tiles.resize((dest + 550) * 64, 0);
+        tiles[dest * 64..].copy_from_slice(&extra);
     }
     let mask = |offset| rle(&grid(&d[ptr(d, area + offset)..], w, w, h));
     let pal = ptr(d, area + 44);
@@ -271,8 +305,15 @@ fn island(d: &[u8], index: usize) -> Result<Room> {
     for i in 0..word(d, c + 24) {
         let t = ptr(d, ptr(d, c + 28) + 4 * i);
         let mut zone = json!({"rect":[u16_at(d,t+4),u16_at(d,t+6),u16_at(d,t+8),u16_at(d,t+10)]});
+        if full {
+            zone["mode"] = json!(d[t + 12]);
+            zone["rect"] = json!([4, 6, 8, 10].map(|k| u16_at(d, t + k) as i16));
+        }
         match word(d, t) {
             0x0800356d => zone["to"] = json!([u16_at(d, t + 14), u16_at(d, t + 16), u16_at(d, t + 18)]),
+            0x080042b5 if full => zone["hp"] = json!(word(d, t + 16) as i32),
+            0x080061d1 if full => zone["message"] = json!(true),
+            0x080061b1 if full => zone["talk"] = json!([d[t + 13], d[t + 14]]),
             0x080061b1 => zone["event"] = json!(u16_at(d, t + 14)),
             _ => return Err("unknown island trigger".into()),
         }
@@ -285,7 +326,11 @@ fn island(d: &[u8], index: usize) -> Result<Room> {
         })
         .collect();
     let mut r = Room {
-        id: ["legacy_island", "legacy_house"][index],
+        id: if full {
+            format!("l1_{index:02}")
+        } else {
+            ["legacy_island", "legacy_house"][index].into()
+        },
         w,
         h,
         tiles,
@@ -296,6 +341,50 @@ fn island(d: &[u8], index: usize) -> Result<Room> {
         masks: json!({"width":w,"height":h,"walk":mask(8),"flight":mask(12),"shot":mask(16)}),
         source: json!({"game":1,"index":index,"spawn":xy(d,c+40),"actors":actors,"zones":triggers}),
     };
+    if full {
+        let records = |offset: usize| {
+            let count = word(d, c + offset);
+            (0..count).map(move |j| ptr(d, c + offset + 4) + j * 8)
+        };
+        let pickups: Vec<_> = records(16).map(|v| json!({"at":xy(d,v),"item":word(d,v+4)})).collect();
+        let obstacles: Vec<_> = records(32)
+            .map(|v| json!({"at":xy(d,v+4),"kind":u16_at(d,v),"group":u16_at(d,v+2)}))
+            .collect();
+        r.source["pickups"] = json!(pickups);
+        r.source["obstacles"] = json!(obstacles);
+        r.source["banks"] = json!(banks);
+        for (j, v) in r.source["actors"].as_array_mut().unwrap().iter_mut().enumerate() {
+            let at = ptr(d, c + 12) + 12 * j;
+            v["kind"] = json!(d[at + 8]);
+            v["flag"] = json!(u16_at(d, at + 6));
+            v["entry"] = json!(d[at + 10]);
+        }
+        let mut first = u16_at(d, c + 2);
+        let count = u16_at(d, c + 4);
+        let frames = d[c + 7] as usize + 1;
+        if count > 0 {
+            if first >= 346 {
+                first += offsets[banks[0] as usize];
+            }
+            if count % frames != 0 || first + count > r.tiles.len() / 64 || d[c + 1] == 0 {
+                return Err("invalid animation group".into());
+            }
+            let duration = (64 + d[c + 1] as usize / 2) / (d[c + 1] as usize);
+            let mut ids = vec![vec![]; count];
+            for step in 0..frames {
+                for (k, anim) in ids.iter_mut().enumerate() {
+                    let src = (first + k / frames * frames + (k + step) % frames) * 64;
+                    anim.push(json!({"tileid":r.tiles.len()/64,"duration":(duration*1000+30)/60}));
+                    r.tiles.extend_from_within(src..src + 64);
+                }
+            }
+            for (k, anim) in ids.into_iter().enumerate() {
+                r.animated_tiles.push(json!({"id":first+k,"animation":anim}));
+            }
+            r.animations
+                .push(json!({"dest_tile":first,"tiles":count,"frames_duration":vec![duration;frames]}));
+        }
+    }
     for bg in (1..=3).rev() {
         let table = ptr(d, area + 28 + 4 * bg);
         let mut layer = vec![0; w * h];
@@ -305,7 +394,12 @@ fn island(d: &[u8], index: usize) -> Result<Room> {
             if word(d, entry) != 0 {
                 let v = u16_at(d, ptr(d, entry) + 2 * ((y % 20) * 30 + x % 30));
                 if v & 1023 >= 146 {
-                    *dest = gid(v);
+                    let bank = banks[(y / 20) * (w / 30) + x / 30];
+                    let offset = if v & 1023 >= 346 { offsets[bank as usize] } else { 0 };
+                    if (v & 1023) + offset >= r.tiles.len() / 64 {
+                        return Err(format!("tile out of range for {index}"));
+                    }
+                    *dest = gid(v) + offset as u32;
                 }
             }
         }
@@ -342,7 +436,7 @@ fn training(d: &[u8]) -> Result<Room> {
     }
     let (w, h) = (width / 8, height / 8);
     let mut room = Room {
-        id: "legacy_training",
+        id: "legacy_training".into(),
         w,
         h,
         layers: vec![],
@@ -424,19 +518,90 @@ fn training(d: &[u8]) -> Result<Room> {
     Ok(room)
 }
 
-fn install(one: &Path, two: &Path, dir: &Path) -> Result<()> {
+// Private, typed placement and progression references. Never copy code
+// pointers, dialogue, executable callbacks or song data into a campaign.
+fn quest_index(d: &[u8]) -> Result<Value> {
+    let links = |at: usize| (0..word(d, at)).map(move |k| ptr(d, ptr(d, at + 4) + 4 * k));
+    let rect = |at: usize| [0, 2, 4, 6].map(|v| u16_at(d, at + v) as i16);
+    let mut quests = Vec::new();
+    for id in 0..75 {
+        let addr = ptr(d, 0x5439e0 + id * 4);
+        let mut tasks = Vec::new();
+        for v in links(addr + 4) {
+            let (kind, fields) = match ptr(d, v) - 0x166000 {
+                0xad0 => ("item", json!({"item":d[v+6],"at":xy(d,v+8)})),
+                0xae0 => ("obstacle", json!({"item":u16_at(d,v+6),"rect":rect(v+8)})),
+                0xb10 | 0xb70 => (
+                    if ptr(d, v) == 0x166b10 {
+                        "deliver"
+                    } else {
+                        "deliver_kind"
+                    },
+                    json!({"item":d[v+6],"actor":d[v+7],"talk":&d[v+8..v+10]}),
+                ),
+                0xb40 => ("place", json!({"group":d[v+6],"slot":d[v+7],"rect":rect(v+8)})),
+                0xb60 => ("actor", json!({"actor":d[v+6],"talk":&d[v+7..v+10],"at":xy(d,v+10)})),
+                0xb80 => ("zone", json!({"rect":rect(v+12),"mode":d[v+20]})),
+                0xb98 => ("defeat", json!({"actor":d[v+6]})),
+                0xba8 => ("activate", json!({"actor":d[v+6]})),
+                0xbc0 => ("after", json!({"quest":d[v+6]})),
+                0xbd0 => ("talk", json!({"talk":&d[v+6..v+8]})),
+                0xbe8 => ("escort", json!({"follower":d[v+6],"actor":d[v+7],"at":xy(d,v+12)})),
+                _ => return Err(format!("unrecognized task in quest {id}")),
+            };
+            tasks.push(json!({"id":d[v+4],"area":d[v+5],"kind":kind,"args":fields}));
+        }
+        let mut actions = Vec::new();
+        for v in links(addr + 12) {
+            let (kind, fields) = match ptr(d, v) - 0x166000 {
+                0xac0 => ("talk", json!(&d[v + 4..v + 6])),
+                0xac8 => ("item", json!(d[v + 4])),
+                0xaf0 => ("scene", json!(d[v + 4])),
+                0xaf8 => ("speed", json!(d[v + 4])),
+                0xb00 => ("music_cue", Value::Null),
+                0xb08 => ("warp", json!([word(d, v + 4), u16_at(d, v + 8), u16_at(d, v + 10)])),
+                0xb20 => ("end", Value::Null),
+                0xb28 => ("learn", json!(d[v + 4])),
+                0xb30 => ("leave", json!(&d[v + 4..v + 6])),
+                0xb38 => ("entry", json!(&d[v + 4..v + 6])),
+                0xb50 => ("actor", json!(&d[v + 4..v + 7])),
+                0xb58 => ("open", json!({"area":d[v+12],"rect":rect(v+4)})),
+                0xb90 => ("xp", json!(word(d, v + 4) as i32)),
+                0xbb8 => (
+                    "exit",
+                    json!({"area":d[v+4],"item":d[v+5],"rect":rect(v+12),
+                    "mode":d[v+20],"to":[u16_at(d,v+22),u16_at(d,v+24),u16_at(d,v+26)]}),
+                ),
+                0xbe0 => (
+                    "trigger",
+                    json!({"area":d[v+4],"rect":rect(v+12),"mode":d[v+20],"scene":d[v+21]}),
+                ),
+                _ => return Err(format!("unrecognized action in quest {id}")),
+            };
+            actions.push(json!({"kind":kind,"args":fields}));
+        }
+        quests.push(json!({"id":id,"named":word(d,addr)!=0,"tasks":tasks,"actions":actions}));
+    }
+    Ok(json!({"quests":quests,"actor_flags":&d[0x543988..0x5439e0]}))
+}
+
+fn install(one: &Path, two: &Path, dir: &Path, full: bool) -> Result<()> {
     let a = cartridge(one, ONE)?;
     let b = cartridge(two, TWO)?;
-    let rooms = [island(&a, 0)?, island(&a, 1)?, training(&b)?];
-    let pack = dir.join("legacy-samples");
-    let custom = dir.join("legacy-overrides");
+    let (id, overrides, name) = if full {
+        ("legacy-one", "legacy-one-overrides", "Legacy I campaign")
+    } else {
+        ("legacy-samples", "legacy-overrides", "Legacy field samples")
+    };
+    let pack = dir.join(id);
+    let custom = dir.join(overrides);
     fs::create_dir_all(&custom).map_err(|e| e.to_string())?;
     if !custom.join("pack.json").exists() {
         put(
             &custom,
             "pack.json",
-            &json!({"id":"legacy-overrides","format_version":1,
-             "name":"My Legacy overrides","depends":["legacy-samples"]}),
+            &json!({"id":overrides,"format_version":1,
+             "name":"My Legacy overrides","depends":[id]}),
         )?;
     }
     let serial = std::time::SystemTime::now()
@@ -445,14 +610,20 @@ fn install(one: &Path, two: &Path, dir: &Path) -> Result<()> {
         .as_nanos();
     let stage = dir.join(format!(".legacy-import-{serial}"));
     let prior = dir.join(format!(".legacy-previous-{serial}"));
-    for room in rooms {
-        room.write(&stage)?;
+    for n in 0..if full { 42 } else { 2 } {
+        legacy_room(&a, n, full)
+            .and_then(|room| room.write(&stage))
+            .map_err(|e| format!("Legacy I area {n}: {e}"))?;
+    }
+    training(&b)?.write(&stage)?;
+    if full {
+        put(&stage, "objectives.json", &quest_index(&a)?)?;
     }
     put(
         &stage,
         "pack.json",
-        &json!({"id":"legacy-samples","format_version":1,
-        "name":"Legacy field samples","depends":["base"],"revision":1,"inputs":[ONE,TWO]}),
+        &json!({"id":id,"format_version":1,
+        "name":name,"depends":["base"],"revision":1,"inputs":[ONE,TWO]}),
     )?;
     let replacing = pack.exists();
     if replacing {
@@ -460,7 +631,7 @@ fn install(one: &Path, two: &Path, dir: &Path) -> Result<()> {
             &fs::read(pack.join("pack.json")).map_err(|_| "refusing to replace an unknown folder")?,
         )
         .map_err(|_| "invalid prior manifest")?;
-        if old["id"] != "legacy-samples" {
+        if old["id"] != id {
             return Err("unrecognized previous pack".into());
         }
         fs::rename(&pack, &prior).map_err(|e| e.to_string())?;
@@ -474,15 +645,16 @@ fn install(one: &Path, two: &Path, dir: &Path) -> Result<()> {
     if replacing {
         println!("Preserved prior generated pack in {}", prior.display());
     }
-    println!("Legacy field samples installed. Local overrides retained.");
+    println!("{name} installed. Local overrides retained.");
     Ok(())
 }
 
 fn main() {
     let args: Vec<PathBuf> = env::args_os().skip(1).map(PathBuf::from).collect();
     let result = match args.as_slice() {
-        [one, two, dir] => install(one, two, dir),
-        _ => Err("Usage: wf-legacy <Legacy I.gba> <Legacy II.gba> <content folder>".into()),
+        [one, two, dir] => install(one, two, dir, false),
+        [flag, one, two, dir] if flag.as_os_str() == "--campaign-one" => install(one, two, dir, true),
+        _ => Err("Usage: wf-legacy [--campaign-one] <Legacy I.gba> <Legacy II.gba> <content folder>".into()),
     };
     if let Err(error) = result {
         eprintln!("{error}");
@@ -504,6 +676,12 @@ mod tests {
             [0x38, 0x38]
         );
         assert!(expand(&[0x30, 5, 0, 0], 8).is_err());
+    }
+
+    #[test]
+    fn sparse_screen_banks_keep_the_last_active_set() {
+        assert_eq!(screens(vec![0, 2, 0, 1, 3, 0]), [2, 2, 2, 1, 3, 3]);
+        assert_eq!(screens(vec![0, 0]), [0, 0]);
     }
 
     #[test]

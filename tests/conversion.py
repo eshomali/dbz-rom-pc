@@ -1,4 +1,6 @@
 """Exercise the converter with both user-provided USA rev 0 inputs, outside live profiles."""
+from base64 import b64decode
+from collections import Counter
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -18,6 +20,51 @@ def check(value, message):
 def hashes(directory):
     return {p.relative_to(directory): sha256(p.read_bytes()).hexdigest()
             for p in directory.rglob("*") if p.is_file()}
+
+
+def campaign(out, one, two):
+    args = [EXE, "--campaign-one", one, two, out]
+    subprocess.run(args, check=True, timeout=90)
+    folder = out / "legacy-one"
+    custom = out / "legacy-one-overrides"
+    counts = Counter()
+    for index in range(42):
+        where = folder / "maps" / f"l1_{index:02}"
+        scene, tiles, masks, source = [json.loads((where / f).read_bytes())
+                                       for f in ("map.json", "tiles.tsj", "collision.json", "source.json")]
+        w, h = scene["width"], scene["height"]
+        check(source["index"] == index and len(source["banks"]) == w*h//600, "Screen banks")
+        check(scene["layers"] and len(masks["flight"]) > 0, "Empty scene")
+        for name in ("flight", "walk", "shot"):
+            cells = shift = 0
+            for b in b64decode(masks[name], validate=True):
+                cells += (b & 127) << shift
+                shift = shift + 7 if b >= 128 else 0
+            check(not shift and cells == w*h, f"{name} mask {index}")
+        for layer in scene["layers"]:
+            check(len(layer["data"]) == w*h and max(v & 0xfffffff for v in layer["data"]) <=
+                  tiles["tilecount"], "Map tile outside atlas")
+        for cell in tiles["tiles"]:
+            check(all(t["tileid"] < tiles["tilecount"] for t in cell["animation"]), "Animation frame")
+        if index == 17:
+            check(max(v & 0xfffffff for layer in scene["layers"] for v in layer["data"]) > 1446,
+                  "Third bank was lost")
+        counts.update("enemy" if a["kind"] == 2 else "npc" for a in source["actors"])
+        counts.update({k: len(source[k]) for k in ("zones", "pickups", "obstacles")})
+        counts["doors"] += sum("to" in z for z in source["zones"])
+    check(counts == dict(npc=75, enemy=208, zones=362, doors=95, pickups=234, obstacles=112), str(counts))
+    check((folder / "maps/legacy_training/map.json").is_file(), "No handoff map")
+    quests = json.loads((folder / "objectives.json").read_bytes())["quests"]
+    check(len(quests) == 75 and sum(q["named"] for q in quests) == 25, "Objective coverage")
+    tasks = [t for q in quests for t in q["tasks"]]
+    actions = [a for q in quests for a in q["actions"]]
+    check(sorted(t["id"] for t in tasks) == list(range(115)) and len(actions) == 160, "Quest record count")
+    check(sum(a["kind"] == "exit" for a in actions) == 4, "Missing conditional exits")
+    original = hashes(folder)
+    marker = custom / "personal.json"
+    marker.write_text("{}", encoding="utf8")
+    subprocess.run(args, check=True, timeout=90)
+    check(marker.read_bytes() == b"{}" and original == hashes(folder), "Reimport changed pack or overrides")
 
 
 def main(one, two):
@@ -57,6 +104,7 @@ def main(one, two):
     subprocess.run([EXE, one, two, out], check=True, timeout=60)
     invalid = subprocess.run([EXE, two, one, out], capture_output=True, timeout=60)
     check(invalid.returncode and b"USA revision" in invalid.stderr, "Wrong input order was accepted")
+    campaign(out, one, two)
     check(first == hashes(pack) and prior == hashes(custom), "Changed output or lost overrides")
     check(before == [sha256(p.read_bytes()).digest() for p in paths], "Source file changed")
     print("PASS", out)
