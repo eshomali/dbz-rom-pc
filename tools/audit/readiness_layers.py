@@ -61,10 +61,30 @@ class Layers:
         return self.root / self.winners[path] / path
 
 
-ONE_WAY = {(8, 14), (188, 191), (288, 289), (323, 324), (256, 257), (256, 259)}
+ONE_WAY = {(8, 14), (188, 191), (288, 289), (323, 324), (256, 257), (256, 259),
+           (143, 144), (144, 142), (165, 167), (167, 145), (167, 149)}
+# Keep the extra approaches separate from the 655 original row identities.
+APPROACHES = {(7, 16): "ii.training.end", (54, 52): "ii.return", (52, 54): "ii.return",
+              (141, 142): "ii.evacuate", (142, 141): "ii.evacuate",
+              (143, 144): "ii.evacuate", (165, 167): "ii.gero"}
+ISLANDS = ((299, 300), (300, 301), (301, 305), (309, 312))
+for a, b in ISLANDS:
+    APPROACHES[a, b] = APPROACHES[b, a] = "ii.absorb17"
+CITY = {(64, 85): (296, 592, 248), (64, 94): (248, 712, 248), (64, 83): (512, 712, 248),
+        (68, 80): (272, 208, 248), (68, 82): (416, 240, 248),
+        (68, 78): (160, 696, 312), (68, 86): (288, 648, 312)}
 SELECTORS = {9, 11, 12, 60, 64, 77, 85, 113, 126, 129, 136, 138, 140, 201, 202, 203, 204}
 CAVE = {138344384, 138344424, 138344464, 138344504}
 INTERIORS = {8, 67, 97, 205, 211, 217, 230, 268, 310, 323}
+
+
+def city_door(edge):
+    spec = CITY.get((edge["from"], edge["to"]))
+    if spec is None or edge["condition"] != 0:
+        return False
+    x, y, height = spec
+    return (edge["kind"] == "door" and edge["gate"] is None and not edge["review"]
+            and edge["rect"] == [x, y, x + 9, y + 29] and edge["at"] == [112, height])
 
 
 def excluded(edge):
@@ -73,7 +93,8 @@ def excluded(edge):
     if min(u, v) < 7:
         return "timeline restricted"
     code = edge["condition"]
-    if code is not None and code not in CAVE and not (code >> 16 in (1, 2) and code & 65535 in SELECTORS):
+    if (code is not None and code not in CAVE and not city_door(edge)
+            and not (code >> 16 in (1, 2) and code & 65535 in SELECTORS)):
         return "unresolved condition"
     if edge["review"] and u not in INTERIORS | {250}:
         return "review flag"
@@ -86,6 +107,18 @@ def excluded(edge):
 
 def passages(rows, seeds):
     pairs = {(e["from"], e["to"]) for e in rows if not excluded(e)}
+    if (16, 7) in pairs:
+        pairs.add((7, 16))
+    if {(52, 57), (57, 52)} <= pairs:
+        pairs.update(((52, 54), (54, 52)))
+    if {(142, 143), (143, 142), (144, 142)} <= pairs:
+        pairs.update(((141, 142), (142, 141), (143, 144)))
+    if {(167, 145), (167, 149)} <= pairs:
+        pairs.add((165, 167))
+    for a, b in ISLANDS:
+        u, v = (305, 306) if a < 309 else (308, 309)
+        if {(u, v), (v, u)} <= pairs:
+            pairs.update(((a, b), (b, a)))
     graph = defaultdict(set)
     for u, v in pairs:
         if (v, u) in pairs or (u, v) in ONE_WAY:
@@ -103,11 +136,22 @@ def passages(rows, seeds):
     for i, edge in enumerate(rows):
         u, v = edge["from"], edge["to"]
         why = excluded(edge)
+        duplicate = None
+        if (u, v) == (103, 102) and edge["condition"] == 0:
+            duplicate = next((f"travel.{j:03}" for j, direct in enumerate(rows)
+                              if direct == dict(edge, condition=None) and not excluded(direct)), None)
+            if duplicate:
+                why = "duplicate direct edge"
         if not why and (v, u) not in pairs and (u, v) not in ONE_WAY:
             why = "no eligible reverse"
         elif not why and u not in roots:
             why = "no story root"
         rect = edge["rect"].copy()
+        east = (u, v) == (7, 8) and rect == [1000, 168, 1009, 257]
+        if east:
+            rect[1] = 192
+        if (u, v) == (10, 11) and rect == [240, 96, 249, 121]:
+            rect = [240, 144, 249, 153]
         if (u, v) == (50, 55):
             rect[3] = min(rect[3], 321)
         if (u, v) == (32, 36):
@@ -116,20 +160,38 @@ def passages(rows, seeds):
             rect = [400, 96, 416, 104] if rect[0] > 400 else [360, 64, 376, 72]
         x, y, r, b = edge["rect"] if (u, v) == (101, 98) else rect
         at = edge["at"].copy()
+        if (u, v) == (11, 10) and at == [240, 116]:
+            at = [240, 144]
         if edge["kind"] == "edge":
             at[0] += (r - x) // 2
             at[1] += (b - y) // 2
         if (u, v) == (188, 191):
             at = [456, 568]
         additions = []
+        if east:
+            additions.append(dict(to=8, threshold=[1000, 136, 1009, 192], landing=[0, 404],
+                                  after="ii.training.end"))
         if (u, v) == (50, 55):
             additions.append(dict(to=55, threshold=[0, 392, 9, 441], landing=[448, 416]))
         elif (u, v) == (289, 272):
             additions.append(dict(to=288, threshold=rect, landing=at, after="ii.imperfect"))
-        links.append(dict(edge, id=f"travel.{i:03}", mounted=not why, reason=why or ("one way" if (u, v) in ONE_WAY else "reciprocal"),
+        reason = "city milestone" if city_door(edge) else ("one way" if (u, v) in ONE_WAY else "reciprocal")
+        trace = f"Walk {u} to {v} at {rect} and back. Check collision, flags and pad reload."
+        if duplicate:
+            trace = f"Use the single direct exit at {duplicate}. Check that the duplicate never intercepts input."
+        elif (u, v) == (1, 19):
+            trace = "Keep the future and present separate. Check both Pepper Town visits and the time machine."
+        elif city_door(edge):
+            trace = f"Check {u} to {v} before and after ii.city, then walk the reverse exit."
+        late = None
+        if not why and (u, v) == (103, 104) and rect == [480, 976, 513, 993]:
+            late = dict(after="ii.training.end", threshold=[480, 816, 513, 833], landing=at)
+        if not why and (u, v) == (104, 103) and at == [496, 984]:
+            late = dict(after="ii.training.end", threshold=rect, landing=[496, 824])
+        links.append(dict(edge, id=f"travel.{i:03}", mounted=not why, reason=why or reason, duplicate_of=duplicate,
                           threshold=rect if not why else None, landing=at if not why else None,
-                          additional=additions if not why else [],
-                          owner="R2", trace=f"Walk {u} to {v} at {rect} and back. Check collision, flags and pad reload."))
+                          additional=additions if not why else [], late=late,
+                          owner="R2", trace=trace))
     return links, dict(roots)
 
 
@@ -162,7 +224,7 @@ def first(layers):
             re.findall(r'\((\d+), \((\d+), (\d+)\), \((\d+), (\d+)\), "([^"]+)"\)', src)):
         links[f"hop{i}"] = dict(kind="hop", room=int(room), ends=[[int(x), int(y)], [int(a), int(b)]],
                                 after=after, layer="travel/hops.rs", bidirectional=True)
-    require("hop7" in links and "hop8" not in links, "review short flights")
+    require("hop11" in links and "hop12" not in links, "review short flights")
     fruit = quests["quests"][33]["actions"][1]["args"]
     if fruit["rect"][0] > fruit["rect"][2] and fruit["to"] == links["q33.action03"]["args"]:
         links["q33.action01"] = dict(kind="inverted", room=fruit["area"], layer=layer,
@@ -212,6 +274,8 @@ def travel(layers, evidence):
     directed = sum(2 if e["kind"] == "hop" else int(e["kind"] in ("zone", "warp", "exit"))
                    for e in one.values())
     return dict(first=one, journal=journal, second=links, rooms=rooms, layer=layer,
+                approaches=[dict(source=a, destination=b, after=key)
+                            for (a, b), key in APPROACHES.items() if a in roots and b in roots],
                 counts=dict(first=dict(Counter(v["kind"] for v in one.values())),
                             directed_first=directed, directed_second=sum(e["mounted"] for e in links),
                             direct=sum(e["condition"] is None for e in links),

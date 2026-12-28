@@ -20,7 +20,8 @@ pre { color:#c0cfe2; white-space:pre-wrap }
 <canvas id="camera" width="240" height="160" aria-label="Winning tile layers at camera position"></canvas>
 <label>Camera X <input id="x" type="range" min="0" value="0"><output id="xp" for="x"></output></label>
 <label>Camera Y <input id="y" type="range" min="0" value="0"><output id="yp" for="y"></output></label>
-<p>Frame zero from the installed field layers. Actors, scripted effects and animation are omitted.</p>
+<label id="motion">Frame <input id="tick" type="range" min="0" max="3600" value="0"><output id="time" for="tick"></output></label>
+<p>The frame slider moves repeating backgrounds at the installed rates. Tiles stay on their first frame. Actors and script changes are omitted.</p>
 <pre id="owners"></pre>
 </main>
 <script>
@@ -34,10 +35,13 @@ const pixels = Uint8Array.from(atob(atlas.pixels), c => c.charCodeAt(0));
 const palette = atlas.palette;
 const ctx = get("camera").getContext("2d");
 const frame = ctx.createImageData(240,160);
-get("title").textContent = "Legacy II  /  Area " + field.area + "  /  " + width + " × " + height;
+get("title").textContent = "Legacy II  /  Area " + field.area + (field.alternate ? " (alternate)" : "") + "  /  " + width + " × " + height;
+const missing = field.special.filter(bg => !field.mounted_bgs.includes(bg));
+get("motion").style.display = field.layers.some(layer => layer.wrap) ? "grid" : "none";
 get("warning").textContent = [
-  field.reimport ? "Reimport the travel pack to update the training map." : "",
-  field.special.length ? "Missing special backgrounds " + field.special.map(id => "BG" + id).join(", ") + "." : "",
+  field.reimport ? "Reimport the travel pack to update this map." : "",
+  missing.length ? "Unconfirmed or missing special backgrounds " + missing.map(id => "BG" + id).join(", ") + "." : "",
+  field.mounted_bgs.length ? "Source-checked repeating screens " + field.mounted_bgs.map(id => "BG" + id).join(", ") + "." : "",
   field.edited ? "Local overrides are active." : ""
 ].filter(Boolean).join(" ");
 get("owners").textContent = Object.entries(field.owners).map(([path, owner]) => path + "  —  " + owner).join("\n");
@@ -45,9 +49,12 @@ get("x").max = width - 240;
 get("y").max = height - 160;
 
 function sample(layer, x, y) {
-  const gx = x + layer.x, gy = y + layer.y;
-  if (gx < 0 || gx >= width || gy < 0 || gy >= height) return 0;
-  const gid = layer.cells[(gy >> 3) * (width >> 3) + (gx >> 3)];
+  let gx = x + layer.x, gy = y + layer.y;
+  if (layer.wrap) {
+    gx &= 255;
+    gy &= 255;
+  } else if (gx < 0 || gx >= width || gy < 0 || gy >= height) return 0;
+  const gid = layer.cells[(gy >> 3) * (layer.wrap ? 32 : width >> 3) + (gx >> 3)];
   if (!gid) return 0;
   const tile = (gid & 0x0fffffff) - 1;
   const col = (gx & 7) ^ (gid & 0x80000000 ? 7 : 0);
@@ -57,13 +64,16 @@ function sample(layer, x, y) {
 }
 
 function draw() {
+  const tick = Number(get("tick").value);
+  get("time").value = tick + " / 3600";
   const cx = Number(get("x").value), cy = Number(get("y").value);
   get("xp").value = cx + " / " + get("x").max;
   get("yp").value = cy + " / " + get("y").max;
   for (const layer of field.layers) {
     const [rx, ry, ox, oy] = layer.scroll;
-    layer.x = (cx * rx + ox) >> 10;
-    layer.y = (cy * ry + oy) >> 10;
+    const [vx, vy] = layer.velocity || [0, 0];
+    layer.x = Math.floor((cx * rx + ox + tick * vx) / 1024);
+    layer.y = Math.floor((cy * ry + oy + tick * vy) / 1024);
   }
   for (let y=0, p=0; y<160; y++) for (let x=0; x<240; x++) {
     let a=0, b=0, top=5, below=5;
@@ -88,7 +98,7 @@ function draw() {
   }
   ctx.putImageData(frame, 0, 0);
 }
-get("x").oninput = get("y").oninput = draw;
+get("x").oninput = get("y").oninput = get("tick").oninput = draw;
 draw();
 </script>
 </html>

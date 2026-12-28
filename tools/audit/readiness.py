@@ -78,18 +78,24 @@ def tournament_case(active, report):
     gate["state"] += " / after the duel, before the cave"
 
 
-def fields(active, content, run, custom):
+def fields(active, content, run, custom, first_story=None):
     """Join one complete R2 Windows log. Never promote untested edges."""
     from . import r2_first, r2_second, r2_native
     require(run is not None, "--r2 requires a Windows run")
     lines = run.read_text(encoding="utf-8-sig").splitlines()
-    first = r2_first.integrate(active, content, lines)
+    first = r2_first.integrate(active, content, lines, first_story)
     second = r2_second.integrate(active, lines, any(
         v in custom for v in ("legacy-two-overrides", "legacy-travel-overrides")))
     second.update(r2_second.exploration(lines))
     native, cases = r2_native.inventory(content)
     r2_native.observations(native, cases, run)
-    r2_native.gate_budget(native, run)
+    from . import r2_branches
+    r2_branches.join(content, native, cases, lines, strict=True)
+    r2_native.gate_budget(native, run, require_pads=True)
+    from . import r2_breaks, r2_fields, r2_triggers
+    native["summary"]["mounted"] = r2_fields.integrate(active, content, lines, native)
+    native["summary"]["breakables"] = r2_breaks.integrate(active, content, lines)
+    native["summary"]["triggers"] = r2_triggers.integrate(active, content, lines, native)
     for row in active:
         if row["game"] == "buu" and row["category"] == "gate":
             row["stages"] = [v for v in native["gate_reference"] if v["id"] == row["register"]]
@@ -99,7 +105,78 @@ def fields(active, content, run, custom):
     return dict(first=first, second=second, third=native["summary"])
 
 
-def reconcile(paths, content, run=None, tournament=None, r2=False):
+def recovery_case(active, report):
+    """Match an input-only recovery to the same direct run as the R1 gate."""
+    targets = [r for r in active if r.get("register") == "III01" and r.get("tournament")]
+    require(len(targets) == 1, "recovery requires the tournament replay")
+    gate = targets[0]
+    base, retry, times = report["baseline"], report["missed"], report["frames"]
+    normal = next(r for r in gate["tournament"] if r["route"] == "adaptive")
+    require(normal["frame"] == base["opened"] and base["attempts"] == [
+        [base["attempts"][0][0], normal["level"], normal["xp"]]], "recovery baseline mismatch")
+    require([v[1:] for v in retry["attempts"]] == [[64, 22304], [65, 22829]] and
+            [v[1:] for v in retry["awards"][-2:]] == [[15, 64, 22304], [14, 65, 22829]],
+            "missing refusal or training award")
+    missed, ready = [v[0] for v in retry["attempts"]]
+    award = retry["awards"][-1][0]
+    first, second = retry["survivors"]
+    require(len(first) == 1 and len(set(second)) == 3 and first[0] in second and
+            retry["awards"][-2][0] < missed < award < ready < retry["opened"] <
+            retry["crossed"] <= retry["control"], "missing repeat opponent or successful return")
+    require(times == dict(extra_to_open=retry["opened"]-base["opened"], attempt_to_award=award-missed,
+                          attempt_to_open=retry["opened"]-missed, attempt_to_cross=retry["crossed"]-missed,
+                          identical_repeat=retry["control"]), "inconsistent recovery timing")
+    gate["recovery"] = report
+    gate["evidence"] += (f" One missed trainee left Goku at 22,304 XP. A respawn awarded 525 XP. "
+                         f"The gate opened {times['attempt_to_open']:,} input frames after refusal.")
+
+
+def gate_progress(active, windows, training):
+    """Keep XP earned in a campaign distinct from levels assigned by a wall test."""
+    signs = {r["key"]: r for r in windows["gates"]}
+    walls = {r["id"]: r for r in training["stages"]}
+    require(len(signs) == len(windows["gates"]) and len(walls) == len(training["stages"]),
+            "duplicate gate progress record")
+    exceptions = {"II04": "shared opening available in 288", "II20": "guest circuit",
+                  "Label2": "same threshold"}
+    replayed, staged = [], []
+    for row in active:
+        if row["category"] != "gate":
+            continue
+        key = row["register"]
+        if row["game"] == "legacy2":
+            require(key in signs and signs[key]["id"] == row["id"], "mismatched II level window")
+            sign = signs.pop(key)
+            for route in ("Full", "Main"):
+                expected = exceptions.get(key, "earned")
+                if key == "II07" and route == "Main":
+                    expected = "deferred to postgame"
+                measured = sign[route]
+                require(measured["status"] == expected, f"review {key} on {route}")
+                if expected == "earned":
+                    require(measured["qualified"]["xp"] >= measured["xp_goal"],
+                            f"missing XP on {key} ({route})")
+            row["roster_windows"] = {name: sign[name] for name in ("Full", "Main")}
+            continue
+        require(row["game"] == "buu" and key in walls, "missing native training record")
+        wall = walls.pop(key)
+        require(wall["candidates"] and all(v["gate"] == wall["location"] for v in row["stages"]),
+                f"review training candidates for {key}")
+        row["training_projection"] = {k: wall[k] for k in ("base_xp", "target_xp", "last_level_xp")}
+        row["training_projection"]["nearest"] = {
+            tier: [wall["candidates"][tier][i] for i in indices.values()]
+            for tier, indices in wall["nearest_index"].items()}
+        if row.get("tournament"):
+            require(key == "III01", "unexpected tournament gate")
+            replayed.append(key)
+        else:
+            staged.append(key)
+    require(not signs and not walls, "unmatched gate progress evidence")
+    return dict(native_input_replay=sorted(replayed), native_staged_only=sorted(staged),
+                training_estimates=training["summary"], roster_scope=windows["scope"])
+
+
+def reconcile(paths, content, run=None, tournament=None, r2=False, recovery=None):
     paths = list(paths)
     reference = audit(paths, content)
     original = reference["records"]
@@ -127,9 +204,18 @@ def reconcile(paths, content, run=None, tournament=None, r2=False):
         prompts = story_review.reconcile(narrative, extras, measured)
     if tournament:
         tournament_case(active, json.loads(tournament.read_bytes()))
+    if recovery:
+        recovery_case(active, json.loads(recovery.read_bytes()))
     field_checks = {}
     if r2:
-        field_checks = fields(active, content, run, custom)
+        field_checks = fields(active, content, run, custom, narrative["legacy1"])
+        from . import r2_variants, r2_levels, r2_training
+        field_checks["variants"] = r2_variants.integrate(
+            second, content, run, active, field_checks["second"], custom, travel)
+        training = r2_training.audit(content)
+        r2_training.compare(training, run)
+        windows = r2_levels.audit(second, run.read_text(encoding="utf-8-sig").splitlines())
+        field_checks["progression"] = gate_progress(active, windows, training)
         validate(original, active)
     for row in prompts["rows"]:
         row["owner"] = "R7" if row["kind"] == "Journal" else "R3"
@@ -144,11 +230,18 @@ def reconcile(paths, content, run=None, tournament=None, r2=False):
                        r["owner"] for r in active if r["status"] == readiness_cases.OPEN)),
                    story=prompts["summary"], art=art["totals"], travel=travel["counts"],
                    custom_files=len(layers.edits), measured=bool(run), tournament=bool(tournament))
+    if r2:
+        scoped = [r for r in active if r["owner"] == "R2"]
+        summary["r2"] = dict(records=len(scoped),
+                             pending=sum(r["status"] == readiness_cases.OPEN for r in scoped),
+                             native_gates_awaiting_earned_run=len(field_checks["progression"]["native_staged_only"]),
+                             by_status=dict(Counter(r["status"] for r in scoped)))
     return dict(schema=1, summary=summary, historical=reference, active=active, fields=field_checks,
-                scope=("Static reconciliation of the launcher stack. Playable means the specified interaction "
-                       "was exercised in the documented 8C–8G tests. Adaptations cover only the cited guided "
-                       "outcome. Map access, original behavior and visual approval require the listed traces. "
-                       "Optional Windows measurements describe a supplied reference run, not a replay of these files. "
+                scope=("Launcher stack compared with the historical inventory. Playable applies only to the "
+                       "interaction described in each record, including staged R2 dispatcher, contact and travel "
+                       "tests when supplied. Alternate scenes may have load-only evidence. A successful callback "
+                       "dispatch does not establish its story consequences. Chronological access, rewards and "
+                       "visual approval require separate traces. "
                        "The historical inventory ignores overrides. Edited layers need independent verification."),
                 layers=layers.packs, edits=layers.edits, art=art, travel=travel, optional=extras,
                 story=prompts, measurements=measured)
@@ -174,12 +267,13 @@ def main(argv=None):
     parser.add_argument("images", nargs=3, type=Path, metavar="IMAGE")
     parser.add_argument("--content", type=Path, default=ROOT / "userdata/content")
     parser.add_argument("--tournament", type=Path, help="private results.json from tests/tournament.py")
+    parser.add_argument("--recovery", type=Path, help="private results.json from tests/tournament_recovery.py")
     parser.add_argument("--r2", action="store_true", help="require field probes in the Windows log")
     parser.add_argument("--run", "--measurements", type=Path,
                         help="reference Windows log containing both routes, Journal and gate probes")
     args = parser.parse_args(argv)
     try:
-        report = reconcile(args.images, args.content, args.run, args.tournament, args.r2)
+        report = reconcile(args.images, args.content, args.run, args.tournament, args.r2, args.recovery)
         dest = export(report, ROOT / "checks")
     except Invalid as exc:
         parser.error(str(exc))
@@ -190,6 +284,8 @@ def main(argv=None):
         parser.error("unreadable installation, evidence, route or output folder")
     print(json.dumps(report["summary"], sort_keys=True))
     print(f"Open checks/{dest.name}/index.html")
+    if args.r2 and report["summary"]["r2"]["pending"]:
+        parser.error("unresolved R2 records remain in the exported field report")
 
 
 if __name__ == "__main__":

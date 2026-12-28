@@ -1,7 +1,7 @@
 //! Short, deliberate flights between otherwise separate parts of a field.
 //! The endpoints are authored for this campaign, in top-left foot pixels.
 //! Flood the 16x8 walk footprint with the seven quest openings applied,
-//! keeping components containing an arrival, objective or exit. Each pair
+//! keeping components containing an arrival, objective, obstacle or exit. Each pair
 //! crosses one gap, fits the original flight grid over its entire segment
 //! and lands on ground with a walkable step even before collision edits.
 //! These crossings don't change the walking mask or complete objectives.
@@ -21,6 +21,12 @@ const CROSSINGS: &[(usize, Point, Point, &str)] = &[
     (31, (584, 200), (680, 200), "i.restore"),
     // Leave room to move up and right to the existing roof exit (124, 16).
     (38, (112, 88), (112, 24), "i.ship.road"),
+    // The riverbank and three temple ledges have breakables but no
+    // permanent ground route. Keep every passage inside the same field.
+    (5, (120, 224), (120, 312), "i.bridge.cross"),
+    (28, (456, 224), (456, 168), "i.plant.three"),
+    (28, (856, 360), (856, 304), "i.plant.three"),
+    (28, (824, 528), (824, 472), "i.plant.three"),
 ];
 
 pub(super) fn append(exits: &mut Vec<Exit>) {
@@ -47,7 +53,7 @@ mod tests {
     fn crossings_are_reversible_and_open_before_their_objectives() {
         let mut exits = vec![];
         append(&mut exits);
-        assert_eq!(exits.len(), 16);
+        assert_eq!(exits.len(), 24);
         for edge in &exits {
             let [x, y, right, bottom] = edge.rect;
             let launch = ((x + right) / 2 - 8, (y + bottom) / 2 - 4);
@@ -63,7 +69,9 @@ mod tests {
             let needed = match edge.from {
                 4 if launch.0 == 1104 => "i.landing",
                 4 => "i.bridge.cross",
+                5 => "i.rescue.girl",
                 12 => "i.spirit.east",
+                28 => "i.relic.west",
                 31 => "i.refuge",
                 38 => "i.ship.road",
                 _ => unreachable!(),

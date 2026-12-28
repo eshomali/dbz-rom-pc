@@ -160,13 +160,178 @@ pub(super) fn act(w: &World, lab: &lab::Lab, a: usize, b: usize, expected: &str)
             }
         }
     }
-    eprintln!(
-        "R2 door {a}->{b} start={start:?} feet={:?} actor={expected} hint={hint}",
-        gate.at
-    );
+    if expected.starts_with("ii.") {
+        eprintln!(
+            "R2 windowII {a}->{b} {expected} start={start:?} feet={:?}",
+            gate.at
+        );
+    } else {
+        eprintln!(
+            "R2 door {a}->{b} start={start:?} feet={:?} actor={expected} hint={hint}",
+            gate.at
+        );
+    }
+}
+
+fn basement(w: &World, goal: &str) {
+    match goal {
+        "ii.imperfect" => {
+            assert!(probe(w, 255, 256).locked);
+            eprintln!("R2 basementII before locked");
+        }
+        "ii.blueprints" => {
+            let mut sim = session(w);
+            let hud = legacy::hud(w).unwrap();
+            assert_eq!(hud.room, room(256));
+            load(&mut sim, hud.room, hud.pad);
+            // Use each actual arrival as the next starting point.
+            for (a, b) in [
+                (256, 255),
+                (255, 256),
+                (256, 257),
+                (257, 258),
+                (258, 257),
+                (257, 258),
+                (258, 255),
+            ] {
+                let h = legacy::hud(&sim.world).unwrap();
+                assert_eq!(h.room, room(a));
+                let gate = probe(&sim.world, a, b);
+                assert!(
+                    !gate.locked && ground::walk(&mut sim, gate.at, 1),
+                    "basement {a}->{b}"
+                );
+                press(&mut sim, input::A | input::R);
+                settle(&mut sim);
+                let arrived = legacy::hud(&sim.world).unwrap();
+                assert_eq!(arrived.room, room(b), "basement {a}->{b}");
+                assert_eq!(
+                    w.story.ledger().unwrap().quests,
+                    sim.world.story.ledger().unwrap().quests
+                );
+                let (x, y) = arrived.hero;
+                assert!(sim
+                    .world
+                    .col
+                    .as_ref()
+                    .unwrap()
+                    .test(Layer::Walk, x, y, x + 16, y + 8));
+                eprintln!("R2 basementII {a}->{b} {} {} {x} {y}", h.hero.0, h.hero.1);
+            }
+        }
+        "ii.cure" => {
+            assert!(!probe(w, 255, 258).locked);
+            assert!(!probe(w, 258, 259).locked);
+            eprintln!("R2 basementII after 258 259");
+        }
+        _ => {}
+    }
 }
 
 pub(super) fn observe(w: &World, lab: &lab::Lab, goal: &str) {
+    basement(w, goal);
+    // These ten layouts retire before Revisit. Use the earned story state
+    // while their inbound selectors are still live. Log the objective
+    // instead of a fighter for a branch with no sign.
+    for (when, from, to) in [
+        ("ii.gravity", 67, 131),
+        ("ii.gravity", 134, 135),
+        ("ii.gravity", 135, 136),
+        ("ii.gravity", 145, 164),
+        ("ii.trail", 243, 245),
+        ("ii.trail", 246, 247),
+        ("ii.wake", 218, 248),
+        ("ii.blueprints", 258, 257),
+        ("ii.imperfect", 271, 272),
+        ("ii.imperfect", 285, 284),
+    ] {
+        if goal == when {
+            act(w, lab, from, to, when);
+        }
+    }
+    if goal == "ii.dream" {
+        let gate = probe(w, 8, 14);
+        assert!(!gate.locked);
+        let mut sim = session(w);
+        load(&mut sim, room(8), (720, 128));
+        assert!(ground::walk(&mut sim, gate.at, 1));
+        press(&mut sim, input::A | input::R);
+        settle(&mut sim);
+        assert_eq!(legacy::hud(&sim.world).unwrap().room, room(14));
+        assert_eq!(
+            w.story.ledger().unwrap().quests,
+            sim.world.story.ledger().unwrap().quests
+        );
+        eprintln!("R2 dreamII 8->14");
+    }
+    if matches!(goal, "ii.training.end" | "ii.south") {
+        let late = goal == "ii.south";
+        let fd = w.data.field.as_ref().unwrap();
+        let count = legacy::travel::late_maps()
+            .filter(|key| fd.maps.contains_key(key))
+            .count();
+        assert!(matches!(count, 0 | 9), "partial II variant installation");
+        for (id, at) in [
+            (7, (128, 200)),
+            (8, (120, 328)),
+            (9, (120, 120)),
+            (11, (120, 152)),
+            (12, (120, 120)),
+            (13, (128, 120)),
+            (15, (120, 120)),
+            (19, (120, 120)),
+            (103, (632, 8)),
+        ] {
+            let mut sim = session(w);
+            load(&mut sim, room(id), at);
+            let field = sim.world.field.as_ref().unwrap();
+            let suffix = if late && count == 9 { "_late" } else { "" };
+            assert_eq!(field.map, format!("l2_{id:03}{suffix}"));
+            assert_eq!(field.area.variant, 1);
+        }
+        let mut h = legacy::hud(w).unwrap();
+        h.room = room(7);
+        assert_eq!(
+            markers(w, &h).any(|m| m.destination == room(16) && !m.locked),
+            late
+        );
+        assert_eq!(
+            markers(w, &h).filter(|m| m.destination == room(8)).count(),
+            1 + usize::from(late)
+        );
+        eprintln!("R2 layoutsII {goal} {count}");
+    }
+    if matches!(goal, "ii.pepper" | "ii.future.18") {
+        let mut h = legacy::hud(w).unwrap();
+        h.room = room(1);
+        assert!(!markers(w, &h).any(|m| m.destination == room(19)));
+        assert!(!choices(w, 3).contains(&"Gohan's house"));
+    }
+    for (before, after, a, b) in [
+        ("ii.return", "ii.home", 54, 52),
+        ("ii.city", "ii.mayor", 64, 85),
+        ("ii.city", "ii.mayor", 64, 94),
+        ("ii.city", "ii.mayor", 64, 83),
+        ("ii.city", "ii.mayor", 68, 80),
+        ("ii.city", "ii.mayor", 68, 82),
+        ("ii.city", "ii.mayor", 68, 78),
+        ("ii.city", "ii.mayor", 68, 86),
+        ("ii.evacuate", "ii.virus", 141, 142),
+        ("ii.evacuate", "ii.virus", 143, 144),
+        ("ii.gero", "ii.track", 165, 167),
+        ("ii.absorb17", "ii.second.form", 305, 301),
+        ("ii.absorb17", "ii.second.form", 301, 300),
+        ("ii.absorb17", "ii.second.form", 300, 299),
+        ("ii.absorb17", "ii.second.form", 309, 312),
+    ] {
+        if goal == before || goal == after {
+            assert_eq!(
+                probe(w, a, b).locked,
+                goal == before,
+                "II branch {a}->{b} at {goal}"
+            );
+        }
+    }
     if goal == "ii.virus" || goal == "ii.gero" {
         // The same exit points at two different heights across the battle.
         let target = if goal == "ii.virus" { 191 } else { 192 };
@@ -396,7 +561,11 @@ pub(super) fn explore(world: &World) {
                 m.arrival
             );
             let col = s.world.col.as_ref().unwrap();
-            assert!(col.test(Layer::Walk, x, y, x + 16, y + 8));
+            assert!(
+                col.test(Layer::Walk, x, y, x + 16, y + 8),
+                "blocked II arrival {key:?} at {x},{y} on {}",
+                s.world.field.as_ref().unwrap().map
+            );
             let cam = s.world.camera(0);
             assert!(
                 (cam.x0..cam.x1).contains(&(x + 8)) && (cam.y0..cam.y1).contains(&(y + 4)),
@@ -439,12 +608,77 @@ pub(super) fn explore(world: &World) {
         (212, 211),
         (230, 232),
         (232, 230),
+        (7, 16),
+        (16, 7),
+        (10, 11),
+        (11, 10),
+        (54, 52),
+        (52, 54),
+        (52, 57),
+        (57, 52),
+        (64, 85),
+        (85, 64),
+        (64, 94),
+        (94, 64),
+        (64, 83),
+        (83, 64),
+        (68, 80),
+        (80, 68),
+        (68, 82),
+        (82, 68),
+        (68, 78),
+        (78, 68),
+        (68, 86),
+        (86, 68),
+        (78, 79),
+        (79, 78),
+        (86, 87),
+        (87, 86),
+        (87, 88),
+        (88, 87),
+        (88, 89),
+        (89, 88),
+        (103, 102),
+        (102, 103),
+        (141, 142),
+        (142, 141),
+        (142, 143),
+        (143, 142),
+        (143, 144),
+        (144, 142),
+        (165, 167),
+        (167, 145),
+        (167, 149),
+        (305, 301),
+        (301, 305),
+        (301, 300),
+        (300, 301),
+        (300, 299),
+        (299, 300),
+        (309, 312),
+        (312, 309),
     ] {
         assert!(
             passed.iter().any(|e| e.0 == room(a) && e.2 == room(b)),
             "missing walk {a}->{b}"
         );
     }
+    for id in [78, 86] {
+        assert_eq!(
+            passed
+                .iter()
+                .filter(|e| e.0 == room(id) && e.2 == room(id))
+                .count(),
+            2
+        );
+    }
+    assert_eq!(
+        passed
+            .iter()
+            .filter(|e| e.0 == room(7) && e.2 == room(8))
+            .count(),
+        2
+    );
     assert_eq!(
         passed
             .iter()

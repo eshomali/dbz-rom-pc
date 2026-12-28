@@ -7,7 +7,7 @@ import tempfile
 
 from tools.inventory import legacy2
 from tools.inventory.rom import Invalid, read_image, require
-from . import balance, optional, second, story_second
+from . import balance, optional, r2_variants, second, story_second
 from .readiness_cases import register
 
 
@@ -141,8 +141,16 @@ def switches(image):
     return found
 
 
+def zero_binding(area, target):
+    if (area, target) == (103, 102):
+        return "same as direct exit"
+    require((area, target) in r2_variants.CITY, "unverified II zero tag")
+    return "after ii.city"
+
+
 def selectors(image):
-    """Keep zero tags opaque and reject unknown predicate forms."""
+    """Resolve zero tags only after checking the surrounding source records."""
+    r2_variants.inspect(image)
     zones = {(image.byte(p), image.byte(p + 1)): i for i, p in enumerate(
         image.records(legacy2.AREAS, 327, 56))}
     variants = {31: [-182], 32: [182, -183, -184], 33: [182, 183, -184], 34: [182, 183, 184]}
@@ -163,9 +171,10 @@ def selectors(image):
                 require(area in (28, 35, 36, 37) and target in variants, "unknown route predicate")
                 checks = variants[target]
                 optional._condition(image, image.pointer(pair), *checks)
-            result.append(dict(area=area, to=target, opaque=tag == 0, set=[f for f in checks if f > 0],
-                               clear=[-f for f in checks if f < 0]))
-    require(len(result) == 69 and sum(r["opaque"] for r in result) == 8, "missing II conditional exits")
+            result.append(dict(area=area, to=target, zero_tag=tag == 0, set=[f for f in checks if f > 0],
+                               clear=[-f for f in checks if f < 0],
+                               adaptation=zero_binding(area, target) if not tag else None))
+    require(len(result) == 69 and sum(r["zero_tag"] for r in result) == 8, "missing II conditional exits")
     return result
 
 

@@ -199,6 +199,361 @@ fn effects(w: &World, lab: &lab::Lab) {
     assert!(hit, "No reachable destructible in the landing site");
 }
 
+type Anchors = BTreeSet<(usize, Point)>;
+
+// The exit probe already walked to these thresholds and landed at these
+// anchors. Flood from them, using the live 16x8 mask and cardinal neighbors.
+// The source tile and every non-aligned last step must fit the whole foot.
+struct Ground {
+    origin: Vec<Option<(Point, usize)>>,
+}
+
+impl Ground {
+    fn index((u, v): Point) -> usize {
+        (v as usize / 8) * wf_core::content::GRID + u as usize / 8
+    }
+
+    fn flood(w: &World, room: usize, anchors: &Anchors) -> Self {
+        let col = w.col.as_ref().unwrap();
+        let fits = |(x, y): Point| {
+            x >= 0
+                && y >= 0
+                && x + 16 <= col.map.world_w
+                && y + 8 <= col.map.world_h
+                && col.test(Layer::Walk, x, y, x + 16, y + 8)
+        };
+        let mut origin = vec![None; wf_core::content::GRID.pow(2)];
+        let mut queue = VecDeque::new();
+        for &(r, p) in anchors {
+            if r != room {
+                continue;
+            }
+            assert!(fits(p), "closed anchor {r} at {p:?}");
+            let tile = (p.0 & !7, p.1 & !7);
+            assert!(fits(tile));
+            origin[Self::index(tile)] = Some((p, 0usize));
+            queue.push_back(tile);
+        }
+        while let Some((x, y)) = queue.pop_front() {
+            let (anchor, n) = origin[Self::index((x, y))].unwrap();
+            for q in [(x - 8, y), (x + 8, y), (x, y - 8), (x, y + 8)] {
+                if fits(q) && origin[Self::index(q)].is_none() {
+                    origin[Self::index(q)] = Some((anchor, n + 1));
+                    queue.push_back(q);
+                }
+            }
+        }
+        Ground { origin }
+    }
+
+    fn has(&self, p: Point) -> bool {
+        self.origin[Self::index(p)].is_some()
+    }
+
+    fn trace(&self, kind: &str, room: usize, j: usize, p: Point) {
+        let ((x, y), n) = self.origin[Self::index(p)].unwrap();
+        eprintln!("R2 reachI {kind} {room} {j} {x} {y} {} {} {n}", p.0, p.1);
+    }
+}
+
+// Independent of the pad walks. Sweep legal foot positions on mounted
+// collision, then replay a real contact or strike at the selected position.
+fn terrain_rows(w: &World, lab: &lab::Lab, anchors: &Anchors) {
+    let mut counts = [0; 2];
+    for room in 0..42 {
+        let source = &lab.pack.source[room];
+        let mut s = session(w);
+        let pad = w.data.field.as_ref().unwrap().lab.as_ref().unwrap().pads[room];
+        entrance(&mut s, room, pad);
+        let mut h = legacy::hud(&s.world).unwrap();
+        let ground = Ground::flood(&s.world, room, anchors);
+        let mut earlier = Vec::<[i32; 4]>::new();
+        for (j, z) in source["zones"].as_array().unwrap().iter().enumerate() {
+            let Some(amount) = z["hp"].as_i64().map(|x| x as i32) else {
+                continue;
+            };
+            counts[1] += 1;
+            let [x, y, r, b]: [i32; 4] = serde_json::from_value(z["rect"].clone()).unwrap();
+            let col = s.world.col.as_ref().unwrap();
+            let mut active = None;
+            let mut protected = None;
+            'scan: for v in (y - 4).max(0)..(b - 4).min(col.map.world_h - 7) {
+                for u in (x - 8).max(0)..(r - 8).min(col.map.world_w - 15) {
+                    if !ground.has((u, v)) || !col.test(Layer::Walk, u, v, u + 16, v + 8) {
+                        continue;
+                    }
+                    h.hero = (u, v);
+                    if amount < 0 && legacy::travel::field_hint(&s.world, &h).is_none() {
+                        protected = Some((u, v));
+                    } else if !earlier.iter().any(|&[left, top, right, bottom]| {
+                        left <= u + 8 && u + 8 < right && top <= v + 4 && v + 4 < bottom
+                    }) {
+                        // The first HP row containing the foot center wins.
+                        // A neighboring patch with equal damage is not proof.
+                        active = Some((u, v));
+                    }
+                    if active.is_some() && (amount > 0 || protected.is_some()) {
+                        break 'scan;
+                    }
+                }
+            }
+            earlier.push([x, y, r, b]);
+            for (feet, delta) in [(active, amount), (protected, 0)] {
+                let Some(at) = feet else { continue };
+                ground.trace(if delta == 0 { "safe" } else { "hp" }, room, j, at);
+                let i = s.world.player_idx(0).unwrap();
+                let max = s.world.pl_ref(i).rec.max_hp;
+                wf_core::player::script_set_hp(&mut s.world, i, max - 7);
+                entrance(&mut s, room, at);
+                assert_eq!(legacy::hud(&s.world).unwrap().hero, at);
+                let want = (max - 7 + delta).clamp(1, max);
+                assert_eq!(hp(&s.world), want, "health row {room}.{j} {at:?}");
+                for _ in 0..5 {
+                    s.step(&[0]);
+                }
+                assert_eq!(hp(&s.world), want, "repeat health {room}.{j}");
+            }
+            let (u, v) = active.unwrap_or((-1, -1));
+            let (a, c) = protected.unwrap_or((-1, -1));
+            eprintln!("R2 hpI {room} {j} {amount} {x} {y} {r} {b} {u} {v} {a} {c}");
+        }
+
+        let obstacles = scenery(&s.world, room).collect::<Vec<_>>();
+        let mut initial = anchors.clone();
+        initial.retain(|&(r, p)| r != 5 || !matches!(p, (120, 224) | (120, 312)));
+        let mut pending: BTreeSet<_> = (0..obstacles.len()).collect();
+        while !pending.is_empty() {
+            let before = pending.len();
+            for j in pending.clone() {
+                let ((x, y), kind) = obstacles[j];
+                let reached = if room == 5 && [3, 5, 7].iter().any(|k| pending.contains(k)) {
+                    &initial
+                } else {
+                    anchors
+                };
+                let ground = Ground::flood(&s.world, room, reached);
+                let col = s.world.col.as_ref().unwrap();
+                let mut best = None;
+                for v in (y - 18).max(0)..=(y + 26).min(col.map.world_h - 8) {
+                    for u in (x - 22).max(0)..=(x + 22).min(col.map.world_w - 16) {
+                        if !ground.has((u, v)) || !col.test(Layer::Walk, u, v, u + 16, v + 8) {
+                            continue;
+                        }
+                        let dist = |k: usize| {
+                            let (a, b) = obstacles[k].0;
+                            a.abs_diff(u).max((b + 4).abs_diff(v))
+                        };
+                        if pending.iter().min_by_key(|&&k| dist(k)) != Some(&j) {
+                            continue;
+                        }
+                        h.hero = (u, v);
+                        if markers(&s.world, &h).any(|m| m.hint.is_some()) {
+                            continue;
+                        }
+                        best =
+                            Some(best.map_or((dist(j), u, v), |b: (u32, i32, i32)| {
+                                b.min((dist(j), u, v))
+                            }));
+                    }
+                }
+                let Some((_, u, v)) = best else { continue };
+                ground.trace("strike", room, j, (u, v));
+                entrance(&mut s, room, (u, v));
+                assert_eq!(legacy::hud(&s.world).unwrap().hero, (u, v));
+                let player = s.world.player_idx(0).unwrap();
+                let xp = s.world.pl_ref(player).rec.xp;
+                press(&mut s, input::A | input::R);
+                assert!(
+                    !scenery(&s.world, room).any(|(p, _)| p == (x, y)),
+                    "strike {room}.{j} at {u},{v}"
+                );
+                assert_eq!(s.world.pl_ref(player).rec.xp, xp);
+                pending.remove(&j);
+                assert_eq!(scenery(&s.world, room).count(), pending.len());
+                let check = |w: &World| {
+                    let col = w.col.as_ref().unwrap();
+                    for a in [x, x + 8] {
+                        for b in [y, y + 8] {
+                            let tile = col.map.walk
+                                [(b as usize / 8) * wf_core::content::GRID + a as usize / 8];
+                            assert_eq!(
+                                col.test(Layer::Walk, a, b, a + 8, b + 8),
+                                tile == 1,
+                                "restored {room}.{j} {a},{b}"
+                            );
+                        }
+                    }
+                };
+                check(&s.world);
+                entrance(&mut s, room, pad);
+                assert!(!scenery(&s.world, room).any(|(p, _)| p == (x, y)));
+                check(&s.world);
+                counts[0] += 1;
+                eprintln!("R2 smashI {room} {j} {kind} {x} {y} {u} {v}");
+            }
+            if pending.len() == before {
+                for j in pending {
+                    let ((x, y), kind) = obstacles[j];
+                    counts[0] += 1;
+                    eprintln!("R2 smashI {room} {j} {kind} {x} {y} -1 -1");
+                }
+                break;
+            }
+        }
+    }
+    assert_eq!(counts, [112, 208]);
+}
+
+// The riverbank has a single route through three breakables. Keep this
+// traversal continuous from the pad to the launch and the far bank.
+fn river_strike(s: &mut Session, target: Point, feet: [Point; 3]) {
+    assert!(scenery(&s.world, 5).any(|(p, _)| p == target));
+    for at in feet {
+        let mut attempt = session(&s.world);
+        if !ground::walk(&mut attempt, at, 1) {
+            continue;
+        }
+        press(&mut attempt, input::A | input::R);
+        if scenery(&attempt.world, 5).any(|(p, _)| p == target) {
+            continue;
+        }
+        for _ in 0..40 {
+            attempt.step(&[0]);
+        }
+        *s = attempt;
+        return;
+    }
+    panic!("riverbank walk and strike {target:?}");
+}
+
+fn clear_bank(s: &mut Session) {
+    river_strike(s, (368, 112), [(376, 104), (384, 104), (384, 112)]);
+    river_strike(s, (312, 200), [(312, 192), (320, 192), (312, 184)]);
+    river_strike(s, (240, 208), [(256, 216), (256, 208), (256, 224)]);
+}
+
+fn notes(world: &World, lab: &lab::Lab, anchors: &Anchors) {
+    let mut total = 0;
+    let mut pages = 0;
+    let mut imported = 0;
+    for room in 0..42 {
+        let mut s = session(world);
+        let pad = world
+            .data
+            .field
+            .as_ref()
+            .unwrap()
+            .lab
+            .as_ref()
+            .unwrap()
+            .pads[room];
+        entrance(&mut s, room, pad);
+        if room == 5 {
+            clear_bank(&mut s);
+        }
+        let ground = Ground::flood(&s.world, room, anchors);
+        for (zone, z) in lab.pack.source[room]["zones"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            if z.get("talk").is_none() && z.get("message").is_none() {
+                continue;
+            }
+            let [x, y, r, b]: [i32; 4] = serde_json::from_value(z["rect"].clone()).unwrap();
+            // Use live walkable feet inside each rectangle. This verifies
+            // dispatch, independently of the longer pad-to-exit walk.
+            let col = s.world.col.as_ref().unwrap();
+            let tiles = (0..col.map.world_w - 15)
+                .step_by(8)
+                .filter(|&u| x <= u && u + 16 <= r)
+                .flat_map(|u| (0..col.map.world_h - 7).step_by(8).map(move |v| (u, v)))
+                .filter(|&(u, v)| {
+                    y <= v
+                        && v + 8 <= b
+                        && ground.has((u, v))
+                        && col.test(Layer::Walk, u, v, u + 16, v + 8)
+                })
+                .collect::<Vec<_>>();
+            let at = tiles
+                .iter()
+                .copied()
+                .filter(|&p| z["mode"] != 2 || p == (680, 200))
+                .min_by_key(|&(u, v)| (u + 8).abs_diff((x + r) / 2) + (v + 4).abs_diff((y + b) / 2))
+                .unwrap_or_else(|| panic!("No walkable ground for {room}.{zone}"));
+            entrance(&mut s, room, at);
+            ground.trace("read", room, zone, at);
+            let note =
+                |s: &Session| legacy::travel::reading(&s.world, &legacy::hud(&s.world).unwrap());
+            if z["mode"] == 2 {
+                entrance(&mut s, room, *tiles.iter().find(|&&p| p != at).unwrap());
+                assert!(note(&s).is_none());
+                entrance(&mut s, room, at);
+            }
+            let label =
+                note(&s).unwrap_or_else(|| panic!("Missing field call {room}.{zone} at {at:?}"));
+            assert_eq!(label.zone, zone);
+            let start = s.world.story.ledger().unwrap().clone();
+            press(&mut s, input::A | input::L);
+            assert_eq!(
+                legacy::hud(&s.world).unwrap().panel,
+                Panel::Inspect { zone, page: 0 }
+            );
+            press(&mut s, input::B);
+            assert_eq!(legacy::hud(&s.world).unwrap().panel, Panel::Closed);
+            assert_eq!(s.world.story.ledger().unwrap().events, start.events);
+            press(&mut s, input::A | input::L);
+            for page in 0..label.pages {
+                assert_eq!(
+                    legacy::hud(&s.world).unwrap().panel,
+                    Panel::Inspect { zone, page }
+                );
+                let line = note(&s).unwrap().text;
+                assert!(
+                    line.lines().count() <= 2
+                        && !line.is_empty()
+                        && line.lines().all(|l| l.len() <= 35),
+                    "{line}"
+                );
+                press(&mut s, input::A);
+            }
+            assert_eq!(legacy::hud(&s.world).unwrap().panel, Panel::Closed);
+            assert_eq!(s.world.story.ledger().unwrap().quests, start.quests);
+            assert_eq!(s.world.story.ledger().unwrap().events, start.events);
+            assert!(note(&s).is_none());
+            let snapshot = wf_core::snapshot::to_bytes(&s.world);
+            s.world = wf_core::snapshot::from_bytes(&s.world.data, &snapshot).unwrap();
+            assert!(note(&s).is_none());
+            if label.rows > 1 {
+                entrance(&mut s, room, pad);
+                let mut slots = Saves::default();
+                slots.set(0, Some(save_data(&s.world, true)));
+                let bytes = lab
+                    .decode(&lab.encode(&slots.slot_bytes(0)).unwrap())
+                    .unwrap();
+                slots.set_slot_bytes(0, &bytes);
+                s.world.story = slots.slot(0).unwrap().story.clone();
+            }
+            entrance(&mut s, room, at);
+            assert_eq!(note(&s).unwrap().zone, zone, "revisit {room}.{zone}");
+            pages += label.pages;
+            imported += usize::from(label.imported);
+            eprintln!(
+                "R2 noteI {room} {zone} {} {} {} {} {}",
+                at.0,
+                at.1,
+                label.pages,
+                label.rows,
+                u8::from(label.imported)
+            );
+            total += 1;
+        }
+    }
+    assert_eq!(total, 59);
+    assert!(matches!((imported, pages), (59, 100) | (0, 83)));
+}
+
 pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
     let mut seen = BTreeSet::new();
     let mut todo = VecDeque::new();
@@ -235,7 +590,7 @@ pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
         }
     }
     assert_eq!(obstacles, 112);
-    assert_eq!(missing.len(), 123);
+    assert_eq!(missing.len(), 131);
     while let Some((room, start)) = todo.pop_front() {
         if !seen.insert((room, start)) {
             continue;
@@ -249,6 +604,10 @@ pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
                 continue;
             }
             let mut sim = session(&s.world);
+            if room == 5 && m.at == (120, 224) {
+                assert_eq!(start, h.pad);
+                clear_bank(&mut sim);
+            }
             if !ground::walk(&mut sim, m.at, 1) {
                 continue;
             }
@@ -266,6 +625,11 @@ pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
             );
             settle(&mut sim);
             verify(&sim.world, m.destination, m.arrival);
+            if room == 5 && m.arrival == (120, 312) {
+                let mut far = session(&sim.world);
+                river_strike(&mut far, (104, 360), [(104, 352), (112, 352), (96, 352)]);
+                eprintln!("R2 riverbankI 3 5 7 17");
+            }
             let p = sim.world.pl_ref(sim.world.player_idx(0).unwrap());
             assert_eq!(p.a.facing, facing, "facing at {key:?}");
             assert_eq!(p.form, form, "form at {key:?}");
@@ -294,8 +658,10 @@ pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
             todo.push_back((m.destination, m.arrival));
         }
     }
-    eprintln!("R2 Legacy I: 42 pads, {crossings}/123 walked, missing {missing:?}");
+    eprintln!("R2 Legacy I: 42 pads, {crossings}/131 walked, missing {missing:?}");
     assert!(missing.is_empty());
     effects(world, lab);
+    terrain_rows(world, lab, &seen);
+    notes(world, lab, &seen);
     eprintln!("R2 Legacy I: {obstacles} obstacles, break and reload, six health contacts twice");
 }

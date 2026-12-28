@@ -13,9 +13,27 @@ mod hops;
 mod passages;
 #[cfg(test)]
 mod tests;
-pub(super) use first::terrain::touch;
-pub use first::terrain::{field_hint, scenery, Contact};
+pub use first::terrain::{field_hint, reading, scenery, Contact, Reading};
+pub(super) use first::terrain::{touch, turn_page};
 pub use passages::extra_maps;
+
+const LATE: [usize; 9] = [7, 8, 9, 11, 12, 13, 15, 19, 103];
+
+pub fn late_maps() -> impl Iterator<Item = String> {
+    LATE.into_iter().map(|id| format!("l2_{id:03}_late"))
+}
+
+// The second layout in each ALFE scene list uses the same selector.
+// Keep the stable campaign area and pad IDs. Only the selected map changes.
+pub(crate) fn late_map(s: &Story, area: i32) -> Option<String> {
+    let r = usize::try_from(area.checked_sub(1)?).ok()?;
+    let id = access::source(r)?;
+    (LATE.contains(&id)
+        && passages::room(id) == r
+        && done(s, "ii.training.end")
+        && !journey::future(s))
+    .then(|| format!("l2_{id:03}_late"))
+}
 pub(super) fn journal_lock(s: &Story, id: u16) -> Option<&'static str> {
     // Check access at the time of the trip. Old saves may already have
     // earned these receipts before the physical approaches were restored.
@@ -117,6 +135,7 @@ struct Link {
 pub(super) struct Network {
     terrain: first::terrain::Features,
     links: BTreeMap<usize, Vec<Link>>,
+    late_links: BTreeMap<usize, Vec<Link>>,
     edits: Vec<Open>,
 }
 
@@ -241,6 +260,33 @@ pub(super) fn install(
     for (e, g, landing) in routes.links {
         add(e, g, landing)?;
     }
+    // The second map for 103 keeps the original exit records, but the last
+    // walkable row moved north by 160 pixels. Keep the original route for
+    // the early map and for older packs. Rebuild both sides of the crossing
+    // against the actual late walk mask, including the sliding edge lane.
+    if let Some(map) = field.maps.get("l2_103_late") {
+        let col = field.collision(map);
+        let (north, south) = (passages::room(103), passages::room(104));
+        for (from, to) in [(north, south), (south, north)] {
+            let Some(base) = network.links.get(&from) else {
+                continue;
+            };
+            let mut links = base.clone();
+            for link in links.iter_mut().filter(|l| l.edge.to == to) {
+                if from == north && link.edge.rect == [480, 976, 513, 993] {
+                    link.edge.rect = [480, 816, 513, 833];
+                    link.approach =
+                        stand(&col, (488, 820)).ok_or("No safe south exit on late map 103")?;
+                } else if to == north && link.edge.at == (496, 984) {
+                    link.edge.at = (496, 824);
+                    link.arrival = stand(&col, link.edge.at)
+                        .ok_or("No safe southern arrival on late map 103")?;
+                    link.lane = Some(Lane::new(&col, link.edge.rect, link.arrival));
+                }
+            }
+            network.late_links.insert(from, links);
+        }
+    }
     Ok(network)
 }
 
@@ -279,7 +325,14 @@ fn links(w: &World, room: usize) -> &[Link] {
         .as_ref()
         .and_then(|f| f.lab.as_ref())
         .and_then(|l| l.legacy.as_ref())
-        .and_then(|r| r.network.links.get(&room))
+        .and_then(|r| {
+            let network = &r.network;
+            network
+                .late_links
+                .get(&room)
+                .filter(|_| done(&w.story, "ii.training.end") && !journey::future(&w.story))
+                .or_else(|| network.links.get(&room))
+        })
         .map(Vec::as_slice)
         .unwrap_or_default()
 }
@@ -296,6 +349,9 @@ impl Link {
     }
     fn visible(&self, s: &Story) -> bool {
         let e = &self.edge;
+        if e.after == Some("ii.training.end") && !done(s, "ii.training.end") {
+            return false;
+        }
         if e.mode == 4 {
             return access::source(e.from).is_some_and(|id| !access::cleared(s, id));
         }

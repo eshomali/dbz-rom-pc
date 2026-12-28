@@ -83,6 +83,49 @@ struct Row {
     gate: Option<Gate>,
     review: bool,
 }
+
+// These seven West City doors are paired with direct exits from the
+// corresponding buildings. A zero selector alone never grants access.
+// The Trilogy adaptation uses the city visit as its own explicit condition.
+fn city_door(e: &Row) -> bool {
+    if e.condition != Some(0) || e.kind != "door" || e.gate.is_some() || e.review {
+        return false;
+    }
+    let (x, y, height) = match (e.from, e.to) {
+        (64, 85) => (296, 592, 248),
+        (64, 94) => (248, 712, 248),
+        (64, 83) => (512, 712, 248),
+        (68, 80) => (272, 208, 248),
+        (68, 82) => (416, 240, 248),
+        (68, 78) => (160, 696, 312),
+        (68, 86) => (288, 648, 312),
+        _ => return false,
+    };
+    e.rect == [x, y, x + 9, y + 29] && e.at == (112, height)
+}
+
+// Added, milestone-gated approaches into otherwise disconnected field
+// groups. Each destination has a physical return or onward exit. These
+// paths do not award visits, collectibles, experience or quest receipts.
+type Approach = (usize, Point, usize, Point, &'static str);
+const APPROACHES: &[Approach] = &[
+    (54, (400, 552), 52, (128, 216), "ii.return"),
+    (52, (128, 216), 54, (400, 552), "ii.return"),
+    (141, (120, 80), 142, (208, 440), "ii.evacuate"),
+    (142, (208, 440), 141, (120, 80), "ii.evacuate"),
+    (143, (264, 168), 144, (264, 168), "ii.evacuate"),
+    (165, (168, 136), 167, (168, 136), "ii.gero"),
+    // Island flights use scripted takeoff, scene change, then landing.
+    // Aim at the final walkable point, never the offscreen transfer frame.
+    (299, (304, 364), 300, (232, 296), "ii.absorb17"),
+    (300, (224, 292), 299, (312, 368), "ii.absorb17"),
+    (300, (504, 340), 301, (184, 184), "ii.absorb17"),
+    (301, (176, 180), 300, (512, 344), "ii.absorb17"),
+    (301, (344, 324), 305, (192, 168), "ii.absorb17"),
+    (305, (184, 164), 301, (352, 328), "ii.absorb17"),
+    (309, (496, 372), 312, (80, 168), "ii.absorb17"),
+    (312, (72, 164), 309, (504, 376), "ii.absorb17"),
+];
 pub(super) fn room(id: usize) -> usize {
     // Map 7 also depicts a present-day street. Never share the future
     // time-machine save room or its quest actor with that street.
@@ -153,14 +196,15 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
             return Err(format!("Invalid II link {} to {}", e.from, e.to));
         }
     }
-    // Resolve only conditions with a campaign equivalent. An opaque
-    // selector (including zero) is never treated as an unconditional warp.
+    // 1 -> 19 spans the future and present objective sets. Only the guided
+    // timeline may make that handoff. The zero-tag 103 -> 102 record repeats
+    // a direct edge and must not produce a second marker on that threshold.
     let eligible: Vec<_> = raw
         .into_iter()
         .filter(|e| {
             e.from >= 7
                 && e.to >= 7
-                && e.condition.is_none_or(access::supported)
+                && (e.condition.is_none_or(access::supported) || city_door(e))
                 && (!e.review || matches!(e.from, 8 | 67 | 97 | 205 | 217 | 250 | 268 | 310 | 323))
                 && e.gate.is_none_or(|g| {
                     g.matched
@@ -171,14 +215,46 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
                 })
         })
         .collect();
-    let pairs: BTreeSet<_> = eligible.iter().map(|e| (e.from, e.to)).collect();
+    let mut pairs: BTreeSet<_> = eligible.iter().map(|e| (e.from, e.to)).collect();
+    let approaches = APPROACHES
+        .iter()
+        .copied()
+        .filter(|&(from, _, to, _, _)| match (from, to) {
+            (54, 52) | (52, 54) => pairs.contains(&(52, 57)) && pairs.contains(&(57, 52)),
+            (141, 142) | (142, 141) | (143, 144) => {
+                pairs.contains(&(142, 143))
+                    && pairs.contains(&(143, 142))
+                    && pairs.contains(&(144, 142))
+            }
+            (165, 167) => pairs.contains(&(167, 145)) && pairs.contains(&(167, 149)),
+            (299..=301, _) | (305, 301) => {
+                pairs.contains(&(305, 306)) && pairs.contains(&(306, 305))
+            }
+            (309, 312) | (312, 309) => pairs.contains(&(308, 309)) && pairs.contains(&(309, 308)),
+            _ => false,
+        })
+        .collect::<Vec<_>>();
+    if pairs.contains(&(16, 7)) {
+        pairs.insert((7, 16));
+    }
+    pairs.extend(approaches.iter().map(|&(from, _, to, _, _)| (from, to)));
     // Explicit one-way arrivals have a normal guided room with Flight
     // or a connected onward path. 289 returns to the current variant.
     let usable = |a, b| {
         pairs.contains(&(b, a))
             || matches!(
                 (a, b),
-                (8, 14) | (188, 191) | (288, 289) | (323, 324) | (256, 257) | (256, 259)
+                (8, 14)
+                    | (188, 191)
+                    | (288, 289)
+                    | (323, 324)
+                    | (256, 257)
+                    | (256, 259)
+                    | (143, 144)
+                    | (144, 142)
+                    | (165, 167)
+                    | (167, 145)
+                    | (167, 149)
             )
     };
     let mut adj = BTreeMap::<usize, BTreeSet<usize>>::new();
@@ -212,9 +288,74 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
             queue.push_back((other, base, d + 1));
         }
     }
+    for (from, (x, y), to, at, key) in approaches {
+        result.links.push((
+            Exit {
+                from: room(from),
+                to: room(to),
+                rect: [x, y, x + 16, y + 8],
+                at,
+                mode: 2,
+                after: Some(key),
+            },
+            None,
+            Landing::default(),
+        ));
+    }
+    // The second layout of area 7 adds the missing doorway back into
+    // building 16. Its other new exit overlaps the old east lane. Keep
+    // the upper stretch of the wider one for the distinct arrival in 8.
+    if pairs.contains(&(16, 7)) && distance.contains_key(&7) {
+        result.links.push((
+            Exit {
+                from: room(7),
+                to: room(16),
+                rect: [240, 448, 257, 473],
+                at: (112, 172),
+                mode: 1,
+                after: Some("ii.training.end"),
+            },
+            None,
+            Landing {
+                facing: Some(1),
+                ..Default::default()
+            },
+        ));
+    }
     for mut e in eligible {
         if !usable(e.from, e.to) || !distance.contains_key(&e.from) {
             continue;
+        }
+        let city = city_door(&e);
+        if (e.from, e.to) == (7, 8) && e.rect == [1000, 168, 1009, 257] {
+            result.links.push((
+                Exit {
+                    from: room(7),
+                    to: room(8),
+                    rect: [1000, 136, 1009, 192],
+                    at: (0, 404),
+                    mode: 1,
+                    after: Some("ii.training.end"),
+                },
+                None,
+                Landing {
+                    facing: Some(3),
+                    ..Default::default()
+                },
+            ));
+            e.rect[1] = 192;
+        }
+        if city {
+            e.condition = None;
+        }
+        // The landing at the top of the steps in 10 is an isolated four-
+        // footprint patch. Use the walkable foot of those steps in both
+        // directions, retaining the room 8 gate on the only approach.
+        if (e.from, e.to) == (10, 11) && e.rect == [240, 96, 249, 121] {
+            e.rect = [240, 144, 249, 153];
+        }
+        if (e.from, e.to) == (11, 10) && e.at == (240, 116) {
+            e.at = (240, 144);
         }
         if (e.from, e.to) == (50, 55) {
             // The long western boundary is split by impassable ground.
@@ -300,7 +441,9 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
                 rect: e.rect,
                 at,
                 mode: 1,
-                after: if e.gate.is_some() {
+                after: if city {
+                    Some("ii.city")
+                } else if e.gate.is_some() {
                     access::milestone(e.from)
                 } else {
                     None

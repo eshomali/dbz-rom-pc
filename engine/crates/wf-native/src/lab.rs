@@ -233,7 +233,29 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
                     inputs.push(wf_rom::sha1_hex(&asset(&path)?));
                 }
             }
-            if !two { pack.source.push(index); }
+            if !two {
+                pack.source.push(index);
+                // Optional presentation data comes from the same checked US
+                // cartridge. Keep the existing map/save fingerprints stable.
+                if let Some(bytes) = storage::read(&dir.join("field-notes.json")).map_err(|e| e.to_string())? {
+                    if wf_rom::sha1_hex(&bytes) != "3fc7eb8da3d1c97aebfa9d0c055b4eeede91d6c4" {
+                        return Err("Legacy I field notes differ from the US source".into());
+                    }
+                    let rows: Vec<Value> = serde_json::from_slice(&bytes).map_err(|_| "Invalid field notes")?;
+                    for row in rows {
+                        let room = row["room"].as_u64().ok_or("Missing field map")? as usize;
+                        let zone = row["zone"].as_u64().ok_or("Missing field call")? as usize;
+                        let Some(src) = pack.source.get_mut(room).and_then(|s| s["zones"].get_mut(zone)) else {
+                            return Err("Legacy I field notes refer to a missing zone".into())
+                        };
+                        if src != &row["source"] {
+                            return Err("Legacy I field note does not match the installed zone".into())
+                        }
+                        src["pages"] = row["pages"].clone();
+                        src["rows"] = row["rows"].clone();
+                    }
+                }
+            }
         }
     }
     Ok(inputs)

@@ -605,6 +605,7 @@ fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
         if let Some(lab) = &a.profile.lab {
             maps.extend(wf_core::legacy::optional::maps());
             maps.extend(wf_core::legacy::travel::extra_maps(&lab.pack).map_err(wf_app::wf_content::Error)?);
+            maps.extend(wf_core::legacy::travel::late_maps());
         }
         for overlay in packs.packs.iter_mut().skip(1) {
             let mut files = MemSource::default();

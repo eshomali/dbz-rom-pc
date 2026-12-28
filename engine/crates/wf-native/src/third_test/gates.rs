@@ -1,8 +1,13 @@
 //! Private native-door fixtures. Read rectangles and callbacks from the loaded
 //! campaign. Only the expected requirements and story states live in the test.
+mod breaks;
+mod layouts;
 mod paths;
+mod recheck;
+mod triggers;
 
 pub(super) fn paths(sim: &mut super::StorySim, phase: &str) {
+    recheck::run(sim, phase);
     paths::run(sim, phase)
 }
 use super::*;
@@ -116,7 +121,7 @@ fn crossing(sim: &mut StorySim, g: Gate, y: i32, pass: bool) {
     assert_eq!((a.world, a.area), (g.0, g.1), "unexpected exit {g:?}");
 }
 
-fn check_gate(sim: &mut StorySim, g: Gate) {
+fn check_gate(sim: &mut StorySim, g: Gate, pad: Option<&lab::Lab>) {
     let (world, area, index, fighter, threshold, opened, flags) = g;
     let at = ObjRef::List(0, index);
     let data = Arc::clone(&sim.world().data);
@@ -140,6 +145,24 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
     // Face north from the last walkable row below the barrier. Avoid
     // triggering the tutorial at 1-15 during the staged arrival.
     let (x, y) = (rect.center().0, rect.y1 - 8);
+    if pad.is_some() {
+        // Reuse the roster and ledger from the real credits slot. Select
+        // one wall stage at a time, even at locations with several signs.
+        let s = &mut sim.session.world.story;
+        // Earlier stages are before the ending. A credits receipt on a
+        // pre-clear timeline is correctly rejected by the slot validator.
+        if !flags.contains(&third::CLEAR) {
+            s.ledger_mut().unwrap().events.remove(third::CREDITS);
+        }
+        for bit in [119, 128, 149, 408, opened] {
+            s.set_flag(bit, false);
+        }
+        for &(u, v, _, _, _, bit, _) in GATES {
+            if (u, v) == (world, area) {
+                s.set_flag(bit, false);
+            }
+        }
+    }
     for &flag in flags {
         sim.session.world.story.set_flag(flag, true);
     }
@@ -155,6 +178,9 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
         (fighter, threshold + 1, true, true),
         (fighter, threshold, true, true),
     ] {
+        if pad.is_some() && (!pass || level != threshold) {
+            continue;
+        }
         sim.load_mem(&ready);
         let w = &mut sim.session.world;
         // Hold the would-be opener at the required level in the absent
@@ -198,13 +224,26 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
         assert_eq!(w.story.chars[who as usize].rec.level, level);
         crossing(sim, g, y, pass);
     }
-    // Test the departure callback, internal save codec, and re-entry
-    // callback separately from the launcher's legal-pad checks.
-    enter(sim, 1, 12, 112, 136);
+    if pad.is_some() {
+        enter(sim, 4, 1, 152, 584);
+    } else {
+        enter(sim, 1, 12, 112, 136);
+    }
     let mut slots = Saves::default();
     slots.set(0, Some(save_data(sim.world(), true)));
     let mut decoded = Saves::default();
-    decoded.set_slot_bytes(0, &slots.slot_bytes(0));
+    let bytes = slots.slot_bytes(0);
+    if let Some(lab) = pad {
+        assert!(lab.checkpoint_pad(sim.world()), "off pad {g:?}");
+        let file = lab
+            .encode(&bytes)
+            .unwrap_or_else(|e| panic!("gate {g:?}: {e}"));
+        let read = lab.decode(&file).unwrap();
+        assert_eq!(read, bytes);
+        decoded.set_slot_bytes(0, &read);
+    } else {
+        decoded.set_slot_bytes(0, &bytes);
+    }
     sim.session.world.story = decoded.slot(0).unwrap().story.clone();
     assert!(!sim.world().story.flag(187));
     enter(sim, world, area, x, y + 16);
@@ -220,6 +259,10 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
     );
     walk(sim, g, UP, y + 1);
     crossing(sim, g, y, opened != 187);
+    if pad.is_some() {
+        eprintln!("R2 padIII {world}-{area}.{index} {opened} {threshold}");
+        return;
+    }
     // A reference budget before any fight rewards. A carried build can be
     // ahead of this floor. Fusion uses the two members' mean XP.
     let initial = |slot| {
@@ -521,18 +564,30 @@ fn special(sim: &mut StorySim) {
     sim.load_mem(&start);
 }
 
+pub(super) fn checkpoint_returns(sim: &mut StorySim, lab: &lab::Lab) {
+    let start = sim.save_mem();
+    for &gate in GATES {
+        sim.load_mem(&start);
+        check_gate(sim, gate, Some(lab));
+    }
+    sim.load_mem(&start);
+}
+
 pub(super) fn check(sim: &mut StorySim) {
+    layouts::run(sim);
+    triggers::run(sim);
+    breaks::run(sim);
     paths(sim, "early");
     let start = sim.save_mem();
     training(sim, true);
     sim.load_mem(&start);
     for &gate in GATES {
-        check_gate(sim, gate);
+        check_gate(sim, gate, None);
         sim.load_mem(&start);
     }
     // The unrelated 8-2 level-100 gate may still be closed. In both
     // orders the 20-4 level-175 wall must follow its own completion bit.
-    check_gate(sim, (20, 4, 1, 0, 175, 186, &[128, 149, 185]));
+    check_gate(sim, (20, 4, 1, 0, 175, 186, &[128, 149, 185]), None);
     sim.load_mem(&start);
     special(sim);
     prerequisites(sim);

@@ -57,10 +57,16 @@ def maps(rom: Image):
     return addresses
 
 
+def scene_layouts(rom: Image, area):
+    """Resolve every slot in this area's scene table, including later visits."""
+    count = rom.byte(area + 2)
+    require(count in (1, 2), "unrecognized II scene count")
+    return tuple(rom.span(rom.pointer(slot) - 4, 0x54)
+                 for slot in rom.indirect(area + 44, count, 4))
+
+
 def room(rom: Image, index, area):
-    scene = rom.pointer(area + 44, 4)
-    layout = rom.pointer(scene) - 4
-    rom.span(layout, 0x54)
+    layout = scene_layouts(rom, area)[0]
     counts = Counter()
     for item in rom.indirect(area + 16, rom.byte(area + 3), 8):
         obj = rom.pointer(item + 4, 4)
@@ -103,9 +109,10 @@ def scan(rom: Image):
     samples = []
     areas = rom.records(AREAS, 327, 56)
     for index, area in enumerate(areas):
-        layout, details, enemies = room(rom, index, area)
-        require(layout in layouts, "unrecognized area map")
-        linked.add(layout)
+        _, details, enemies = room(rom, index, area)
+        scenes = scene_layouts(rom, area)
+        require(set(scenes) <= layouts, "unrecognized area map")
+        linked.update(scenes)
         counts.update(details["counts"])
         for field in (5, 6, 7):
             count = rom.byte(area + field)
@@ -121,6 +128,7 @@ def scan(rom: Image):
     return {
         **roster(rom), "areas": len(areas), "maps": len(layouts),
         "linked_maps": len(linked), "unlinked_maps": len(layouts - linked),
+        "secondary_maps": len(linked) - len(areas),
         "placements": counts, "unclassified_area_list_counts": dict(extra),
         "spawned_classes": len(classes), "spawned_enemy_actor_ids": len(actors),
         "death_handlers": handlers, "room_samples": samples,

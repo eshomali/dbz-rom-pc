@@ -156,6 +156,20 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
         return;
     }
+    if let Panel::Inspect { page, .. } = info.panel {
+        if let Some(note) = legacy::travel::reading(world, &info) {
+            let x = width / 2 - 113;
+            let y = if hy > height - 56 { 26 } else { height - 51 };
+            frame(fb, x, y, 226, 46, accent);
+            let title = format!("{}  {}/{}", note.heading, page + 1, note.pages);
+            text(fb, x + 7, y + 6, &title, GOLD);
+            text(fb, x + 126, y + 6, if page + 1 == note.pages { "X CLOSE  Z BACK" } else { "X NEXT   Z BACK" }, ICE);
+            for (i, line) in note.text.lines().enumerate() {
+                text(fb, x + 7, y + 20 + 10 * i as i32, line, PAPER);
+            }
+        }
+        return;
+    }
     if info.panel == Panel::Talk {
         if let Some(goal) = info.goal {
             let x = width / 2 - 113;
@@ -303,6 +317,18 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
     }
     let x = width / 2 - 114;
+    if let Some(note) = legacy::travel::reading(world, &info) {
+        // Present the first page on entry without taking input away from a
+        // player crossing an overlapping exit, objective or health patch.
+        let gap = if door.is_some() { 16 } else { 0 };
+        let y = if top == 28 { top + 16 + gap } else { top - 44 - gap };
+        frame(fb, x, y, 228, 42, ICE);
+        text(fb, x + 7, y + 5, note.heading, GOLD);
+        text(fb, x + 143, y + 5, "A+X  Inspect", ICE);
+        for (i, line) in note.text.lines().enumerate() {
+            text(fb, x + 7, y + 17 + 10 * i as i32, line, PAPER);
+        }
+    }
     if let Some((hint, color)) = door {
         let y = if top == 28 { top + 16 } else { top - 16 };
         let size = (text_width(&hint) + 14).min(228);

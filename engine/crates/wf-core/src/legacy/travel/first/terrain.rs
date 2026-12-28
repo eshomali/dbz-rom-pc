@@ -6,17 +6,42 @@ use serde::{Deserialize, Serialize};
 use std::hash::{Hash, Hasher};
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct Contact(i32);
+#[serde(from = "i64", into = "i64")]
+pub struct Contact {
+    health: i32,
+    read: u16,
+}
+// Postcard signed varints retain exactly the old i32 encoding when
+// only health is present. The upper bits track this map's consumed calls.
+impl From<Contact> for i64 {
+    fn from(c: Contact) -> Self {
+        if c.read == 0 {
+            return c.health as i64;
+        }
+        ((c.read as i64) << 32) | c.health as u32 as i64
+    }
+}
+impl From<i64> for Contact {
+    fn from(n: i64) -> Self {
+        Self {
+            health: n as i32,
+            read: if n < 0 { 0 } else { (n >> 32) as u16 },
+        }
+    }
+}
 impl Contact {
     pub fn clear(&self) -> bool {
-        self.0 == 0
+        self.health == 0 && self.read == 0
     }
 }
 // Ordinary worlds have no Legacy I contacts. Preserve their replay hashes.
 impl Hash for Contact {
     fn hash<H: Hasher>(&self, state: &mut H) {
         if !self.clear() {
-            self.0.hash(state);
+            self.health.hash(state);
+            if self.read != 0 {
+                self.read.hash(state);
+            }
         }
     }
 }
@@ -47,11 +72,14 @@ impl Obstacle {
 struct Zone {
     rect: [i32; 4],
     effect: Effect,
+    mask: u16,
+    mode: u8,
+    imported: Option<Vec<String>>,
 }
 #[derive(Clone, Copy, Debug)]
 enum Effect {
     Health(i32),
-    Hint(&'static str),
+    Script(Script),
 }
 impl Zone {
     fn contains(&self, p: Point) -> bool {
@@ -70,31 +98,219 @@ struct Terrain {
 #[derive(Clone, Debug, Default)]
 pub(in crate::legacy::travel) struct Features(Vec<Terrain>);
 
-// Authored field guidance, not original dialogue or a substitute for a
-// script callback. The source pairs are opaque IDs. Reject new pairs for
-// review rather than turning an unknown script into a successful hand-in.
-fn hint(room: usize, talk: [u8; 2]) -> Option<&'static str> {
-    Some(match (room, talk) {
-        (1, [0, 2 | 18 | 16]) => "Look for the missing issues",
-        (2, [0, 4 | 6 | 14 | 82]) => "X breaks nearby obstacles",
-        (3, [0, 20 | 22 | 24 | 88]) => "Keep to the safe path",
-        (5, [0, 26]) => "Help the town before the crater",
-        (7, [0, 28 | 32 | 34]) | (8, [0, 37]) => "Check Flight for town tasks",
-        (10, [44, 0]) => "Follow Snake Way",
-        (12, [0, 10 | 39 | 44]) | (12, [25, 10]) => "Use short flights between islands",
-        (13, [0, 46 | 48]) | (14, [0, 53]) => "Finish training before returning",
-        (15, [0, 90]) => "The return leads to Earth",
-        (18, [0, 55]) | (20, [0, 62 | 64]) | (21, [0, 84]) => "Check the city for trouble",
-        (19, [0, 58 | 60]) => "Rest here for a little health",
-        (22, [43, 29]) => "Return the boy home first",
-        (24, [0, 12 | 66]) => "Search the huts around the village",
-        (28, [43, 33]) | (28, [0, 70]) => "Check both temple seals",
-        (31, [0, 72 | 74]) | (33, [0, 92]) => "Use short flights to reach shelter",
-        (34, [0, 76]) => "Head toward the ship",
-        (38, [0, 97]) | (39, [0, 80]) => "Look for the recovery tank",
-        (40, [43, 40]) => "The last crossing awaits",
+// New field guidance for older installations without the US text sidecar.
+#[derive(Clone, Copy, Debug)]
+struct Script {
+    zone: usize,
+    heading: &'static str,
+    pages: &'static [&'static str],
+}
+
+#[derive(Debug)]
+pub struct Reading {
+    pub zone: usize,
+    pub heading: &'static str,
+    pub text: String,
+    pub pages: usize,
+    pub rows: usize,
+    pub imported: bool,
+    mask: u16,
+}
+
+fn event(room: usize, zone: usize, talk: [u8; 2]) -> Option<Script> {
+    let pages: &'static [&'static str] = match (room, talk) {
+        (1, [0, 2]) => &["One issue is still in the house."],
+        (1, [0, 16]) => &["The other two issues are outside."],
+        (1, [0, 18]) => &["Bring all three back to Roshi."],
+        (2, [0, 4]) => &["Clear a path through the rocks.\nStrike from next to a boulder."],
+        (2, [0, 6]) => &["A broken rock stays broken,\neven after you return."],
+        (2, [0, 14]) => &["A short flight crosses the gap.\nLook for a travel marker."],
+        (2, [0, 82]) => &["Follow the road to the bridge."],
+        (3, [0, 20]) => &["Stay on the center of Snake Way."],
+        (3, [0, 22]) => &["The path narrows ahead."],
+        (3, [0, 24]) => &["The edges here will hurt.\nKeep moving toward the summit."],
+        (3, [0, 88]) => &["Look for the summit crossing."],
+        (5, [0, 26]) => &["Find the lost child and bring\nher home before the crater."],
+        (7, [0, 28]) => &[
+            "A child has gone missing.",
+            "Look around town before you\nhead for the crater.",
+            "Come back here to finish\nthe rescue.",
+        ],
+        (7, [0, 32]) => &["The rescue opens the crater road."],
+        (7, [0, 34]) => &[
+            "There is more to do in town.",
+            "Open Flight for side trips.",
+        ],
+        (8, [0, 37]) => &["Check the next house for clues."],
+        (10, [44, 0]) => &[
+            "Check in before you leave.",
+            "Snake Way leads to King Kai.",
+            "Stay on the path and watch\nfor the palace crossing.",
+        ],
+        (12, [0, 10]) => &["Use the marked short flights\nto cross between islands."],
+        (12, [0, 39]) => &[
+            "Three spirits are missing.",
+            "Look east, then south.",
+            "The last one is to the west.",
+            "Bring them back to their guide.",
+        ],
+        (12, [25, 10]) => &[
+            "The fruit lies beyond the barrier.",
+            "The guide can open the path\nonce all three spirits return.",
+        ],
+        (12, [0, 44]) => &["The fruit leads back to Snake Way."],
+        (13, [0, 46]) => &["King Kai is waiting to train."],
+        (13, [0, 48]) => &[
+            "First, check in with King Kai.",
+            "Try to catch Bubbles.",
+            "Gregory is next.",
+            "Learn the new technique before\nyou leave.",
+        ],
+        (14, [0, 53]) => &["Finish the lesson before returning."],
+        (15, [0, 90]) => &["The road back leads to Earth."],
+        (18, [0, 55]) => &[
+            "A child needs a safe way home.",
+            "Check the city streets next.",
+        ],
+        (19, [0, 58]) => &["Step inside to recover a little HP."],
+        (19, [0, 60]) => &["Leave and come back to rest again."],
+        (20, [0, 62]) => &["Look for a loose capsule in town."],
+        (20, [0, 64]) => &["Bring the capsule to the lab."],
+        (21, [0, 84]) => &["Check the park for trouble."],
+        (22, [43, 29]) => &[
+            "The fighting is up ahead.",
+            "Make sure the child is safe and\nthe streets are clear.",
+            "Find the survivors before you\ntake on the Saiyans.",
+        ],
+        (24, [0, 12]) => &["Restore the trees before heading\nfor the temple."],
+        (24, [0, 66]) => &["Search around the village huts."],
+        (28, [43, 33]) => &[
+            "The temple holds three relics.",
+            "Start on the west side.",
+            "Then look to the east.",
+            "The last relic is in the vault.",
+            "Open the seals in order.",
+            "West, north, then east.",
+        ],
+        (28, [0, 70]) => &["The vault lies beyond the relics."],
+        (31, [0, 72]) => &["Get everyone to shelter."],
+        (31, [0, 74]) => &["Check Flight for the evacuation."],
+        (33, [0, 92]) => &["Reach the last shelter after\nthe guard fight."],
+        (34, [0, 76]) => &["The road ahead leads to the ship."],
+        (38, [0, 97]) => &["Search inside the ship for a tank."],
+        (39, [0, 80]) => &["Recover before the last crossing."],
+        (40, [43, 40]) => &[
+            "The ship is behind you now.",
+            "Watch your opponent's form.",
+            "Each transformation changes\nthe fight.",
+            "Look for Krillin after\nthe third form.",
+            "The final crossing opens there.",
+        ],
         _ => return None,
+    };
+    let heading = match talk[0] {
+        43 => "King Kai",
+        44 => "Check-in",
+        25 => "Spirit guide",
+        _ => "Field notes",
+    };
+    Some(Script {
+        zone,
+        heading,
+        pages,
     })
+}
+
+fn message(room: usize, zone: usize) -> Option<Script> {
+    let pages: &'static [&'static str] = match (room, zone) {
+        (9, 0) => &["Prepare for the crater fight."],
+        (10, 1) => &["Recovery station. Step onto\nthe healing spot to restore HP."],
+        (21, 1) => &["Check the north streets and park."],
+        (29, 35) => &["West vault. Check the side doors."],
+        (29, 36) => &["North hall. Look for a seal."],
+        (29, 37) => &["South hall. Search for the relic."],
+        (29, 38) => &["The first seal is in the west."],
+        (29, 39) => &["Find all three relics before\nyou open the seals."],
+        (29, 40) => &["The north seal opens second."],
+        (29, 41) => &["The east seal opens last."],
+        (29, 42) => &["Check the eastern passage."],
+        (29, 44) => &["The last seal opens the next path."],
+        _ => return None,
+    };
+    Some(Script {
+        zone,
+        heading: "Notice",
+        pages,
+    })
+}
+
+pub fn reading(w: &World, h: &Hud) -> Option<Reading> {
+    if h.combat || h.won {
+        return None;
+    }
+    let field = terrain(w, h.room)?;
+    let contact = w.field.as_ref()?.legacy_contact;
+    field.zones.iter().find_map(|z| {
+        let Effect::Script(script) = z.effect else {
+            return None;
+        };
+        if contact.read & z.mask != 0 {
+            return None;
+        }
+        let [x, y, r, b] = z.rect;
+        let (u, v) = h.hero;
+        // The US dispatcher requires the entire foot inside the rectangle.
+        // The single airborne-only call belongs to the east short flight.
+        let inside = x <= u && y <= v && u + 16 <= r && v + 8 <= b;
+        let mode = if h.room == 31 && h.hero == (680, 200) {
+            2
+        } else {
+            1
+        };
+        let page = match h.panel {
+            Panel::Closed if inside && z.mode & mode != 0 => 0,
+            Panel::Inspect { zone, page } if script.zone == zone => page,
+            _ => return None,
+        };
+        let (text, pages) = match &z.imported {
+            Some(pages) => (pages.get(page)?.clone(), pages.len()),
+            None => (script.pages.get(page)?.to_string(), script.pages.len()),
+        };
+        Some(Reading {
+            zone: script.zone,
+            heading: script.heading,
+            text,
+            pages,
+            rows: script.pages.len(),
+            mask: z.mask,
+            imported: z.imported.is_some(),
+        })
+    })
+}
+
+pub(in crate::legacy) fn turn_page(w: &mut World, h: &Hud, k: u16) -> Panel {
+    let Panel::Inspect { zone, page } = h.panel else {
+        return Panel::Closed;
+    };
+    if k & input::B != 0 {
+        return Panel::Closed;
+    }
+    let Some(note) = reading(w, h) else {
+        return Panel::Closed;
+    };
+    if k & input::A == 0 {
+        return h.panel;
+    }
+    if page + 1 < note.pages {
+        return Panel::Inspect {
+            zone,
+            page: page + 1,
+        };
+    }
+    // Both US callbacks remove themselves from the active trigger list.
+    // The talk continuation is temporary. A new area load resets the list.
+    w.field.as_mut().unwrap().legacy_contact.read |= note.mask;
+    Panel::Closed
 }
 
 pub(in crate::legacy::travel) fn read(pack: &Campaign) -> Result<Features, String> {
@@ -125,13 +341,19 @@ pub(in crate::legacy::travel) fn read(pack: &Campaign) -> Result<Features, Strin
                 solid: false,
             });
         }
-        for raw in src["zones"].as_array().ok_or("Missing zones")? {
+        let mut calls = 0;
+        for (zone, raw) in src["zones"]
+            .as_array()
+            .ok_or("Missing zones")?
+            .iter()
+            .enumerate()
+        {
             if raw.get("to").is_some() {
                 continue;
             }
             let bounds: [i32; 4] = serde_json::from_value(raw["rect"].clone())
                 .map_err(|_| "Invalid field rectangle")?;
-            mode(&raw["mode"])?;
+            let movement = mode(&raw["mode"])?;
             let effect = if let Some(hp) = raw["hp"].as_i64() {
                 match (room, hp) {
                     (3, -10) | (11, -100)
@@ -149,24 +371,48 @@ pub(in crate::legacy::travel) fn read(pack: &Campaign) -> Result<Features, Strin
             } else if let Some(id) = raw.get("talk") {
                 let pair =
                     serde_json::from_value(id.clone()).map_err(|_| "Invalid Legacy I talk pair")?;
-                Effect::Hint(
-                    hint(room, pair)
+                Effect::Script(
+                    event(room, zone, pair)
                         .ok_or_else(|| format!("Unrecognized event in field {room}"))?,
                 )
             } else if raw["message"] == true {
-                Effect::Hint(match room {
-                    9 => "Prepare for the crater fight",
-                    10 => "Check-in station / Recovery",
-                    21 => "Check the city streets",
-                    29 => "Search the vault for a passage",
-                    _ => return Err(format!("Unknown message in field {room}")),
-                })
+                Effect::Script(
+                    message(room, zone)
+                        .ok_or_else(|| format!("Unknown message in field {room}"))?,
+                )
             } else {
                 return Err(format!("Unknown field record in room {room}"));
             };
+            let mut mask = 0;
+            let mut imported = None;
+            if let Effect::Script(script) = effect {
+                mask = 1u16
+                    .checked_shl(calls)
+                    .ok_or("Too many Legacy I conversations in one field")?;
+                calls += 1;
+                if let Some(pages) = raw.get("pages") {
+                    let lines: Vec<String> = serde_json::from_value(pages.clone())
+                        .map_err(|_| "Invalid Legacy I field pages")?;
+                    if raw["rows"].as_u64() != Some(script.pages.len() as u64)
+                        || lines.len() < script.pages.len()
+                        || lines.iter().any(|s| {
+                            s.is_empty()
+                                || !s.is_ascii()
+                                || s.lines().count() > 2
+                                || s.lines().any(|l| l.len() > 34)
+                        })
+                    {
+                        return Err("Legacy I field page layout mismatch".into());
+                    }
+                    imported = Some(lines);
+                }
+            }
             terrain.zones.push(Zone {
                 rect: rect(&raw["rect"])?,
                 effect,
+                mask,
+                mode: movement,
+                imported,
             });
         }
         fields.push(terrain);
@@ -318,11 +564,11 @@ pub(in crate::legacy) fn touch(w: &mut World) {
         return;
     };
     let value = health(terrain, (p.a.x >> 8, p.a.y >> 8));
-    if f.legacy_contact.0 == value || p.rec.hp <= 0 {
+    if f.legacy_contact.health == value || p.rec.hp <= 0 {
         return;
     }
     let hp = p.rec.hp;
-    w.field.as_mut().unwrap().legacy_contact = Contact(value);
+    w.field.as_mut().unwrap().legacy_contact.health = value;
     if value != 0 {
         // Flights can set down near the edge. Exploration hazards may
         // injure a walker, never kill them during an arrival.
@@ -343,16 +589,7 @@ pub fn field_hint(w: &World, h: &Hud) -> Option<&'static str> {
     if amount < 0 {
         return Some("Danger   Leave the hazard");
     }
-    // One recovery patch spans an entire room. Its two local hints
-    // would never appear if the general recovery notice took priority.
-    field
-        .zones
-        .iter()
-        .find_map(|z| match z.effect {
-            Effect::Hint(text) if z.contains(h.hero) => Some(text),
-            _ => None,
-        })
-        .or_else(|| (amount > 0).then_some("Recovery point"))
+    (amount > 0).then_some("Recovery point")
 }
 
 #[cfg(test)]
@@ -364,6 +601,30 @@ mod tests {
         let mut pack = crate::legacy::campaign();
         pack.source = vec![json!({"zones": [], "obstacles": []}); ROOMS];
         pack
+    }
+
+    #[test]
+    fn health_only_snapshots_are_backward_compatible() {
+        for hp in [0i32, -10, -100, 2, 100000, 200000] {
+            let bytes = postcard::to_allocvec(&hp).unwrap();
+            let old: Contact = postcard::from_bytes(&bytes).unwrap();
+            assert_eq!(
+                old,
+                Contact {
+                    health: hp,
+                    read: 0
+                }
+            );
+            assert_eq!(postcard::to_allocvec(&old).unwrap(), bytes);
+            let new = Contact {
+                health: hp,
+                read: 0x1ff,
+            };
+            assert_eq!(
+                postcard::from_bytes::<Contact>(&postcard::to_allocvec(&new).unwrap()).unwrap(),
+                new
+            );
+        }
     }
 
     #[test]

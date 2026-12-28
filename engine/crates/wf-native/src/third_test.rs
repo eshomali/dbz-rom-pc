@@ -383,6 +383,7 @@ fn play_third() {
         advance(run, 0, 155);
         assert!(third::at_gate(run.world()));
         gates::paths(run, "return");
+        gates::checkpoint_returns(run,lab);
         exhibits::check(run, &mut packs, lab);
         press(run, SELECT);
         advance(run, 0, 150);

@@ -59,16 +59,22 @@ pub(super) fn region(s: &Story, target: usize) -> Option<bool> {
         7..=11 | 15..=18 => "ii.home",
         12..=13 | 22..=25 => "ii.road",
         26..=48 => "ii.return",
+        52 | 57 => "ii.return",
         65..=97 => "ii.city",
         98..=121 => "ii.cargo",
         122..=133 => "ii.highway",
+        142..=144 => "ii.evacuate",
+        167 => "ii.gero",
         173..=174 => "ii.ship",
         180..=206 => "ii.south",
         207..=241 => "ii.track",
-        243..=260 => "ii.trail",
+        // The pre-chase paths to 245 and 247 disappear on completing
+        // ii.trail. Make their approach available at the trail objective.
+        243..=247 => "ii.cliff",
+        248..=260 => "ii.trail",
         268..=271 => "ii.union",
         272..=292 => "ii.shell",
-        305..=311 => "ii.absorb17",
+        299..=301 | 305..=312 => "ii.absorb17",
         313..=322 => "ii.broadcast",
         _ => return None,
     };
@@ -180,6 +186,9 @@ pub(super) fn controls(routes: &mut passages::Routes) {
         (55, (248, 176), (224, 176), "ii.return"),
         (55, (248, 320), (208, 320), "ii.return"),
         (66, (256, 360), (256, 344), "ii.city"),
+        // The two apartment stairways each sit across a two-row gap.
+        (78, (160, 176), (160, 152), "ii.city"),
+        (86, (160, 176), (160, 152), "ii.city"),
         (117, (304, 320), (256, 96), "ii.camp"),
         (186, (192, 104), (192, 72), "ii.south"),
     ] {
@@ -237,8 +246,11 @@ pub(super) fn selected(s: &Story, condition: Option<u32>, dest: usize) -> bool {
         113 => done(s, "ii.trail"),
         126 => done(s, "ii.pod"),
         129 => done(s, "ii.union"),
-        136 | 138 => done(s, "ii.imperfect"),
-        140 => done(s, "ii.blueprints"),
+        136 => done(s, "ii.imperfect"),
+        // The original 138 and 140 setters run in the basement and
+        // adjoining room. The guided blueprint hand-in covers both.
+        // Keep the early route while that objective is still active.
+        138 | 140 => done(s, "ii.blueprints"),
         201 => cleared(s, 148),
         202 => cleared(s, 153),
         203 => cleared(s, 154),
@@ -394,7 +406,7 @@ mod tests {
             (126, "ii.pod"),
             (129, "ii.union"),
             (136, "ii.imperfect"),
-            (138, "ii.imperfect"),
+            (138, "ii.blueprints"),
             (140, "ii.blueprints"),
         ] {
             let mut s = story();

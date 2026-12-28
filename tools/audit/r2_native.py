@@ -314,16 +314,21 @@ def observations(report, cases, log):
     report["summary"]["cleared_by_phase"] = dict(results)
 
 
-def gate_budget(report, log):
+def gate_budget(report, log, *, require_pads=False):
     """Compare the executable's actual curve and staged checks to the public register."""
     with (ROOT / "docs/PRE_8H_GATES.csv").open(encoding="utf-8-sig") as file:
         rows = {r["Location"]: r for r in csv.DictReader(file) if r["Era"] == "III"}
     require(len(rows) == 26, "native gate register changed")
     costs = []
+    pads = {}
     expected = Counter({loc: 1 for loc in rows})
     expected["20-4.1"] += 1
     orders = set()
     for line in log.read_text(encoding="utf-8-sig").splitlines():
+        if line.startswith("R2 padIII "):
+            _, _, key, flag, level = line.split()
+            require(key in rows and key not in pads, "duplicate or unknown pad return")
+            pads[key] = (int(flag), int(level))
         if not line.startswith("R2 cost "):
             continue
         cost = json.loads(line.removeprefix("R2 cost "))
@@ -341,8 +346,12 @@ def gate_budget(report, log):
         costs.append(dict(cost, id=ref["Key"], fighter=ref["Fighter"]))
     require(not any(expected.values()) and len(orders) == 2, "missing stage or 20-4 order")
     require(sum(c["opened"] == 187 for c in costs) == 5, "temporary wall count")
+    if require_pads or pads:
+        require(pads == {c["gate"]: (c["opened"], c["level"]) for c in costs},
+                "missing or mismatched gate save")
     report["gate_reference"] = costs
     report["summary"]["gates"] = dict(stages=len(rows), cases=len(costs),
+                                      checkpoint_returns=len(pads),
                                       sites=len({key.split(".")[0] for key in rows}),
                                       at_floor=sorted({c["id"] for c in costs if not c["base_gap"]}))
 
@@ -356,12 +365,15 @@ def main(argv=None):
     report, cases = inventory(args.content)
     if args.run:
         observations(report, cases, args.run)
+        from . import r2_branches
+        r2_branches.join(args.content, report, cases, args.run.read_text(encoding="utf-8-sig").splitlines())
     if args.gates:
         gate_budget(report, args.gates)
     base = ROOT / "checks"
     base.mkdir(exist_ok=True)
     dest = Path(tempfile.mkdtemp(dir=base, prefix="r2-native-"))
     if args.run:
+        r2_branches.write_review(report, dest)
         with (dest / "follow-up.csv").open("w", encoding="utf8", newline="") as output:
             writer = csv.DictWriter(output, fieldnames=["edge", "source", "variant", "destination",
                                                          "early", "return", "trace"])

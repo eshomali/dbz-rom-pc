@@ -2,7 +2,7 @@ Key,Era,Location,Fighter,Reference level,Pre-R2 evidence,Repair or test focus,Re
 II01,II,8,Gohan,2,Unconnected,Check the dream actor and level before using a threshold below the normal recruitment level,Intentional adaptation / Gohan only - walk to 10,R2.md#legacy-ii-implementation
 II02,II,184,Gohan,15,Local door,Walk to 196 before and during the hunt and measure whether the lead alone matters,Intentional adaptation / Gohan only - walk to 196,R2.md#legacy-ii-implementation
 II03,II,205,Gohan,25,Unconnected,Find the earliest visit and check both coastal paths before setting a target,Intentional adaptation / Gohan wall - opened and reloaded,R2.md#legacy-ii-implementation
-II04,II,272,Gohan,50,Unconnected,Restore the route through 289 to the trophy in 292 and check the return,Open / Piccolo only during first visit - no early Gohan crossing,R2.md#legacy-ii-implementation
+II04,II,272,Gohan,50,Unconnected,Restore the route through 289 to the trophy in 292 and check the return,Intentional adaptation / Piccolo first - Gohan 50 opens the shared gate at 288 and the route returns from 292,R2_II.md#shared-trophy-gate
 II05,II,288,Gohan,50,Unconnected,Compare flag 282 clear and set and check the return through 272,Intentional adaptation / Gohan 50 - crossed to 289 and retained the shared receipt,R2.md#legacy-ii-implementation
 II06,II,97,Piccolo,10,Unconnected,Compare earliest recruited and eligible levels and ensure an available return path,Intentional adaptation / Piccolo wall - opened and reloaded,R2.md#legacy-ii-implementation
 II07,II,173,Piccolo,50,Local door,Walk to 174 before departure and revisit with the registered reserve,Intentional adaptation / Piccolo 50 - side trip and registered reserve,R2.md#legacy-ii-implementation
@@ -21,7 +21,7 @@ II19,II,323,Goku,40,Unconnected,Restore the 324 threshold with flag 195 clear an
 II20,II,67,Hercule,50,Guest circuit,Check actor slot 5 and level 49 versus 50 and route through the physical opening to the finale,Intentional adaptation / Guest circuit - rejected at 48 and opened at 50,R2.md#legacy-ii-implementation
 Label1,II,8,Gohan,,Label only,Display 1 may be character only. Trace the first object without inventing a level,Intentional adaptation / Gohan wall - no numeric predicate,R2.md#legacy-ii-implementation
 Label2,II,250,Alternate,,Label only,Display 30 with slot 255. Trace activation and variant before assigning a fighter,Intentional adaptation / Alternate display shares II14 - no independent gate,R2.md#legacy-ii-implementation
-III01,III,1-15.2,Goku,65,Staged,Measure XP from Snake Way including missed enemies and a legal recovery loop,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III01,III,1-15.2,Goku,65,Staged,Measure XP from Snake Way including missed enemies and a legal recovery loop,Verified earned / one missed opponent and recovery after refusal,R2_TRAINING.md
 III02,III,2-33.0,Gohan,140,Staged,Test temporary access and reclosure with no cross-door state leak,Verified staged / chronological visit open,R2_III.md#wall-evidence
 III03,III,2-90.0,Gohan,65,Staged,Check Gohan after the time jump and confirm persistence,Verified staged / chronological visit open,R2_III.md#wall-evidence
 III04,III,8-2.0,Goku,70,Staged,Check the first wall independently before later stages,Verified staged / chronological visit open,R2_III.md#wall-evidence

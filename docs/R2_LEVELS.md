@@ -13,11 +13,13 @@ Keep the generated `checks/r2-levels-*/levels.json` private. Its IDs match
 local ID. The audit checks the opening rectangle independently of the display
 point, follows the separate guest trigger, and compares the source predicates
 with the reference levels. It also records 69 conditional travel entries
-(including eight opaque zero tags) and nine switch sources.
+and nine switch sources. Eight travel entries have zero condition tags.
+The [field audit](R2_II.md) checks their seven city doors and one duplicate
+against the source records before reporting their campaign rules.
 
 ## Reading the projections
 
-The following baseline uses the Windows itinerary at `1531724`. Each row starts
+Both Windows itineraries in the R2 field run match the baseline at `1531724`. Each row starts
 **after** a guided milestone and checks the roster and XP **before** each
 subsequent objective. The names below omit the `ii.` prefix. Full completes
 side trips before departure. Main leaves some trips until after the credits.
@@ -28,7 +30,7 @@ requires `5 * level * (level - 1)` total XP, including 12,250 for level 50.
 | --- | --- | --- |
 | Label1, II01 | home | Gohan 32 at dream. The lower sign checks Gohan alone. The upper one checks level 2. |
 | II02, II03 | south | Gohan 38 at evacuate, above 15 and 25. |
-| II04, II05 | shell, imperfect | Piccolo is required during the first variant. The second has Gohan at 42, short by 3,534 / 3,313 XP. He meets 50 by ball.1. Both use opening flag 282. |
+| II04, II05 | shell, imperfect | Piccolo is required during the first variant. The second has Gohan at 42 at chip / cure, short by 3,534 / 3,313 XP. He meets 50 by ball.1. Both use opening flag 282. |
 | II06 | city | Piccolo 33 at record / mayor, above 10. |
 | II07 | ship | Piccolo 50 at cooler on Full. Main defers this trip to postgame. |
 | II08 | track | Piccolo 40 / 39 at cliff, above 30. |

@@ -997,6 +997,8 @@ pub fn load_area_with(
     facing: Option<Dir>,
     objects: bool,
 ) {
+    #[cfg(feature = "travel-trace")]
+    travel_trace::record(travel_trace::Step::Load(to, x, y));
     // the map load writes the map's own BG control (DISPCNT layers, BGxCNT priorities, BLDCNT / BLDALPHA from its
     // header): what a script set before is gone (rkb_168 14-1: the Kid Buu scene's BG0 priority 3 / blend targets,
     // the game's registers back to the map's after the next load)
@@ -1047,6 +1049,15 @@ pub fn load_area_with(
             crate::lab::cross(&mut w.story, from.area, to.area, &w.data, &mut w.rng);
         }
     }
+    // A story handoff above may select a different Legacy II layout.
+    // Packs made before the alternate layouts were imported still load.
+    let m = if to.world == crate::lab::WORLD && crate::legacy::enabled(&w.data) {
+        crate::legacy::travel::late_map(&w.story, to.area)
+            .and_then(|name| fd.maps.get(&name))
+            .unwrap_or(m)
+    } else {
+        m
+    };
     // a load inside a running event (script warp / scene load) keeps the field held until the event ends
     // also a script that holds an interrupted frame (a defeat callback's script: Pui Pui's warps to 8-28): its end still
     // completes that frame's update (Babidi's ship 8-27 -> 8-28: the new player's idle ticks twice when it ends)
@@ -2830,6 +2841,36 @@ pub fn dest_menu(w: &mut World) {
     }
 }
 
+/// Observe the actual object and load order for the native integration tests.
+/// No recorder in the shipped game or in serialized session state.
+#[cfg(feature = "travel-trace")]
+pub mod travel_trace {
+    use super::{AreaId, ObjRef};
+    use std::cell::RefCell;
+
+    #[derive(Clone, Copy, Debug)]
+    pub enum Step {
+        Activate(AreaId, ObjRef),
+        Load(AreaId, i32, i32),
+    }
+    thread_local! {
+        static TRACE: RefCell<Option<Vec<Step>>> = const { RefCell::new(None) };
+    }
+    pub fn start() {
+        TRACE.with(|t| *t.borrow_mut() = Some(Vec::new()));
+    }
+    pub(crate) fn record(step: Step) {
+        TRACE.with(|t| {
+            if let Some(out) = t.borrow_mut().as_mut() {
+                out.push(step);
+            }
+        });
+    }
+    pub fn take() -> Vec<Step> {
+        TRACE.with(|t| t.borrow_mut().take().unwrap_or_default())
+    }
+}
+
 fn fire(w: &mut World, slot: usize, k: usize, t: &TriggerRt) {
     if let Some(f) = w.field.as_mut() {
         f.check_fired = true;
@@ -2855,12 +2896,22 @@ fn fire(w: &mut World, slot: usize, k: usize, t: &TriggerRt) {
         }
     } else { kind };
     let event = matches!(kind, TriggerKind::Event(_) | TriggerKind::SavePoint(_));
+    #[cfg(feature = "travel-trace")]
+    if matches!(&kind, TriggerKind::Event(_) | TriggerKind::Script(_)) {
+        if let Some(f) = &w.field {
+            travel_trace::record(travel_trace::Step::Activate(f.area, obj));
+        }
+    }
     match kind {
         TriggerKind::Exit { to, push } | TriggerKind::EdgeExit { to, push } => {
             if w.input[slot].held & PUSH_KEY[push as usize & 3] == 0 {
                 return;
             }
             let edge = matches!(kind, TriggerKind::EdgeExit { .. });
+            #[cfg(feature = "travel-trace")]
+            if let Some(f) = &w.field {
+                travel_trace::record(travel_trace::Step::Activate(f.area, obj));
+            }
             exit_to(w, slot, to, push, t.rect, edge);
         }
         TriggerKind::Script(s) => {
@@ -2939,6 +2990,16 @@ fn exit_to(w: &mut World, slot: usize, to: Dest, push: Dir, rect: Rect, edge: bo
         (px - rect.x0 + to.x, py - rect.y0 + to.y)
     } else {
         (to.x, to.y)
+    };
+    // The fixed doorway lands two pixels above the walk grid along the
+    // entire 16 px arrival walk. Keep Classic's cartridge coordinates.
+    let y = if !edge && !to.relative && (to.world, to.area, x, y) == (2, 42, 24, 86)
+        && w.data.curve().is_trilogy()
+        && w.field.as_ref().is_some_and(|f| (f.area.world, f.area.area) == (2, 41))
+    {
+        88
+    } else {
+        y
     };
     let facing = if edge {
         push

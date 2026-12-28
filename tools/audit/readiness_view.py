@@ -52,8 +52,30 @@ const sections={
   "Layers":data.layers.map(r=>({...r,id:r.name,category:"pack",evidence:r.files+" files, "+r.effective+" winning paths",
     status:Object.keys(r.shadows).length+" shadowed paths"}))
 };
+if(data.fields?.progression){
+  sections["Door progression"]=data.active.filter(r=>r.category==="gate").map(r=>{
+    const status=r.roster_windows?(r.register==="Label2"?"Shared display":
+      r.register==="II20"?"Guest drills":"Guided roster measured"):r.tournament?"Played through":"Staged only";
+    const evidence=r.roster_windows?Object.entries(r.roster_windows).map(([route,v])=>{
+      if(!v.first)return route+" · "+v.status;
+      const start=route+" · "+v.first.objective+" at level "+v.first.level;
+      if(r.register==="Label1")return start+", character check only";
+      return v.first.shortfall?start+", "+v.first.shortfall+" XP short of source requirement, qualified at "+
+        v.qualified.objective:start+", source level already met";
+    }).join(". "):r.tournament?"Reached level 65 during the tournament route and opened the gate.":
+      "Training estimate only. "+r.training_projection.last_level_xp+" XP for the last level.";
+    return {...r,id:r.register,variant:r.id,status,evidence,
+      state:r.evidence};
+  });
+}
 const add=(parent,tag,text)=>{const node=document.createElement(tag);node.textContent=text??"";parent.append(node);return node};
 el("scope").textContent=data.scope;el("limits").textContent=data.story.scope+" "+data.art.guest;
+if(data.summary.r2){
+  const n=data.summary.r2;
+  el("scope").textContent="R2 · "+n.pending+" of "+n.records+" field records unresolved. "+
+    n.native_gates_awaiting_earned_run+" of 26 native wall stages still need an earned-level run. "+
+    "Door progression shows each result. Roster opportunities assume map access. "+data.scope;
+}
 el("totals").textContent=JSON.stringify(data.summary,null,2);
 const keys=["game","category","status","owner"];
 let rows=[],matches=[],offset=0;

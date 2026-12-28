@@ -11,6 +11,14 @@ def step(index, goal, leader, xp):
 
 
 class RosterWindows(unittest.TestCase):
+    def test_zero_conditions_are_bounded_to_known_doors(self):
+        self.assertEqual(levels.zero_binding(103, 102), "same as direct exit")
+        self.assertEqual(levels.zero_binding(64, 94), "after ii.city")
+        self.assertEqual(levels.zero_binding(68, 86), "after ii.city")
+        for pair in ((94, 64), (103, 104), (1, 19)):
+            with self.assertRaises(Invalid):
+                levels.zero_binding(*pair)
+
     def test_only_completed_milestones_and_selectable_fighters_count(self):
         gate = dict(area=28, kind="level", after="ii.return", fighter="Goku", minimum=35)
         rows = [step(1, "return", "Goku", 5950), step(2, "home", "Goku", 4960),

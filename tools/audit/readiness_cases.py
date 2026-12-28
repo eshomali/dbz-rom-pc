@@ -253,7 +253,9 @@ class Cases:
                           evidence=" / ".join(info["roles"]) or "No mounted guided field for this source area.")
         elif kind == "map":
             if text == "no area reference":
-                result.update(status=UNUSED, evidence="No entry in the 327-area layout table. Dynamic uses unproven.")
+                result.update(status=ALT, state="secondary scene after training",
+                              evidence="The historical scan read only primary slots. "
+                                       "Use --r2 to match each second slot and check both loaded maps.")
             else:
                 ids = [int(n) for n in re.findall(r"\d+", text)]
                 result["variant"] = ", ".join(f"{i} {self.travel['rooms'][i]['layer'] or 'flight'}" for i in ids)

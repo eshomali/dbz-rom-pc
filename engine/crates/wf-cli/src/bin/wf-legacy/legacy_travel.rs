@@ -85,13 +85,82 @@ fn destinations(id: &str, edited_training: bool) -> impl Iterator<Item = &str> {
     std::iter::once(id).chain((id == "l2_000" && !edited_training).then_some("legacy_training"))
 }
 
+// ALFE factory 0x4fcd loads a single 32x32 screen from the pointer at +28.
+// Unlike a chunked layer, the renderer repeats all 256 pixels on both axes.
+// Never infer a grid from velocity bytes, crop the screen, or rebase its origin.
+fn wrap_layer(d: &[u8], layer: usize, bg: usize, tile_count: usize) -> Result<Value> {
+    let h = d.get(layer..layer + 32).ok_or("short record")?;
+    if word(h, 0) != 0x08004fcd {
+        return Err("different resource kind".into());
+    }
+    let [rx, ry, ox, oy, vx, vy] = [4, 8, 12, 16, 20, 24].map(|k| word(h, k) as i32);
+    // ALFE update 0x4f76 uses the rate at +4 for both axes. The reserved
+    // second rate is identical on all 46 records in the supported revision.
+    if rx != ry {
+        return Err("unexpected camera axes".into());
+    }
+    let p = word(h, 28)
+        .checked_sub(0x08000000)
+        .ok_or("no screen pointer")?;
+    let header = d.get(p..p + 8).ok_or("screen pointer outside image")?;
+    if word(header, 0) > 2 || word(header, 4) != 2048 {
+        return Err("not a single WFZ screen".into());
+    }
+    let (screen, _) = lz::decompress(d, p).map_err(|e| e.to_string())?;
+    if screen.len() != 2048 {
+        return Err("incomplete screen".into());
+    }
+    let mut cells = Vec::with_capacity(1024);
+    for i in 0..1024 {
+        let tile = u16_at(&screen, 2 * i);
+        if (tile & 1023) >= tile_count {
+            return Err("screen exceeds field atlas".into());
+        }
+        cells.push(gid(tile));
+    }
+    let mut properties = props(&[("bg", bg), ("priority", 3)]);
+    let values = properties.as_array_mut().unwrap();
+    values.push(json!({"name":"kind","type":"string","value":"wrap"}));
+    for (name, raw) in [
+        ("scroll_rate_x", rx),
+        ("scroll_rate_y", rx),
+        ("scroll_offset_x_px", ox),
+        ("scroll_offset_y_px", oy),
+        ("velocity_x_px_per_frame", vx),
+        ("velocity_y_px_per_frame", vy),
+    ] {
+        values.push(json!({"name": name,"type":"float","value":raw as f64 / UNIT as f64}));
+    }
+    Ok(
+        json!({"type":"tilelayer","name":format!("BG{bg}"),"width":32,"height":32,
+        "data":cells,"opacity":1,"visible":true,"x":0,"y":0,"properties":properties}),
+    )
+}
+
 fn write_maps(d: &[u8], stage: &Path, edited_training: bool) -> Result<()> {
-    for i in (0..COUNT).filter(|&i| i != FLIGHT) {
-        let m = layout(d, AREAS + i * 56);
+    let mut wrap_count = 0;
+    let mut alternates = Vec::new();
+    let mut late_wrap = 0;
+    for (i, slot) in (0..COUNT)
+        .filter(|&i| i != FLIGHT)
+        .flat_map(|i| (0..d[AREAS + 56 * i + 2] as usize).map(move |slot| (i, slot)))
+    {
+        let area = AREAS + i * 56;
+        let m = ptr(d, ptr(d, area + 44) + 4 * slot) - 4;
+        if slot == 1 {
+            if ptr(d, area + 40) != 0x3ed92a {
+                return Err(format!("Unrecognized Legacy II layout selector for {i}"));
+            }
+            alternates.push(i);
+        }
         let mut layers = 0;
         let mut shifted = false;
+        let mut special = Vec::new();
         for bg in 0..4 {
             let layer = ptr(d, m + 24 + 4 * bg);
+            if ptr(d, layer) == 0x4fcd {
+                special.push((bg, layer));
+            }
             if ptr(d, layer) != 0x56a1 {
                 continue;
             }
@@ -102,13 +171,34 @@ fn write_maps(d: &[u8], stage: &Path, edited_training: bool) -> Result<()> {
             }
         }
         let control = u16_at(d, m + 4);
-        let blend = blends(control, layers);
-        if !shifted && !blend {
+        if slot == 0 && !shifted && !blends(control, layers) && special.is_empty() {
             continue;
         }
-        let room = second_field(d, i, false, true)?;
+        let mut room = second_layout(d, i, false, true, slot)?;
+        if slot == 1 {
+            room.id.push_str("_late");
+            // Write the independent atlas and collision with the full-sized
+            // layers. Repeating layers are appended to map.json below.
+            room.write(stage)?;
+        }
+        if !special.is_empty() {
+            // A failed decode aborts staging before the prior pack is replaced.
+            for (bg, layer) in special {
+                let data = wrap_layer(d, layer, bg, room.tiles.len() / 64)
+                    .map_err(|e| format!("Legacy II area {i} BG{bg}: {e}"))?;
+                room.layers.push(data);
+                layers |= 1 << bg;
+                if slot == 0 {
+                    wrap_count += 1;
+                } else {
+                    late_wrap += 1;
+                }
+            }
+            room.layers
+                .sort_by_key(|l| std::cmp::Reverse(l["name"].as_str().unwrap().to_owned()));
+        }
         let mut map = room.map();
-        if blend {
+        if blends(control, layers) {
             let values = props(&[
                 ("bldcnt", control),
                 ("blend_eva", d[m + 6] as usize),
@@ -124,6 +214,14 @@ fn write_maps(d: &[u8], stage: &Path, edited_training: bool) -> Result<()> {
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             put(&dir, "map.json", &map)?;
         }
+    }
+    if alternates != [7, 8, 9, 11, 12, 13, 15, 19, 103] || late_wrap != 1 {
+        return Err("Unexpected Legacy II alternate field inventory".into());
+    }
+    if wrap_count != 46 {
+        return Err(format!(
+            "Unexpected repeating background count: {wrap_count}"
+        ));
     }
     Ok(())
 }
@@ -307,10 +405,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn special_screen_preserves_signed_motion_flips_and_its_full_period() {
+        let mut d = vec![0u8; 40 + 2048];
+        for (i, v) in [
+            0x08004fcd_i32,
+            512,
+            512,
+            -2048,
+            9216,
+            -128,
+            256,
+            0x08000020,
+            0,
+            2048,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            d[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        d[2086..].copy_from_slice(&0x0c01_u16.to_le_bytes());
+        let got = wrap_layer(&d, 0, 3, 2).unwrap();
+        assert_eq!(got["data"].as_array().unwrap().len(), 1024);
+        assert_eq!(got["data"][1023], 0xc0000002_u32);
+        assert_eq!(got["properties"][2]["value"], "wrap");
+        assert_eq!(got["properties"][5]["value"], -2.0);
+        assert_eq!(got["properties"][7]["value"], -0.125);
+        assert!(wrap_layer(&d, 0, 3, 1).is_err());
+        assert!(wrap_layer(&d[..2087], 0, 3, 2).is_err());
+        for pos in [0, 8, 28, 36] {
+            let mut bad = d.clone();
+            bad[pos] ^= 1;
+            assert!(wrap_layer(&bad, 0, 3, 2).is_err());
+        }
+    }
+
+    #[test]
     fn training_alias_preserves_prior_map_edits_and_the_numbered_layout() {
-        assert_eq!(destinations("l2_000", false).collect::<Vec<_>>(), ["l2_000", "legacy_training"]);
+        assert_eq!(
+            destinations("l2_000", false).collect::<Vec<_>>(),
+            ["l2_000", "legacy_training"]
+        );
         assert_eq!(destinations("l2_000", true).collect::<Vec<_>>(), ["l2_000"]);
-        assert_eq!(destinations("l2_001", false).collect::<Vec<_>>(), ["l2_001"]);
+        assert_eq!(
+            destinations("l2_001", false).collect::<Vec<_>>(),
+            ["l2_001"]
+        );
     }
 
     #[test]

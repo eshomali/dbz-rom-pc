@@ -426,8 +426,15 @@ fn second_room(d: &[u8], index: usize, training: bool) -> Result<Room> {
 }
 
 fn second_field(d: &[u8], index: usize, training: bool, travel: bool) -> Result<Room> {
+    second_layout(d, index, training, travel, 0)
+}
+
+fn second_layout(d: &[u8], index: usize, training: bool, travel: bool, slot: usize) -> Result<Room> {
     let area = 0x409368 + 56 * index;
-    let m = ptr(d, ptr(d, area + 44)) - 4;
+    if slot >= d[area + 2] as usize {
+        return Err(format!("Missing Legacy II layout {index}/{slot}"));
+    }
+    let m = ptr(d, ptr(d, area + 44) + 4 * slot) - 4;
     let get = |p| lz::decompress(d, p).map(|r| r.0).map_err(|e| e.to_string());
     let ids = get(ptr(d, m + 76))?;
     let mut pages = std::collections::BTreeMap::new();

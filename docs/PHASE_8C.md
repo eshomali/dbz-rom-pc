@@ -30,7 +30,7 @@ Door use only changes the room and position. It cannot win a battle, complete a 
 
 The [first game reader](../engine/crates/wf-core/src/legacy/travel/first.rs) binds 95 original zones, three quest-added exits and nine scene crossings to the 42 original fields. The fourth added exit has an inverted rectangle. The fruit quest's direct warp provides the same destination. Scenes use explicit interaction at the task or actor, with progression checks.
 
-Seven changes to collision are applied from completed quests on each room load. [Eight short flights](../engine/crates/wf-core/src/legacy/travel/hops.rs) add 16 directions between separated walkable areas in Mountain Pass, HFIL, Ruined Village and Port Cabin. These are fixed crossings with grounded endpoints. The source flight masks were checked along the segments. The total is **123 directed interactions**, including same-room warps and returns.
+Seven changes to collision are applied from completed quests on each room load. [Eight short flights](../engine/crates/wf-core/src/legacy/travel/hops.rs) add 16 directions between separated walkable areas in Mountain Pass, HFIL, Ruined Village and Port Cabin. These are fixed crossings with grounded endpoints. The source flight masks were checked along the segments. The 8C baseline had **123 directed interactions**, including same-room warps and returns. The [R2 update](R2_I.md) adds four more short flights and their returns for a total of 131.
 
 ### Legacy II
 
@@ -40,7 +40,7 @@ The [local importer](../engine/crates/wf-cli/src/bin/wf-legacy/legacy_travel.rs)
 - The engine checks a 16 by 8 pixel footprint and a neighboring step before placing a marker or arrival. Long edges retain the crossing lane within a continuous strip of safe ground.
 - The conditional links, ambiguous labels, unresolved clear flags, disconnected groups and one-way routes remain closed. In particular, the original 323 → 324 Games gate is outside this selection. Its story route remains guided.
 - The pairs 55 ↔ 58, 66 ↔ 96, 117 ↔ 118, 186 ↔ 187, 211 ↔ 212 and 230 ↔ 232 lead to disconnected walk areas. Only the north opening between 50 and 55 is used. Two inaccessible thresholds in 101 are omitted in favor of the walkable route to 98.
-- The travel pack also corrects layer offsets, scrolling or alpha blending in 217 converted map descriptions. The engine loads the relevant subset. The editable source pack and its old preview images stay unchanged. Special scrolling effects outside the chunked tile format still need work. Put local edits in `legacy-travel-overrides`. Existing `legacy-two-overrides` map edits have priority.
+- The travel pack also corrects layer offsets, scrolling or alpha blending in 217 converted map descriptions. The engine loads the relevant subset. The editable source pack and its old preview images stay unchanged. The [R2 layer update](R2_LAYERS.md) adds the repeating screens, including the later layout. Put local edits in `legacy-travel-overrides`. Existing `legacy-two-overrides` map edits have priority.
 
 | Local crossing | Required leader and level |
 |---|---|

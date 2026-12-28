@@ -38,7 +38,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the active inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. The [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv) track the remaining work. Comprehensive playthroughs are on hold.
 
-**R2 in progress** — [Explore fields and restricted doors](docs/R2.md). Press X at a marker, or S+X near an objective or pad. Legacy I adds breakables and health zones. Legacy II adds switches, short flights and 228 connecting rooms. [Native travel tests](docs/R2_III.md) cover both early and return states. Comprehensive playthroughs remain on hold.
+**R2** — [Explore fields and restricted doors](docs/R2.md). Press X at a marker, S+X for travel near a pad or objective, or A+X to inspect a Legacy I reading region. [Legacy II](docs/R2_II.md) adds switches, short flights, 250 connecting rooms and nine later layouts. The [native audit](docs/R2_III.md) accounts for all 950 transition records. The continuous playthroughs remain on hold.
 
 ## Build on Windows x64
 

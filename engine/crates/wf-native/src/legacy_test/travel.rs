@@ -352,7 +352,7 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
     r2_first::walk_all(world, lab);
     let extras = legacy::travel::extra_maps(&lab.pack).unwrap();
     let expanded = lab.pack.source.last().unwrap().get("travel").is_some();
-    assert_eq!(extras.len(), if expanded { 228 } else { 0 });
+    assert_eq!(extras.len(), if expanded { 250 } else { 0 });
     if expanded {
         reserves(world);
         r2_second::explore(world);
@@ -531,7 +531,7 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
         }
     }
     assert_eq!(transit, extras.len());
-    assert_eq!(checked[0], 123);
-    assert_eq!(checked[1], if expanded { 623 } else { 0 }, "{checked:?}");
+    assert_eq!(checked[0], 131);
+    assert_eq!(checked[1], if expanded { 673 } else { 0 }, "{checked:?}");
     eprintln!("Checked field links {checked:?}, {blocked} denied to this leader, {transit} connecting rooms");
 }

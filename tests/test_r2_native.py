@@ -30,6 +30,16 @@ class NativeLanes(unittest.TestCase):
                 return report["summary"]["gates"]
 
             self.assertEqual(verify([dict(last, flags=[])])["cases"], 27)
+            with self.assertRaises(Invalid):
+                native.gate_budget(dict(summary={}), run, require_pads=True)
+            log = run.read_text(encoding="utf8")
+            pads = [f"R2 padIII {r['gate']} {r['opened']} {r['level']}\n" for r in rows]
+            run.write_text(log + "".join(pads), encoding="utf8")
+            native.gate_budget(dict(summary={}), run, require_pads=True)
+            for bad in [pads[1:], pads + pads[:1], [*pads[1:], pads[0].replace(" 187 ", " 100 ")]]:
+                run.write_text(log + "".join(bad), encoding="utf8")
+                with self.assertRaises(Invalid):
+                    native.gate_budget(dict(summary={}), run, require_pads=True)
             for extra in [[], [last], [dict(last, flags=[], level=174)], [dict(last, flags=[], opened=163)]]:
                 with self.assertRaises(Invalid):
                     verify(extra)

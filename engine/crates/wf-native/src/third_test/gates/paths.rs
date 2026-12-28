@@ -2,7 +2,7 @@
 //! state. Only input can trigger the exit after the staged approach is loaded.
 use super::*;
 
-fn free(sim: &StorySim) -> bool {
+pub(super) fn free(sim: &StorySim) -> bool {
     let w = sim.world();
     !sim.host().running()
         && !menu::active(w)
@@ -11,7 +11,7 @@ fn free(sim: &StorySim) -> bool {
         })
 }
 
-fn button_dir(dir: &str) -> (u16, i32) {
+pub(super) fn button_dir(dir: &str) -> (u16, i32) {
     match dir {
         "up" => (UP, 1),
         "down" => (DOWN, 0),
@@ -21,7 +21,7 @@ fn button_dir(dir: &str) -> (u16, i32) {
     }
 }
 
-fn walkable(sim: &StorySim) -> bool {
+pub(super) fn walkable(sim: &StorySim) -> bool {
     let w = sim.world();
     let Some(i) = w.player_idx(0) else {
         return false;

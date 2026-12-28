@@ -104,6 +104,7 @@ pub enum Panel {
     Drill { step: usize, since: u32 },
     Found,
     Fade(Change),
+    Inspect { zone: usize, page: usize },
 }
 pub fn enabled(d: &GameData) -> bool {
     d.field
@@ -759,6 +760,11 @@ pub(crate) fn tick(w: &mut World) {
         }
         Panel::Closed if h.won => return,
         Panel::Closed if k & input::SELECT != 0 => panel = Panel::Flight { row: 0, choice: 0 },
+        Panel::Closed if k & input::A != 0 && w.input[0].held & input::L != 0
+            && travel::reading(w, &h).is_some() => {
+            panel = Panel::Inspect { zone: travel::reading(w, &h).unwrap().zone, page: 0 }
+        }
+        Panel::Inspect { .. } => panel = travel::turn_page(w, &h, k),
         Panel::Closed if k & input::A != 0 && travel::take(w, &h) => return,
         Panel::Closed if h.near && k & input::A != 0 => panel = Panel::Talk,
         Panel::Closed | Panel::Fade(_) => return,

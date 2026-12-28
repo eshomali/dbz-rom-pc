@@ -680,6 +680,13 @@ pub fn interact(w: &mut World, pi: usize) -> bool {
             if let Some(f) = w.field.as_mut() {
                 f.talk_pass = Some((pk, f.loads));
             }
+            #[cfg(feature = "travel-trace")]
+            if let Some(index) = npc(w, k).tag {
+                if let Some(f) = w.field.as_ref() {
+                    let obj = ObjRef::List(1, index as u16);
+                    crate::field::travel_trace::record(crate::field::travel_trace::Step::Activate(f.area, obj));
+                }
+            }
             // the talk scene's speaker anchor (`0x08017D44`): player - NPC, 24.8 (text box side / top-bottom)
             let (nx, ny) = (npc(w, k).a.x, npc(w, k).a.y);
             let pa = &w.pl_ref(pi).a;
