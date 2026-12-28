@@ -55,6 +55,36 @@ class Inventory(unittest.TestCase):
             with self.assertRaises(Invalid):
                 readiness.gate_progress(active, windows, dict(training, stages=[walls[0], dict(walls[1], **change)]))
 
+    def test_earned_walls_only_count_same_stage_northbound_crossings(self):
+        wall = dict(id="III02", location="2-33.0", fighter="Gohan", level=140, base_xp=10, target_xp=20,
+                    last_level_xp=10, candidates={"local": [{"gain": 5}]}, nearest_index={"local": {"always": 0}})
+        stage = dict(gate=wall["location"], slot=1, level=140, target_xp=20, opened=187)
+        sample = dict(run="a", id="III02", gate=wall["location"], required=140, xp_floor=20, flag=187,
+                      arrival=dict(frame=1), trigger=2, resolved=3, crossing=4, fighter=1, level=140, xp=20,
+                      blocked=True, open=True, side="south")
+        proof = dict(verified={"III02": sample}, alternatives={}, returns={}, denials={}, incomplete={},
+                     pending=[], runs={"a": dict(frames=4)})
+
+        def progress(report):
+            row = dict(category="gate", game="buu", register=wall["id"], stages=[stage], evidence="")
+            return readiness.gate_progress([row], dict(gates=[], scope="roster"),
+                                           dict(stages=[wall], summary={}), report)["native_input_replay"]
+
+        self.assertEqual(progress(proof), ["III02"])
+        refusal = dict(sample, level=139, xp=19, open=False, push_frame=4)
+        partial = dict(proof, verified={}, pending=["III02"])
+        self.assertEqual(progress(dict(partial, denials={"III02": [refusal]})), [])
+        self.assertEqual(progress(dict(partial, returns={"III02": [dict(sample, side="north")]})), [])
+        for changes in [dict(level=139), dict(xp=19), dict(fighter=0), dict(gate="2-90.0"),
+                        dict(crossing=5), dict(trigger=1), dict(flag=186), dict(blocked=False),
+                        dict(side="north"), dict(open=False), dict(run="b")]:
+            with self.subTest(changes=changes), self.assertRaises(Invalid):
+                progress(dict(proof, verified={"III02": dict(sample, **changes)}))
+        with self.assertRaises(Invalid):
+            progress(dict(proof, pending=["III02"]))
+        with self.assertRaises(Invalid):
+            progress(dict(proof, denials={"III03": [refusal]}))
+
     def test_unearned_sign_and_wrong_route_exception_fail(self):
         row = dict(category="gate", game="legacy2", register="II07", id="173.000")
         measured = dict(status="earned", xp_goal=100, qualified=dict(xp=100))

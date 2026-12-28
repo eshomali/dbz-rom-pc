@@ -108,3 +108,68 @@ input frames to open compared with clearing every trainee the first time.
 These counts include dialogue and reflect these controller inputs. A cold
 replay matched all 14,158 recovery frames. This test covers III01 alone.
 Keep `checks/tournament-recovery-*/results.json`, saves and traces private.
+## III02 and III03 before school
+
+The optional walking route starts after the Other World tournament. Gohan
+receives lunch outside the house and walks south instead of boarding Nimbus.
+Run this check with the same direct-route Snake Way save used for III01 and
+the native test executable built with the Story observer.
+
+```powershell
+$slot = Get-ChildItem checks/r1/direct*/start.sav | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+python -B tests/earth_gates.py $slot.FullName
+```
+
+The observer played the tournament inputs and continued at 2-1. Each wall
+refused Gohan on his first visit. Pressing up after the interaction left
+him on the approach side. The path to 2-33 passes through 2-12, where he
+used his 19 carried points for Strength and earned the first 230 XP.
+
+| Input frame | Event | Level | XP |
+| --- | --- | ---: | ---: |
+| 29,890 | III03 at 2-90 refused entry | 55 | 15,345 |
+| 32,179 | III02 at 2-33 refused entry | 56 | 15,575 |
+| 52,320 | Reached the III03 threshold in 2-12 | 65 | 22,825 |
+| 53,009 | Opened III03 after one further win | 65 | 22,915 |
+
+All 7,570 XP came from 34 visits to 2-12. The two 70-XP opponents and
+one 90-XP opponent yielded 31 full clears and three partial clears. The
+totals correspond to 99 wins. A controller frame can contain two awards.
+From the first refusal to opening took 23,119 input frames including the
+2-33 detour. This measures the cost of this early choice. Gohan can also
+earn XP by taking Nimbus and playing through school and the circus.
+
+Gohan crossed into the clearing before Goten's event was available, left,
+crossed again, and saved on the 2-8 pad. A second run from Snake Way matched
+all 55,252 input frames and the manual save bytes. After a fresh Continue,
+Gohan walked back through III03 in 1,730 frames. Flag 159 persisted and flag
+187 stayed clear. The early branch establishes the III02 refusal only.
+Keep the individual traces, saves and `checks/earth-gates-*/results.json`
+private.
+
+## First five level-80 walls during the Dragon Ball search
+
+`python tests/earth_children.py checks/earned/bandana.sav` starts from the
+ordinary West City save after receiving the radar, before collecting any
+Dragon Balls or obtaining the bandana. Supply `--exe` for a specific test
+binary. This branch flies to each sign before training, changes characters
+at a save point, then repeats the tour after earning the required levels.
+
+| Wall | Character | Refusal frame | Opening interaction frame | Earned level | XP at opening |
+| --- | --- | ---: | ---: | ---: | ---: |
+| III08 | Trunks | 1,793 | 42,688 | 80 | 94,510 |
+| III09 | Trunks | 3,172 | 44,069 | 80 | 94,510 |
+| III12 | Goten | 5,452 | 18,177 | 80 | 94,175 |
+| III15 | Goten | 6,450 | 19,181 | 80 | 94,175 |
+| III18 | Trunks | 4,284 | 45,174 | 80 | 94,510 |
+
+The airship's first opponent in 12-2 paid 2,950 XP per win after each
+return from 12-1. Goten went from level 75 and 55,825 XP to 80 after 13
+wins. Trunks started at 65 and 23,710 XP and needed 24 wins. This measures
+one available training route. It does not prescribe the player's route.
+
+The III15 barrier closed on leaving and Goten opened it from the far side
+at frame 19,500. The other four flags persisted. A second run matched all
+47,945 input frames and the saved bytes. A fresh Continue crossed III08 in
+215 frames. Keep the starting slot, traces and
+`checks/earth-search-*/results.json` private.

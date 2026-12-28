@@ -61,6 +61,7 @@ fn observe(app: &App, frame: usize, mask: u16, prev: u16) -> Value {
         })
         .collect();
     let flags: Vec<_> = (0..=13).chain([157]).filter(|&i| w.story.flag(i)).collect();
+    let story_flags: Vec<_> = (0..512).filter(|&i| w.story.flag(i)).collect();
     let menu = w.menu.stack.last().map(|m| {
         format!("{m:?}")
             .split(['(', ' ', '{'])
@@ -77,7 +78,62 @@ fn observe(app: &App, frame: usize, mask: u16, prev: u16) -> Value {
         "years":wf_core::eras::has(&w.story, legacy::third::YEARS),
         "current":w.story.current, "party":party, "player":player,
         "collision":collision, "enemies":enemies, "flags":flags,
+        "story_flags":story_flags, "flight":field.and_then(|f|f.flight.as_ref()),
+        "state":w.player_idx(0).map(|i|format!("{:?}",w.pl_ref(i).state)),
     })
+}
+
+// Query real geometry, actors and the visible menu without advancing a frame.
+// Replies stay separate from the compact controller trace.
+fn details(app: &App, mut row: Value) -> Value {
+    let w = app
+        .sim
+        .as_any()
+        .unwrap()
+        .downcast_ref::<StorySim>()
+        .unwrap()
+        .world();
+    let npcs: Vec<_> = w
+        .ents
+        .iter()
+        .filter_map(|e| match &e.body {
+            wf_core::world::Body::Npc(n) => {
+                Some((n.tag, n.sprite_id, n.a.x >> 8, n.a.y >> 8, n.talk))
+            }
+            _ => None,
+        })
+        .collect();
+    let grid = w.col.as_ref().map(|c| {
+        let tiles = c.walk.as_deref().unwrap_or(&c.map.walk);
+        tiles
+            .chunks(GRID)
+            .map(|r| {
+                r.iter()
+                    .map(|b| if *b == 0 { '0' } else { '1' })
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+    });
+    row["walk"] = json!(grid);
+    row["npcs"] = json!(npcs);
+    row["pickups"] = json!(w
+        .ents
+        .iter()
+        .filter_map(|e| match &e.body {
+            wf_core::world::Body::Pickup(p) => Some((&p.kind, p.x >> 8, p.y >> 8, p.landed)),
+            _ => None,
+        })
+        .collect::<Vec<_>>());
+    row["triggers"] = json!(w.field.as_ref().map(|f| &f.triggers));
+    row["screen"] = json!(w.menu.stack.last().map(|m| format!("{m:?}")));
+    if let Some(i) = w.player_idx(0) {
+        let p = w.pl_ref(i);
+        row["raw_xy"] = json!([p.a.x, p.a.y]);
+        row["skills"] = json!(&p.skills);
+        row["selected"] = json!(p.sel);
+        row["record"] = json!(&p.rec);
+    }
+    row
 }
 
 #[test]
@@ -119,7 +175,11 @@ fn trace_story() {
     io::stdout().flush().unwrap();
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
-        if line == "picture" {
+        if line == "details" {
+            println!("R1 {}", details(&app, row.clone()));
+            io::stdout().flush().unwrap();
+            continue;
+        } else if line == "picture" {
             app.sim.view(&mut app.view);
             let fit = app.render(0, 240, 160);
             super::write_png(
@@ -133,7 +193,7 @@ fn trace_story() {
                 let (mask, count) = command.split_once(',').unwrap();
                 let mask: u16 = mask.parse().unwrap();
                 let count: usize = count.parse().unwrap();
-                assert!(mask < 1024 && count > 0 && count <= 100_000 && frame + count <= 200_000);
+                assert!(mask < 1024 && count > 0 && count <= 100_000 && frame + count <= 6_000_000);
                 for _ in 0..count {
                     app.sim.step(&[mask], &mut Vec::new());
                     frame += 1;

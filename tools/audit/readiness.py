@@ -100,8 +100,7 @@ def fields(active, content, run, custom, first_story=None):
         if row["game"] == "buu" and row["category"] == "gate":
             row["stages"] = [v for v in native["gate_reference"] if v["id"] == row["register"]]
             require(row["stages"], "unmatched R2 wall")
-            row["evidence"] += (" R2 staged leader, level boundary, flags, collision and return. "
-                                "Ordinary access and training time require chronological play.")
+            row["evidence"] += " R2 staged leader, level boundary, flags, collision and return."
     return dict(first=first, second=second, third=native["summary"])
 
 
@@ -131,12 +130,67 @@ def recovery_case(active, report):
                          f"The gate opened {times['attempt_to_open']:,} input frames after refusal.")
 
 
-def gate_progress(active, windows, training):
+def earned_replay(path, binary):
+    """Only an isolated native replay can supply earned wall evidence."""
+    import sys
+    sys.path.insert(0, str(ROOT / "tests"))
+    try:
+        from earned_walls import repeat, test_binary
+        return repeat(path, binary or test_binary())
+    except RuntimeError as exc:
+        raise Invalid("earned wall proof failed to replay with the selected observer") from exc
+    finally:
+        del sys.path[0]
+
+
+def earned_visit(row, wall, proof):
+    """Match by trigger, fighter, threshold and flag. Refusals and returns never count as arrivals."""
+    key = wall["id"]
+    sample = proof["verified"].get(key)
+    groups = {name: proof[name].get(key, []) for name in ("denials", "returns", "alternatives", "incomplete")}
+    stages = row["stages"]
+    if not sample and not any(groups.values()):
+        return False
+    require(key != "III01" and (sample or not groups["alternatives"]), "missing primary earned crossing")
+    for kind, values in {**groups, "verified": [sample] if sample else []}.items():
+        for visit in values:
+            run = proof["runs"].get(visit["run"])
+            require(run and visit["id"] == key and visit["gate"] == wall["location"]
+                    and all(v["opened"] == visit["flag"] and v["level"] == visit["required"]
+                            and v["target_xp"] == visit["xp_floor"] for v in stages)
+                    and 0 < visit["arrival"]["frame"] < visit["trigger"] < visit["resolved"] <= run["frames"],
+                    f"wrong wall or replay for {key}")
+            if kind == "incomplete":
+                continue
+            qualified = (all(v["slot"] == visit["fighter"] for v in stages)
+                         and visit["level"] >= wall["level"] and visit["xp"] >= wall["target_xp"])
+            denied = kind == "denials"
+            end = visit["push_frame" if denied else "crossing"]
+            require(visit["blocked"] and visit["open"] != denied and qualified != denied
+                    and visit["side"] == ("north" if kind == "returns" else "south")
+                    and visit["resolved"] < end <= run["frames"], f"wrong earned outcome for {key}")
+    row["earned"] = dict(crossing=sample, **groups)
+    if sample:
+        row["evidence"] += (f" Cold replay crossed north with {wall['fighter']} at level {sample['level']} "
+                            f"and {sample['xp']:,} XP on frame {sample['crossing']:,}.")
+    if groups["denials"]:
+        row["evidence"] += f" Observed {len(groups['denials'])} blocked approach(es) after refusal."
+    if groups["returns"]:
+        row["evidence"] += f" Observed {len(groups['returns'])} southbound return(s)."
+    return bool(sample)
+
+
+def gate_progress(active, windows, training, earned=None):
     """Keep XP earned in a campaign distinct from levels assigned by a wall test."""
     signs = {r["key"]: r for r in windows["gates"]}
     walls = {r["id"]: r for r in training["stages"]}
     require(len(signs) == len(windows["gates"]) and len(walls) == len(training["stages"]),
             "duplicate gate progress record")
+    if earned is not None:
+        expected = set(walls) - {"III01"}
+        for name in ("verified", "denials", "returns", "alternatives", "incomplete"):
+            require(set(earned[name]) <= expected, "unmatched earned gate")
+        require(earned["pending"] == sorted(expected - set(earned["verified"])), "incorrect pending walls")
     exceptions = {"II04": "shared opening available in 288", "II20": "guest circuit",
                   "Label2": "same threshold"}
     replayed, staged = [], []
@@ -169,6 +223,8 @@ def gate_progress(active, windows, training):
         if row.get("tournament"):
             require(key == "III01", "unexpected tournament gate")
             replayed.append(key)
+        elif earned is not None and earned_visit(row, wall, earned):
+            replayed.append(key)
         else:
             staged.append(key)
     require(not signs and not walls, "unmatched gate progress evidence")
@@ -176,7 +232,10 @@ def gate_progress(active, windows, training):
                 training_estimates=training["summary"], roster_scope=windows["scope"])
 
 
-def reconcile(paths, content, run=None, tournament=None, r2=False, recovery=None):
+def reconcile(paths, content, run=None, tournament=None, r2=False, recovery=None, earned=None, observer=None):
+    require(not observer or earned, "--observer needs --earned")
+    require(not earned or (r2 and content.resolve() == (ROOT / "userdata/content").resolve()),
+            "--earned needs --r2 and the mounted native content directory")
     paths = list(paths)
     reference = audit(paths, content)
     original = reference["records"]
@@ -215,7 +274,11 @@ def reconcile(paths, content, run=None, tournament=None, r2=False, recovery=None
         training = r2_training.audit(content)
         r2_training.compare(training, run)
         windows = r2_levels.audit(second, run.read_text(encoding="utf-8-sig").splitlines())
-        field_checks["progression"] = gate_progress(active, windows, training)
+        proof = earned_replay(earned, observer) if earned else None
+        field_checks["progression"] = gate_progress(active, windows, training, proof)
+        if proof:
+            field_checks["earned"] = {key: proof[key] for key in ("observer", "root", "runs", "pending")}
+            field_checks["earned"]["frames"] = sum(r["frames"] for r in proof["runs"].values())
         validate(original, active)
     for row in prompts["rows"]:
         row["owner"] = "R7" if row["kind"] == "Journal" else "R3"
@@ -268,12 +331,15 @@ def main(argv=None):
     parser.add_argument("--content", type=Path, default=ROOT / "userdata/content")
     parser.add_argument("--tournament", type=Path, help="private results.json from tests/tournament.py")
     parser.add_argument("--recovery", type=Path, help="private results.json from tests/tournament_recovery.py")
+    parser.add_argument("--earned", type=Path, help="replay a private earned.json from tests/earned_walls.py")
+    parser.add_argument("--observer", "--exe", type=Path, help="test binary that produced the earned proof")
     parser.add_argument("--r2", action="store_true", help="require field probes in the Windows log")
     parser.add_argument("--run", "--measurements", type=Path,
                         help="reference Windows log containing both routes, Journal and gate probes")
     args = parser.parse_args(argv)
     try:
-        report = reconcile(args.images, args.content, args.run, args.tournament, args.r2, args.recovery)
+        report = reconcile(args.images, args.content, args.run, args.tournament, args.r2, args.recovery,
+                           args.earned, args.observer)
         dest = export(report, ROOT / "checks")
     except Invalid as exc:
         parser.error(str(exc))

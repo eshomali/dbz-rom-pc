@@ -57,6 +57,19 @@ if(data.fields?.progression){
     if(r.game==="legacy2" && r.campaign_summary){
       return {...r,id:r.register,variant:r.id,...r.campaign_summary,state:r.evidence};
     }
+    if(r.earned){
+      const e=r.earned, c=e.crossing, d=e.denials[0];
+      const at=(entry,frame)=>data.fields.earned.runs[entry.run].directory+" at frame "+frame.toLocaleString("en-US");
+      const status=c?"Crossed in replay":d?"Refusal only":e.returns.length?"Return only":"No crossing";
+      const evidence=[];
+      if(c)evidence.push("Level "+c.level+" · "+c.xp.toLocaleString("en-US")+" XP · "+
+        c.position.join(", ")+" → "+c.end.join(", ")+" in "+at(c,c.crossing)+".");
+      if(d)evidence.push((d.reason==="level"?"Blocked below level "+d.required+" at level "+d.level:
+        "Blocked with another fighter")+" in "+at(d,d.push_frame)+".");
+      if(e.returns.length)evidence.push("Southbound return in "+at(e.returns[0],e.returns[0].crossing)+".");
+      if(!c)evidence.push("A northbound crossing still needs a replay.");
+      return {...r,id:r.register,variant:r.id,status,evidence:evidence.join(" "),state:r.state};
+    }
     const status=r.roster_windows?(r.register==="Label2"?"Shared display":
       r.register==="II20"?"Guest drills":"Guided roster measured"):r.tournament?"Played through":"Staged only";
     const evidence=r.roster_windows?Object.entries(r.roster_windows).map(([route,v])=>{
@@ -77,6 +90,8 @@ if(data.summary.r2){
   const n=data.summary.r2;
   el("scope").textContent="R2 · "+n.pending+" of "+n.records+" field records unresolved. "+
     n.native_gates_awaiting_earned_run+" of 26 native wall stages still need an earned-level run. "+
+    (data.fields.earned?"Native replay covers "+data.fields.earned.frames.toLocaleString("en-US")+
+      " frames across "+Object.keys(data.fields.earned.runs).length+" runs including branches. ":"")+
     "Door progression shows each result. Roster opportunities assume map access. "+data.scope;
 }
 el("totals").textContent=JSON.stringify(data.summary,null,2);
