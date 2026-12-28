@@ -54,6 +54,9 @@ const sections={
 };
 if(data.fields?.progression){
   sections["Door progression"]=data.active.filter(r=>r.category==="gate").map(r=>{
+    if(r.game==="legacy2" && r.campaign_summary){
+      return {...r,id:r.register,variant:r.id,...r.campaign_summary,state:r.evidence};
+    }
     const status=r.roster_windows?(r.register==="Label2"?"Shared display":
       r.register==="II20"?"Guest drills":"Guided roster measured"):r.tournament?"Played through":"Staged only";
     const evidence=r.roster_windows?Object.entries(r.roster_windows).map(([route,v])=>{

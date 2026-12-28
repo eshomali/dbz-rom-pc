@@ -98,7 +98,7 @@ def exploration(lines):
                           arrival=[u, v], facing=facing, leader=leader, form=form))
     summary = [re.fullmatch(r"R2 reachII (\d+) rooms (\d+) crossings (\d+) local actions", line)
                for line in lines if line.startswith("R2 reachII ")]
-    totals = [re.fullmatch(r"Checked field links \[131, 673\], (\d+) denied to this leader, 250 connecting rooms", line)
+    totals = [re.fullmatch(r"Checked field links \[131, 677\], (\d+) denied to this leader, 250 connecting rooms", line)
               for line in lines if line.startswith("Checked field links ")]
     require(len(summary) == len(totals) == 1 and summary[0] and totals[0], "missing II field summary")
     rooms, crossings, actions = map(int, summary[0].groups())
@@ -132,8 +132,7 @@ def integrate(rows, lines, custom=False):
                 f"unexpected II leader at {key}")
         mode = "wall and reload" if pair[0] == pair[1] else "passage"
         row.update(status=OPEN if custom else ADAPTED, field_runs=observed,
-                   evidence=f"R2 {mode} at {pair[0]}. Walked the final approach on cloned states. "
-                            "These runs do not establish first access from a story pad.")
+                   evidence=f"R2 {mode} at {pair[0]}. Walked the final approach on cloned states.")
     resolved = shared_trophy(lines, traces[288, 289])
     signs["II04"].update(status=ADAPTED if resolved and not custom else OPEN,
                          evidence=("The first visit requires Piccolo. The earned Gohan 50 gate opens at 288. "
@@ -144,5 +143,7 @@ def integrate(rows, lines, custom=False):
     result = dict(approaches=len(traces), runs=sum(map(len, traces.values())), custom=custom,
                   shared_trophy=resolved)
     if any(row["game"] == "legacy2" and row["category"] in ("area", "map") for row in rows):
+        from . import r2_visits
+        result["first_visits"] = r2_visits.integrate(lines, signs, ACTIONS, custom)
         result["layouts"] = layout_refs(rows)
     return result

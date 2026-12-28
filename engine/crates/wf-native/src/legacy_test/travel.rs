@@ -4,6 +4,11 @@ use super::*;
 mod ground;
 mod r2_first;
 mod r2_second;
+pub(super) fn guest_wait(w: &World, lab: &lab::Lab) {
+    if lab.pack.source.last().and_then(|v| v.get("travel")).is_some() {
+        r2_second::guest_wait(w);
+    }
+}
 pub(super) fn guest(w: &World, lab: &lab::Lab) {
     if lab
         .pack
@@ -532,6 +537,6 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
     }
     assert_eq!(transit, extras.len());
     assert_eq!(checked[0], 131);
-    assert_eq!(checked[1], if expanded { 673 } else { 0 }, "{checked:?}");
+    assert_eq!(checked[1], if expanded { 677 } else { 0 }, "{checked:?}");
     eprintln!("Checked field links {checked:?}, {blocked} denied to this leader, {transit} connecting rooms");
 }

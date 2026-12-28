@@ -191,6 +191,10 @@ pub(super) fn controls(routes: &mut passages::Routes) {
         (86, (160, 176), (160, 152), "ii.city"),
         (117, (304, 320), (256, 96), "ii.camp"),
         (186, (192, 104), (192, 72), "ii.south"),
+        // The Highlands objective and save pad are on the south bank.
+        // Its north path to the Goku wall otherwise requires arriving
+        // from the opposite side of that wall through Snow Pass.
+        (315, (360, 424), (416, 352), "ii.broadcast"),
     ] {
         for ((x, y), at) in [(a, b), (b, a)] {
             routes.links.push((

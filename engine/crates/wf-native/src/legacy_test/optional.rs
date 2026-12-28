@@ -187,6 +187,7 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
                 sim.fly(4,0);
                 Some(old)
             } else {None};
+            if id==404 { travel::guest_wait(sim.world(),lab); }
             if id==196 { travel::guest(sim.world(),lab); }
             if page == 3 && index < 4 {
                 // The Party order differs from the Journal's trophy order.

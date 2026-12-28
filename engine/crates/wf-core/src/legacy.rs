@@ -806,6 +806,16 @@ pub(crate) fn tick(w: &mut World) {
                         crate::field::warp_fade_slow(w, 4, 1, 1, x, y);
                         return;
                     }
+                    // The road into the cave needs Vegeta, then Goku. Keep a
+                    // legal party change on the same footprint, otherwise the
+                    // journey back to the pad strands Goku outside the road.
+                    // Rest and all other Flight entries still use a real pad.
+                    if matches!(change, Change::Leader(_)) && travel::passage(h.room)
+                        && h.room < optional::BASE {
+                        w.input[0] = Default::default();
+                        fade(w, change, h.room, h.hero);
+                        return;
+                    }
                     let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
                     let p = if row == 0 {
                         current(&w.story).map_or(lab.pads[room], |i| {

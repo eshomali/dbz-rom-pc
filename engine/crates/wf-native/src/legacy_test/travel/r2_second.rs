@@ -3,6 +3,7 @@
 use super::*;
 use wf_core::campaign::Fighter::Vegeta;
 use wf_core::legacy::travel::{markers, Marker};
+mod first_visits;
 
 fn room(n: usize) -> usize {
     if n != 7 {
@@ -229,6 +230,7 @@ fn basement(w: &World, goal: &str) {
 }
 
 pub(super) fn observe(w: &World, lab: &lab::Lab, goal: &str) {
+    first_visits::observe(w, goal);
     basement(w, goal);
     // These ten layouts retire before Revisit. Use the earned story state
     // while their inbound selectors are still live. Log the objective
@@ -450,7 +452,12 @@ pub(super) fn observe(w: &World, lab: &lab::Lab, goal: &str) {
     }
 }
 
+pub(super) fn guest_wait(w: &World) {
+    first_visits::guest(w, 48);
+}
+
 pub(super) fn guest(w: &World, lab: &lab::Lab) {
+    first_visits::guest(w, 50);
     assert!(!probe(w, 67, 67).locked);
     let mut old = w.clone();
     old.story
@@ -655,6 +662,8 @@ pub(super) fn explore(world: &World) {
         (300, 301),
         (300, 299),
         (299, 300),
+        (298, 299),
+        (299, 298),
         (309, 312),
         (312, 309),
     ] {
@@ -663,7 +672,7 @@ pub(super) fn explore(world: &World) {
             "missing walk {a}->{b}"
         );
     }
-    for id in [78, 86] {
+    for id in [78, 86, 315] {
         assert_eq!(
             passed
                 .iter()

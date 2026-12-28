@@ -237,6 +237,19 @@ def primary(image, content, lines, active, measured, travel, overridden):
                 evidence = (f"Walked the last approach from {origin} during {goal} on cloned story states. "
                             f"Checked arrival and the return marker. The branch retires after {until}. "
                             "A separate staged check used Flight to return to a save pad.")
+        if "room" in proof:
+            proof["first_visits"] = {
+                name: campaign["maps"]["first"][proof["room"]]
+                for name, campaign in measured["first_visits"].items()
+            }
+            if n == 7:
+                proof["present_street"] = {
+                    name: campaign["maps"]["first"][109]
+                    for name, campaign in measured["first_visits"].items()
+                }
+            evidence += " Full and Main area arrivals are recorded under first_visits."
+            if n == 103:
+                evidence += " Full visits the primary map. Main first reaches the later map after the credits."
         proof["kind"] = kind
         if n != 176:
             field = fields[n]
@@ -410,6 +423,8 @@ def integrate(image, content, run, active, measured, custom, travel):
                 "II variant collision mismatch")
         row = rows[key]
         row.update(status=OPEN if overridden else ADAPTED, variant=name + "_late",
+                   first_visits={label: run["maps"]["layout_visits"][name + "_late"]
+                                 for label, run in measured["first_visits"].items()},
                    source=f"area {n}, scene slot 2, predicate flag 68", state="after ii.training.end",
                    evidence=f"Checked both source slots and both loaded maps for area {n}. "
                             "The private walk and shot masks change only in area 103.",

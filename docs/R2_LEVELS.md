@@ -48,6 +48,10 @@ requires `5 * level * (level - 1)` total XP, including 12,250 for level 50.
 The audit uses guided milestones as a model of the source switches. It
 doesn't run the original scripts. The JSON retains each source minimum
 even when the guided campaign uses only a character check. First eligibility
-assumes the map is reachable. Testing approaches, crossings, returns,
-unavailable fighters, postgame reserves, the guest circuit and saved
-receipts requires separate field evidence.
+assumes the map is reachable. The [campaign field evidence](R2_II_FIRST.md)
+checks the actual routes, party changes, refusals and returns. For example,
+Gohan has enough XP for 205 during `ii.evacuate`, but the approach from
+215 needs `ii.track` complete. Future Trunks qualifies at `ii.wake`, but
+the first tested route into 250 uses the active stasis room at `ii.pod`.
+The first opportunity to take both Vegeta and Goku on the cave road is
+`ii.ball.1`. Separate staged checks in [R2](R2_II.md) cover saved receipts.

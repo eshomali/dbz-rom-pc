@@ -66,7 +66,8 @@ ONE_WAY = {(8, 14), (188, 191), (288, 289), (323, 324), (256, 257), (256, 259),
 # Keep the extra approaches separate from the 655 original row identities.
 APPROACHES = {(7, 16): "ii.training.end", (54, 52): "ii.return", (52, 54): "ii.return",
               (141, 142): "ii.evacuate", (142, 141): "ii.evacuate",
-              (143, 144): "ii.evacuate", (165, 167): "ii.gero"}
+              (143, 144): "ii.evacuate", (165, 167): "ii.gero",
+              (298, 299): "ii.absorb17", (299, 298): "ii.absorb17"}
 ISLANDS = ((299, 300), (300, 301), (301, 305), (309, 312))
 for a, b in ISLANDS:
     APPROACHES[a, b] = APPROACHES[b, a] = "ii.absorb17"
@@ -115,7 +116,7 @@ def passages(rows, seeds):
         pairs.update(((141, 142), (142, 141), (143, 144)))
     if {(167, 145), (167, 149)} <= pairs:
         pairs.add((165, 167))
-    for a, b in ISLANDS:
+    for a, b in ((298, 299), *ISLANDS):
         u, v = (305, 306) if a < 309 else (308, 309)
         if {(u, v), (v, u)} <= pairs:
             pairs.update(((a, b), (b, a)))

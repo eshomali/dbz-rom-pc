@@ -41,12 +41,15 @@ northern exit both remain reachable from there.
 | 1 → 19 | The two Pepper Town visits retain the guided time travel sequence. Neither offers this shortcut or a trip to Gohan's house. |
 | 7 ↔ 16 | The second layout supplies the missing entrance. Walk back out through 16's original exit. |
 | 10 ↔ 11 | Both directions use the foot of the steps at y=144. The source doorway at the top sat on four isolated walkable footprints. Players still pass the Gohan gate in 8 first. |
+| 13 → 22, 28 → 31 | Take Vegeta through the road. At the cave, pick Goku from Party. In a temporary II room, the change keeps the same footprint. Rest still returns to a save pad. |
 | 52 ↔ 57 | An added path from 54 and back opens after `ii.return`. |
 | 64 and 68 | Seven original entrances open after `ii.city`. The two apartment stairways in 78 and 86 have short steps across the blocked rows in both directions. |
 | 103 → 102 | Travel record 220 exactly repeats direct record 218 on both layouts. The player sees one exit. |
 | 142, 143 and 144 | After `ii.evacuate`, use the added path between 141 and 142. A short link joins 143 to 144, whose existing exit returns to 142. |
 | 167 | After `ii.gero`, an added entrance from 165 leads to the existing one-way exits to 145 and 149. |
+| 298 ↔ 299 | A short flight after `ii.absorb17` connects the island to the scripted flight chain while Vegeta’s wall in 310 is still present. No early access to the ball in 306. |
 | 299 ↔ 300 ↔ 301 ↔ 305 and 309 ↔ 312 | After `ii.absorb17`, use the island flight pads in either direction. These eight flights are separate from the 655 walking records. |
+| 315 | A short flight joins the south bank by the Highlands pad to the north bank leading to 317. It requires `ii.broadcast`. |
 
 The native area-object loop calls the condition routine at image offset
 `0x3f06` from `0xc332`. A zero condition returns true. The seven West City
@@ -84,13 +87,14 @@ The earlier variant stays out of that return path.
 ## Reading the checks
 
 The mounted graph uses 653 of the 655 primary travel records. The Windows
-test stages 673 thresholds separately from the walks. Starting with 56
-Revisit pads, it reaches 296 rooms with 651 distinct button crossings and
+test stages 677 thresholds separately from the walks. Starting with 56
+Revisit pads, it reaches 296 rooms with 655 distinct button crossings and
 15 local actions. Each new walk starts at a pad, a prior arrival or a local
 action. This test uses a cleared campaign and cloned states. Story checks
 separately test access on either side of each milestone and load all nine
 layouts before and after training. The uninterrupted campaign belongs to
-[8H](PRE_8H_REPAIR_PLAN.md).
+[8H](PRE_8H_REPAIR_PLAN.md). The [first-visit checks](R2_II_FIRST.md)
+independently walk from earned campaign pads on both itineraries.
 
 Each of the 327 primary area records and its map header has the same
 evidence category. The nine secondary headers are checked separately.
@@ -99,7 +103,7 @@ evidence category. The nine secondary headers are checked separately.
 | --- | --- |
 | 60 guided | Matching room numbers and measured visits for all 83 objectives. A detour with the same objective active does not count. |
 | 239 additional walked | The room was the origin or destination of a recorded walk. This count excludes guided rooms. |
-| 10 earlier layouts | A separate test walks the final approach on a copy of the earned story state. See below for the selection rules. |
+| 10 earlier layouts | Both campaigns reached them from an earned pad. The selector checks below also stage the last approach. |
 | 17 scripted | A verified scene call and installed layout. See the scope of the script checks above. |
 | 1 Flight | Area 176 has 14 flight objects and 13 script controls. The campaign uses its Flight menu. All 250 temporary rooms were tested for a safe return to a save pad. |
 
@@ -112,7 +116,8 @@ The ten earlier rooms cannot be selected after the credits. Each row below
 identifies the selector, the tested approach and the milestone that changes
 the destination. The tests use cloned states to walk the final approach,
 activate the door, check the landing footprint and confirm a usable return
-marker. They do not establish a continuous walk from a story pad.
+marker. The separate controller itineraries record pad-to-room paths
+for all ten before the replacement conditions take effect.
 
 | Original flag | Earlier approach | Tested during | After the change |
 | --- | --- | --- | --- |

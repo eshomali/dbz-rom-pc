@@ -115,6 +115,11 @@ const APPROACHES: &[Approach] = &[
     (142, (208, 440), 141, (120, 80), "ii.evacuate"),
     (143, (264, 168), 144, (264, 168), "ii.evacuate"),
     (165, (168, 136), 167, (168, 136), "ii.gero"),
+    // Reach the flight chain from the first island as soon as 17 is
+    // absorbed. The coast pad only unlocks after 18 and the wall in 310
+    // has already retired by then. This hop grants no visit to that pad.
+    (298, (256, 316), 299, (168, 128), "ii.absorb17"),
+    (299, (160, 124), 298, (264, 320), "ii.absorb17"),
     // Island flights use scripted takeoff, scene change, then landing.
     // Aim at the final walkable point, never the offscreen transfer frame.
     (299, (304, 364), 300, (232, 296), "ii.absorb17"),
@@ -227,7 +232,7 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
                     && pairs.contains(&(144, 142))
             }
             (165, 167) => pairs.contains(&(167, 145)) && pairs.contains(&(167, 149)),
-            (299..=301, _) | (305, 301) => {
+            (298..=301, _) | (305, 301) => {
                 pairs.contains(&(305, 306)) && pairs.contains(&(306, 305))
             }
             (309, 312) | (312, 309) => pairs.contains(&(308, 309)) && pairs.contains(&(309, 308)),

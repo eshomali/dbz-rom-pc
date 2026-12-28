@@ -62,6 +62,8 @@ class SecondEvidence(unittest.TestCase):
         self.assertNotIn(301, roots)
         _, roots = readiness_layers.passages([shore, back], [306])
         self.assertEqual([roots[i] for i in (299, 300, 301)], [[306]] * 3)
+        _, roots = readiness_layers.passages([shore, back], [298, 306])
+        self.assertEqual([roots[i] for i in (299, 300, 301)], [[298], [298], [306]])
         self.assertNotIn(312, roots)
 
     def test_island_landings_need_both_walks_and_the_final_point(self):
@@ -216,7 +218,7 @@ class SecondEvidence(unittest.TestCase):
         lines += [f"R2 walkII {102 + n % 204} 40 80 {n} 24 {102 + (n+1) % 204} 40 80 1 0 1"
                   for n in range(550)]
         tail = ["R2 reachII 260 rooms 551 crossings 1 local actions",
-                "Checked field links [131, 673], 9 denied to this leader, 250 connecting rooms",
+                "Checked field links [131, 677], 9 denied to this leader, 250 connecting rooms",
                 "R2 ridge 188->191 447 568 returned at ii.virus", "R2 ridge 188->192 451 752 returned at ii.gero"]
         evidence = r2_second.exploration(lines + tail)
         self.assertEqual((evidence["crossings"], evidence["denied"]), (551, 9))
