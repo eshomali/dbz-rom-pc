@@ -77,7 +77,7 @@ fn anchor(pack: &Campaign, goal: &Step) -> Result<Point, String> {
 
 // Choose a real strip of passable tiles. A scripted landing must never put
 // the player behind a solid wall or on top of a moving enemy.
-fn nearest(col: &MapCollision, (ax, ay): Point, run: i32, avoid: &[Point]) -> Result<Point, String> {
+pub(super) fn nearest(col: &MapCollision, (ax, ay): Point, run: i32, avoid: &[Point]) -> Result<Point, String> {
     let w = col.world_w / 8;
     let h = col.world_h / 8;
     if !(4..=256).contains(&w)
@@ -313,6 +313,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         );
     }
     let network = travel::install(pack, field, strings)?;
+    let outings = if extended { optional::install(field, strings)? } else { Vec::new() };
     field.lab = Some(Installed {
         samples: false,
         era_test: false,
@@ -321,7 +322,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         xp,
         start: pads[0],
         pads,
-        legacy: Some(Route { targets, rounds, extended, network }),
+        legacy: Some(Route { targets, rounds, extended, network, outings }),
     });
     Ok(())
 }

@@ -272,6 +272,14 @@ impl ScriptSet {
     fn load_event(&mut self, rom: &Rom, banks: &mut TextBanks, index: u16, header: u32) -> Event {
         let mut entries = BTreeMap::new();
         let mut work = vec![0u16];
+        // The two museum viewers return 2 + 3 * (item - first) at node 0. There is no
+        // static edge into their title, description and terminal triples.
+        let exhibits = match index {
+            519 => 25u16,
+            520 => 15,
+            _ => 0,
+        };
+        work.extend((0..exhibits).map(|i| 2 + 3 * i));
         let mut seen = BTreeSet::new();
         let mut dynamic = false;
         let mut max_seen = 0u16;

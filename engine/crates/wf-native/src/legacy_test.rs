@@ -13,6 +13,8 @@ use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 mod art;
 mod combat;
 mod economy;
+mod side_paths;
+mod optional;
 mod story;
 mod travel;
 
@@ -86,6 +88,10 @@ impl Run {
     }
     fn complete(&mut self, goal: &legacy::Step, lab: &lab::Lab) {
         travel::observe(self.world(), lab, goal.id);
+        if goal.id == legacy::second::EXIT && self.world().story.ledger().unwrap().quests.contains_key("ii.cooler") {
+            optional::probe(self, lab);
+        }
+        side_paths::before(self, goal, lab);
         let payment = economy::before(self, goal, lab);
         let hud = self.hud();
         let row = |i| legacy::flight(&self.world().story, hud.room, 4, i, hud.extended).get(4).copied();
@@ -144,6 +150,7 @@ impl Run {
         }
         levels(self.world(), "out");
         economy::after(self, goal, payment);
+        side_paths::after(self, goal, lab);
         let s = &self.world().story;
         if matches!(goal.id, "i.frieza.final" | legacy::second::EXIT) {
             let book = s.ledger().unwrap();
@@ -513,10 +520,12 @@ pub(super) fn deferred(app: App, lab: &lab::Lab) {
             break;
         }
     }
+    optional::probe(&mut sim, lab);
     let book = sim.world().story.ledger().unwrap();
     assert_eq!(book.quests.len(), legacy::all_steps().count());
     assert!(book.quests.values().all(|q| *q == wf_core::campaign::Quest::Complete));
     assert_eq!(trips, 10);
+    side_paths::finished(sim.world());
     travel::check(sim.world(), lab);
     eprintln!(
         "Revisited {trips} paths, {wins} field fights, {} total tasks",

@@ -34,6 +34,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8F** — [Check earned levels and doors](docs/PHASE_8F.md). New Trilogy saves earn combat and training XP. Objectives show individual and team bonuses. The guide covers the five playable Legacy II level gates, reserve help after the credits, shop prices and the first level-65 door in Buu’s Fury.
 
+**Phase 8G** — [Open the Journal](docs/PHASE_8G.md) in Legacy II or on a postgame revisit with **Backspace → Up → X**. Track 25 Golden Capsules, seven rescues, three sparring rounds and four trophies. Hercule has a guest circuit and a level-50 finale. The guide explains adapted content and how to save partial progress.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

@@ -509,7 +509,17 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             h.s.last_fade = n as i32;
             block(h.s, Pending::Fade)
         }
-        0x7f => done(h.w.story.supply(arg(a, 0))),
+        0x7f => {
+            let item = arg(a, 0);
+            // Only the two curators skip exhibits already on display.
+            // A spare copy must not advance the gallery's packed count.
+            let displayed = match c.script {
+                ScriptKey::Node { event: 170, node: 5 } if (43..=67).contains(&item) => h.w.story.flag(item + 173),
+                ScriptKey::Node { event: 189, node: 5 } if (68..=82).contains(&item) => h.w.story.flag(item + 174),
+                _ => false,
+            };
+            done(if displayed && wf_core::legacy::third::active(h.w) { 0 } else { h.w.story.supply(item) })
+        }
         0x80 => {
             add_supply_u8(h.w, arg(a, 0), 1, true);
             h.s.present.push(Present::ItemGet { item: arg(a, 0), equipment: false });
@@ -824,6 +834,15 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             let v = arg(a, 2).clamp(0, if cnt >= 31 { i32::MAX } else { (1 << cnt) - 1 });
             for k in 0..cnt {
                 h.w.story.set_flag(first + k, v >> k & 1 == 1);
+            }
+            // Event 189 jumps straight to the shared lesson if its last
+            // donation completes both galleries, skipping its own flag.
+            if (first, cnt, v) == (346, 4, 15)
+                && matches!(c.script, ScriptKey::Node { event: 189, node: 5 })
+                && wf_core::legacy::third::active(h.w)
+                && (242..=256).all(|f| h.w.story.flag(f))
+            {
+                h.w.story.set_flag(257, true);
             }
             unit()
         }

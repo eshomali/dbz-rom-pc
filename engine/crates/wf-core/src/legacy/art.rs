@@ -78,9 +78,13 @@ pub(crate) fn body<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, u16, boo
     if p.candy_def || w.field.as_ref()?.area.world != super::WORLD || !super::enabled(&w.data) {
         return None;
     }
-    let index = look(&w.story, p.form)?;
+    let area = w.field.as_ref()?.area.area;
+    let guest = super::optional::guest((area - 1) as usize);
+    let index = if guest { 129 } else { look(&w.story, p.form)? };
     let sprite = w.data.sprite(index)?;
-    let raw = if index >= 1000 {
+    let raw = if guest {
+        if matches!(p.ap.raw, 2 | 3) { 2 } else { 1 }
+    } else if index >= 1000 {
         // The mallet and swapped body are actor sets. Borrow a stride for
         // dashing, a full swing for each combo hit and a flinch on knockback.
         match p.ap.raw {

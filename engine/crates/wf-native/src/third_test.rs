@@ -1,5 +1,6 @@
 //! Private-content integration checks. Start from a real III slot, then
 //! exercise individual native events. These are not a timed longplay.
+mod exhibits;
 mod gates;
 
 use super::{default_args, lab, load_packs};
@@ -143,7 +144,7 @@ fn play_third() {
     a.story_launch = Some(Some(0));
     lab::configure(&mut a).unwrap();
     let lab = a.profile.lab.as_ref().unwrap();
-    let packs = load_packs(&a).unwrap();
+    let mut packs = load_packs(&a).unwrap();
     let old = if let Some(file) = std::env::var_os("WF_THIRD_TEST_SLOT") {
         std::fs::read(file).unwrap()
     } else {
@@ -325,6 +326,7 @@ fn play_third() {
         } else {
             stock = launcher::story_sim(&packs, &[], None, a.seed).unwrap();
             gates::classic(&mut stock);
+            exhibits::classic(&mut stock);
             &mut stock
         };
         let w = &mut run.session.world;
@@ -380,6 +382,7 @@ fn play_third() {
         run.session.world.saves.pending = Some(Boot::Continue { slot: 0, chosen });
         advance(run, 0, 155);
         assert!(third::at_gate(run.world()));
+        exhibits::check(run, &mut packs, lab);
         press(run, SELECT);
         advance(run, 0, 150);
         assert_eq!(legacy::hud(run.world()).unwrap().room, 0);

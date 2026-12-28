@@ -303,6 +303,9 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
             continue;
         }
         let room = area as usize - 1;
+        if legacy::optional::is_field(room) {
+            continue; // Journal fields are checked in optional::probe.
+        }
         let mut view = legacy::hud(world).unwrap();
         view.room = room;
         let links = legacy::travel::markers(world, &view).collect::<Vec<_>>();

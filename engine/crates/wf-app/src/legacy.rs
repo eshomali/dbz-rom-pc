@@ -1,7 +1,7 @@
 //! Objective markers and the field travel menu use the same coordinates
 //! and key state as the campaign, at the renderer's native pixel size.
 use wf_core::{
-    legacy::{self, Panel},
+    legacy::{self, optional, Panel},
     world::World,
 };
 use wf_render::font::{draw_text, fill_rect, text_width};
@@ -36,14 +36,15 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
     let top = if hy > height - 31 { 28 } else { height - 18 };
     if let Panel::Flight { row, choice } = info.panel {
         let options = legacy::flight(&world.story, info.room, row, choice, info.extended);
-        let size = 43 + 17 * options.len() as i32;
+        let spacing = if options.len() == 7 { 16 } else { 17 };
+        let size = 43 + spacing * options.len() as i32;
         let (x, y) = (width / 2 - 110, (height - size) / 2);
         frame(fb, x, y, 220, size, ICE);
         text(fb, x + 9, y + 8, "FLIGHT", GOLD);
         let chapter = if post { "III  Revisit" } else { legacy::CHAPTERS[legacy::chapter(&world.story)] };
         text(fb, x + 211 - text_width(chapter), y + 8, chapter, ICE);
         for (i, entry) in options.iter().enumerate() {
-            let line = y + 22 + i as i32 * 17;
+            let line = y + 22 + i as i32 * spacing;
             let active = i == row;
             block(fb, x + 5, line, 210, 16, if active { FOCUS } else { INK });
             if active {
@@ -63,12 +64,96 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
                 if entry.count > 0 { PAPER } else { 0xff8a98ab },
             );
         }
-        let footer = if row == 5 {
+        let footer = if options[row].name == "Shop" {
             format!("{} Z    X BUY    Z BACK", world.story.zenie)
         } else {
             "ARROWS  PICK    X  GO    Z  BACK".into()
         };
         text(fb, x + 10, y + size - 15, &footer, PAPER);
+        return;
+    }
+    if let Panel::Journal { page, index } = info.panel {
+        let (x, y) = (width / 2 - 111, height / 2 - 73);
+        let item = optional::journal(&world.story, page, index);
+        frame(fb, x, y, 222, 145, GOLD);
+        text(fb, x + 10, y + 9, "JOURNAL", GOLD);
+        text(fb, x + 211 - text_width(&item.progress), y + 9, &item.progress, ICE);
+        block(fb, x + 5, y + 22, 212, 16, FOCUS);
+        let tab = format!("<  {}  >", optional::PAGES[page]);
+        text(fb, width / 2 - text_width(&tab) / 2, y + 26, &tab, PAPER);
+        for i in 0..3 {
+            let idx = (index + item.count + i - 1) % item.count;
+            let stop = optional::journal(&world.story, page, idx);
+            let active = i == 1;
+            let line = y + 41 + i as i32 * 17;
+            block(fb, x + 5, line, 212, 16, if active { FOCUS } else { INK });
+            let color = match stop.locked {
+                Some("Complete") => ICE,
+                Some(_) => 0xff9bacbf,
+                None if active => GOLD,
+                _ => PAPER,
+            };
+            if active { block(fb, x + 5, line, 3, 16, GOLD); }
+            let mark = if stop.locked == Some("Complete") { "OK".into() } else { format!("{:02}", idx + 1) };
+            text(fb, x + 12, line + 4, &mark, color);
+            text(fb, x + 34, line + 4, stop.title, color);
+        }
+        let hint = item.locked.map_or_else(|| format!("X  Travel to area {:03}", item.map), str::to_owned);
+        text(fb, x + 10, y + 99, &hint, GOLD);
+        let counter = format!("{}/{}", index + 1, item.count);
+        text(fb, x + 211 - text_width(&counter), y + 99, &counter, ICE);
+        block(fb, x + 8, y + 117, 206, 1, FOCUS);
+        text(fb, x + 10, y + 127, "LT/RT PAGE   UP/DN PICK   Z BACK", PAPER);
+        return;
+    }
+    if optional::is_field(info.room) {
+        use wf_core::input::{UP, DOWN, LEFT, RIGHT};
+        let item = optional::outing(&world.story, info.room);
+        let x = width / 2 - 111;
+        let y = if hy > height - 58 { 28 } else { height - 53 };
+        if optional::guest(info.room) {
+            // The neutral field still owns the party record. Hide its unrelated
+            // HP and stat-point indicator while the guest is under control.
+            frame(fb, 5, 4, 108, 20, GOLD);
+            text(fb, 13, 10, &item.progress, PAPER);
+        }
+        if info.panel == Panel::Found {
+            frame(fb, x, y, 222, 48, GOLD);
+            text(fb, x + 8, y + 6, item.title, GOLD);
+            text(fb, x + 161, y + 6, "X  FINISH", ICE);
+            for (n, line) in item.result.lines().enumerate() {
+                text(fb, x + 8, y + 21 + n as i32 * 10, line, PAPER);
+            }
+        } else if let Panel::Drill { step, since } = info.panel {
+            frame(fb, x, y, 222, 48, ICE);
+            text(fb, x + 8, y + 6, item.title, GOLD);
+            text(fb, x + 165, y + 6, "Z  STOP", ICE);
+            for (i, &key) in optional::sequence(item.id).iter().enumerate() {
+                let label = match key { UP => "UP", DOWN => "DN", LEFT => "LT", RIGHT => "RT", _ => "X" };
+                let pos = x + 8 + i as i32 * 30;
+                block(fb, pos, y + 19, 26, 15, if i == step { GOLD } else { INK });
+                text(fb, pos + 7, y + 23, label, if i < step { ICE } else if i == step { INK } else { PAPER });
+            }
+            let left = optional::BEAT.saturating_sub(world.frame.wrapping_sub(since));
+            block(fb, x + 8, y + 39, (206 * left / optional::BEAT) as i32, 3, ICE);
+        } else {
+            let (ax, ay) = info.at.unwrap();
+            let (mx, my) = (ax + 7 - vx, (ay - vy - 14).max(9));
+            for (i, r) in [3, 5, 6, 6, 6, 6, 5, 3].iter().enumerate() {
+                block(fb, mx - r, my - 8 + i as i32 * 2, r * 2, 2, INK);
+                block(fb, mx - r + 1, my - 8 + i as i32 * 2, r * 2 - 2, 2, if i < 4 { GOLD } else { PAPER });
+            }
+            block(fb, mx - 5, my - 1, 10, 2, INK);
+            let note = if !info.near { "Walk to the marker" }
+                else if optional::sequence(item.id).is_empty() { "X  Inspect" } else { "X  Start drill" };
+            frame(fb, x, y + 13, 222, 35, ICE);
+            text(fb, x + 8, y + 19, item.title, GOLD);
+            if !optional::guest(info.room) && text_width(item.title) + text_width(&item.progress) < 202 {
+                text(fb, x + 213 - text_width(&item.progress), y + 19, &item.progress, ICE);
+            }
+            text(fb, x + 8, y + 33, note, PAPER);
+            text(fb, x + 154, y + 33, "Z  CANCEL", PAPER);
+        }
         return;
     }
     if info.panel == Panel::Talk {

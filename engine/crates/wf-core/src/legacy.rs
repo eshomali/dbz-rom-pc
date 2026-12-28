@@ -5,6 +5,7 @@ pub mod balance;
 pub mod combat;
 mod install;
 mod journey;
+pub mod optional;
 mod route;
 pub mod second;
 pub mod third;
@@ -69,6 +70,7 @@ struct Target {
 pub struct Route {
     targets: Vec<Target>,
     rounds: Vec<Target>,
+    outings: Vec<Target>,
     network: travel::Network,
     extended: bool,
 }
@@ -80,6 +82,8 @@ pub enum Change {
     Rest,
     Fly,
     Side(usize),
+    Journal,
+    Claim(usize),
     Resume,
     Begin,
     Leader(usize),
@@ -96,6 +100,9 @@ pub enum Panel {
         row: usize,
         choice: usize,
     },
+    Journal { page: usize, index: usize },
+    Drill { step: usize, since: u32 },
+    Found,
     Fade(Change),
 }
 pub fn enabled(d: &GameData) -> bool {
@@ -271,6 +278,8 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     let two = eras::has(s, second::JOURNEY);
     let third = eras::has(s, eras::SECOND);
     if !safe(s)
+        || optional::is_field(room)
+        || !optional::valid(s)
         || !eras::has(s, eras::START)
         || (!third && !s.valid_party())
         || s.chars.len() != 10 + usize::from(done(s, "ii.home"))
@@ -490,6 +499,8 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
                 activate(s, steps().count());
             }
         }
+        Change::Journal => {}
+        Change::Claim(index) => optional::claim(w, index, from, to),
         Change::Leader(id) => journey::choose(s, id),
         Change::Buy(item) => journey::buy(s, item),
         Change::Rest => heal(s),
@@ -630,6 +641,9 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         }
         rows.push(shop);
     }
+    if extended && base != 0 {
+        rows.push(option(rows.len(), "Journal", &[("Collections", Change::Journal, room)]));
+    }
     rows
 }
 pub struct Hud {
@@ -655,9 +669,12 @@ pub fn hud(w: &World) -> Option<Hud> {
     let focus = current(&w.story);
     let route = lab.legacy.as_ref()?;
     let goal = focus.and_then(|i| all_steps().nth(i));
-    let at = focus
-        .filter(|_| goal.is_some_and(|q| q.room == room))
-        .map(|i| route.targets[i].at);
+    let at = if optional::is_field(room) {
+        Some(route.outings.get(room - optional::BASE)?.at)
+    } else {
+        focus.filter(|_| goal.is_some_and(|q| q.room == room))
+        .map(|i| route.targets[i].at)
+    };
     let a = &w.pl_ref(w.player_idx(0)?).a;
     let hero = (a.x >> 8, a.y >> 8);
     let pad = if travel::passage(room) { (-1024, -1024) } else { *lab.pads.get(room)? };
@@ -713,6 +730,9 @@ pub(crate) fn tick(w: &mut World) {
     if combat::advance(w) {
         return;
     }
+    if optional::tick(w) {
+        return;
+    }
     let k = w.input[0].pressed;
     if k == 0 && w.field.as_ref().is_some_and(|f| f.journey == Panel::Closed) {
         return;
@@ -731,6 +751,7 @@ pub(crate) fn tick(w: &mut World) {
     let prev = h.panel;
     let mut panel = prev;
     match prev {
+        Panel::Journal { .. } | Panel::Found | Panel::Drill { .. } => return,
         Panel::Closed if h.won && k & input::A != 0 => {
             advance(w, &h);
             return;
@@ -766,6 +787,11 @@ pub(crate) fn tick(w: &mut World) {
                 };
             } else if k & input::A != 0 {
                 if let Some((change, room)) = opt.travel {
+                    if change == Change::Journal {
+                        w.field.as_mut().unwrap().journey = Panel::Journal { page: 0, index: 0 };
+                        w.input[0] = Default::default();
+                        return;
+                    }
                     if change == Change::Home {
                         w.input[0] = Default::default();
                         w.field.as_mut().unwrap().journey = Panel::Fade(change);

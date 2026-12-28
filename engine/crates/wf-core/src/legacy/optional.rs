@@ -1,0 +1,423 @@
+//! Journal outings. The persistent ID is the II event flag (or a local
+//! drill ID), never a map index. Alternate versions of a map cannot pay twice.
+use super::*;
+use crate::{
+    campaign::Fighter::{self, *},
+    fieldcontent::{AreaDef, FieldData, Song},
+    input::{A, B, DOWN, LEFT, RIGHT, UP},
+};
+
+pub(super) const BASE: usize = 600;
+pub const PAGES: &[&str] = &[
+    "37   Golden Capsules",
+    "38   Missing Namekians",
+    "Sparring",
+    "Trophies + Hercule",
+];
+const START: [usize; 5] = [0, 30, 39, 42, 52];
+
+struct Stop(u16, usize, Point, &'static str);
+const STOPS: &[Stop] = &[
+    Stop(206, 149, (208, 112), "Meet the researcher"),
+    Stop(33, 65, (296, 1200), "Collect an autograph"),
+    Stop(134, 279, (144, 176), "Meet the angler"),
+    Stop(56, 80, (104, 128), "Pick up the bait"),
+    Stop(218, 65, (376, 296), "Trade the autograph"),
+    Stop(219, 279, (144, 176), "Trade the bait"),
+    Stop(220, 130, (64, 224), "The southern trail"),
+    Stop(221, 120, (80, 320), "A local tip"),
+    Stop(222, 229, (96, 480), "Ice shelf"),
+    Stop(223, 112, (272, 648), "Warlord camp"),
+    Stop(224, 102, (1256, 280), "Far eastern path"),
+    Stop(225, 275, (472, 536), "Beyond the outskirts"),
+    Stop(226, 204, (280, 56), "North ledge"),
+    Stop(227, 190, (128, 304), "South island"),
+    Stop(228, 205, (288, 304), "Lower pass"),
+    Stop(229, 293, (936, 208), "East of town"),
+    Stop(230, 65, (56, 232), "West City"),
+    Stop(231, 96, (440, 144), "Jungle approach"),
+    Stop(232, 202, (244, 256), "Rocky pass"),
+    Stop(233, 79, (128, 248), "City lane"),
+    Stop(234, 310, (88, 504), "Island trail"),
+    Stop(235, 286, (136, 104), "Gingertown approach"),
+    Stop(236, 25, (200, 336), "Near home"),
+    Stop(237, 178, (164, 112), "Island approach"),
+    Stop(238, 246, (128, 256), "Mountain foot"),
+    Stop(239, 237, (112, 272), "High trail"),
+    Stop(240, 244, (328, 280), "Mountain path"),
+    Stop(241, 23, (256, 392), "Southern woods"),
+    Stop(242, 99, (224, 328), "Jungle"),
+    Stop(1, 149, (208, 112), "Return all 25"),
+    Stop(211, 145, (216, 216), "Visit Capsule lobby"),
+    Stop(291, 261, (408, 216), "Lookout approach"),
+    Stop(292, 89, (120, 184), "City center"),
+    Stop(293, 96, (304, 176), "Jungle approach"),
+    Stop(294, 55, (208, 216), "Landing site trail"),
+    Stop(295, 311, (152, 176), "Island path"),
+    Stop(296, 213, (168, 136), "Northern path"),
+    Stop(297, 30, (240, 136), "Forest path"),
+    Stop(298, 166, (336, 264), "Send everyone home"),
+    Stop(212, 175, (128, 136), "Ring 1   Footwork"),
+    Stop(213, 175, (128, 136), "Ring 2   Counter"),
+    Stop(214, 175, (128, 136), "Ring 3   Combination"),
+    Stop(302, 292, (280, 256), "Gohan trophy"),
+    Stop(303, 174, (156, 96), "Piccolo trophy"),
+    Stop(305, 110, (144, 80), "Trunks trophy"),
+    Stop(306, 232, (248, 80), "Vegeta trophy"),
+    Stop(400, 175, (128, 136), "Hercule   Warm up"),
+    Stop(401, 175, (128, 136), "Hercule   Sidestep"),
+    Stop(402, 175, (128, 136), "Hercule   Feint"),
+    Stop(403, 175, (128, 136), "Hercule   Rush"),
+    Stop(404, 175, (128, 136), "Hercule   Final round"),
+    Stop(196, 67, (280, 592), "Hercule   The finale"),
+];
+
+pub fn maps() -> impl Iterator<Item = String> {
+    STOPS.iter().map(|p| format!("l2_{:03}", p.1))
+}
+
+pub(super) fn install(field: &mut FieldData, strings: &mut Vec<Vec<u16>>) -> Result<Vec<Target>, String> {
+    let mut targets = vec![];
+    for (i, (stop, map)) in STOPS.iter().zip(maps()).enumerate() {
+        let area = (BASE + i + 1) as i32;
+        let name_id = strings.len() as i64;
+        strings.push(stop.3.encode_utf16().collect());
+        field.areas.insert(
+            (WORLD, area),
+            AreaDef {
+                world: WORLD,
+                area,
+                key: format!("ii.journal.{}", stop.0),
+                name: Some(stop.3.into()),
+                maps: vec![map],
+                variant_selector: 0,
+                name_id,
+                banner: stop.3.into(),
+                on_enter: None,
+                on_leave: None,
+                song: Song::None,
+                combat: false,
+                objects: vec![],
+                rom: 0,
+            },
+        );
+        let map = field
+            .area(WORLD, area)
+            .and_then(|a| field.map_of(a, 1))
+            .ok_or_else(|| format!("Missing journal map {}", stop.1))?;
+        let col = field.collision(map);
+        let (at, stride) = [9, 7, 5, 4]
+            .into_iter()
+            .find_map(|r| install::nearest(&col, stop.2, r, &[]).ok().map(|at| (at, r * 8)))
+            .ok_or_else(|| format!("No walkable journal approach for {}", stop.0))?;
+        targets.push(Target {
+            at,
+            landing: (at.0 - stride, at.1),
+        });
+    }
+    Ok(targets)
+}
+pub fn is_field(room: usize) -> bool {
+    (BASE..BASE + STOPS.len()).contains(&room)
+}
+pub fn guest(room: usize) -> bool {
+    is_field(room) && room >= BASE + START[3] + 4
+}
+fn receipt(id: u16) -> String {
+    format!("optional.{id}")
+}
+fn has(s: &Story, id: u16) -> bool {
+    s.ledger().is_some_and(|l| l.rewards.contains(&receipt(id)))
+}
+fn total(s: &Story, marks: std::ops::RangeInclusive<u16>) -> usize {
+    marks.filter(|&id| has(s, id)).count()
+}
+fn trophies(s: &Story) -> usize {
+    [302, 303, 305, 306].into_iter().filter(|&id| has(s, id)).count()
+}
+fn guest_level(s: &Story) -> usize {
+    40 + total(s, 400..=404) * 2
+}
+fn fighter(id: u16) -> Option<Fighter> {
+    Some(match id {
+        302 => Gohan,
+        303 => Piccolo,
+        305 => FutureTrunks,
+        306 => Vegeta,
+        _ => return None,
+    })
+}
+
+// Required durable facts, independent of the leader at save time.
+fn needs(s: &Story, id: u16) -> Option<&'static str> {
+    let yes = |flag| has(s, flag);
+    Some(match id {
+        206 if !done(s, "ii.city") => "Reach West City",
+        33 | 134 | 56 | 218..=242 | 1 if !yes(206) => "Meet the researcher first",
+        56 if !yes(134) => "Speak to the angler first",
+        134 | 56 | 219 | 225 | 229 | 235 if !done(s, "ii.imperfect") => "Reach Gingertown first",
+        220..=224 | 242 if !done(s, "ii.cargo") => "Recover the cargo first",
+        226..=228 | 232 | 234 | 237 if !done(s, "ii.south") => "Travel south first",
+        238..=240 if !done(s, "ii.trail") => "Follow the mountain trail",
+        218 if !yes(33) => "Bring the autograph",
+        219 if !yes(56) => "Bring the bait",
+        1 if total(s, 218..=242) != 25 => "Find all 25 capsules",
+        211 if !done(s, "ii.perfect") => "Resolve the Cell encounter",
+        291..=298 if !yes(211) => "Visit Capsule lobby first",
+        298 if total(s, 291..=297) != 7 => "Find all seven Namekians",
+        212 if !done(s, "ii.gravity") => "Complete gravity training",
+        213 | 214 if !yes(id - 1) => "Win the previous round",
+        302 | 303 | 305 | 306 if !done(s, "ii.report") => "Finish the future story",
+        400 if trophies(s) != 4 => "Earn all four trophies",
+        401..=404 if !yes(id - 1) => "Clear the previous drill",
+        196 if guest_level(s) < 50 => "Hercule needs level 50",
+        _ => {
+            if let Some(who) = fighter(id) {
+                if !s.ledger().is_some_and(|l| l.roster.contains_key(&who))
+                    || s.chars.get(who.slot()).is_none_or(|c| c.rec.level < 50)
+                {
+                    return Some("Need Lv 50 - try sparring");
+                }
+            }
+            return None;
+        }
+    })
+}
+pub(super) fn valid(s: &Story) -> bool {
+    let Some(l) = s.ledger() else { return false };
+    l.rewards
+        .iter()
+        .filter_map(|key| key.strip_prefix("optional."))
+        .all(|key| {
+            eras::has(s, second::JOURNEY)
+                && key.parse::<u16>().is_ok_and(|id| {
+                    key == id.to_string() && STOPS.iter().any(|p| p.0 == id) && needs(s, id).is_none()
+                })
+        })
+}
+// Old saves can have no battles left and a reserve below the trophy
+// threshold. Practice pays only the remaining shortfall, never a second
+// round prize. The normal route closes the ring after three wins.
+const CONTENDERS: [Fighter; 4] = [Gohan, Piccolo, FutureTrunks, Vegeta];
+fn practice(s: &Story, id: u16) -> bool {
+    id == 214
+        && has(s, 214)
+        && done(s, "ii.report")
+        && CONTENDERS
+            .into_iter()
+            .any(|who| s.chars.get(who.slot()).is_some_and(|c| c.rec.level < 50))
+}
+fn blocked(s: &Story, id: u16) -> Option<&'static str> {
+    if has(s, id) && !practice(s, id) {
+        return Some("Complete");
+    }
+    if confined(s) || journey::future(s) {
+        return Some("Return to the present first");
+    }
+    if let Some(reason) = needs(s, id) {
+        return Some(reason);
+    }
+    if fighter(id).is_some_and(|who| !eras::has(s, eras::SECOND) && s.current != who.slot() as i32) {
+        return Some("Select this fighter in Party");
+    }
+    None
+}
+pub struct Entry {
+    pub id: u16,
+    pub map: usize,
+    pub title: &'static str,
+    pub locked: Option<&'static str>,
+    pub progress: String,
+    pub count: usize,
+    pub result: &'static str,
+}
+fn entry(s: &Story, n: usize, page: usize) -> Entry {
+    let &Stop(id, map, _, title) = &STOPS[n];
+    let title = if practice(s, id) { "Extra practice" } else { title };
+    let result = match id {
+        214 if practice(s, id) => "Up to 500 XP per contender\nbelow Lv 50. No repeat prize.",
+        206 => "Find 25 Golden Capsules.\nThree come from local people.",
+        33 => "Take the autograph to the fan.",
+        134 => "The angler needs fresh bait.",
+        56 => "Return to the angler with bait.",
+        218 | 219 => "Trade complete. Capsule found!",
+        1 => "Golden Capsule earned!   +250 Z\nLand near journal targets.",
+        211 => "Seven friends are stranded.\nMark their trails in the journal.",
+        291..=297 => "Another friend is safe.",
+        298 => "All seven are aboard!   +250 Z\nTheir ship heads to New Namek.",
+        212..=214 => "Round won!   +500 XP per fighter\nGohan earns 3 stat points.",
+        302 | 303 | 305 | 306 if trophies(s) == 3 => "Four trophies! Hercule joins\nat Lv 40 for his own circuit.",
+        302 | 303 | 305 | 306 => "Trophy earned. Four unlock\nHercule's training circuit.",
+        400..=404 => "Hercule gains two levels!",
+        196 => "The crowd cheers. This time he\nshares the victory.    +500 Z",
+        _ => "Golden Capsule found!",
+    };
+    let progress = match page {
+        0 => format!("{}/25 capsules", total(s, 218..=242)),
+        1 => format!("{}/7 rescued", total(s, 291..=297)),
+        2 => format!("{}/3 rounds", total(s, 212..=214)),
+        _ if trophies(s) < 4 => format!("{}/4 trophies", trophies(s)),
+        _ => format!("Hercule Lv {}", guest_level(s)),
+    };
+    Entry {
+        id,
+        map,
+        title,
+        locked: blocked(s, id),
+        progress,
+        count: START[page + 1] - START[page],
+        result,
+    }
+}
+pub fn journal(s: &Story, page: usize, index: usize) -> Entry {
+    entry(s, START[page] + index, page)
+}
+pub fn outing(s: &Story, room: usize) -> Entry {
+    let n = room - BASE;
+    entry(s, n, START.partition_point(|&k| k <= n) - 1)
+}
+
+pub fn sequence(id: u16) -> &'static [u16] {
+    match id {
+        212 => &[LEFT, RIGHT, A],
+        213 => &[UP, LEFT, DOWN, A],
+        214 => &[DOWN, RIGHT, A, UP, A],
+        400 => &[RIGHT, LEFT, A],
+        401 => &[UP, DOWN, LEFT, A],
+        402 => &[LEFT, UP, RIGHT, DOWN, A],
+        403 => &[RIGHT, A, LEFT, A, UP, A],
+        404 => &[DOWN, LEFT, UP, RIGHT, A, UP, A],
+        _ => &[],
+    }
+}
+fn home(s: &Story) -> usize {
+    current(s).and_then(|i| all_steps().nth(i)).map_or(0, |q| q.room)
+}
+pub(super) fn claim(w: &mut World, index: usize, from: AreaId, to: AreaId) {
+    let Some(stop) = STOPS.get(index) else { return };
+    let s = &mut w.story;
+    let id = stop.0;
+    if from.area != (BASE + index + 1) as i32 || to.area != (home(s) + 1) as i32 || blocked(s, id).is_some() {
+        return;
+    }
+    if practice(s, id) {
+        let curve = w.data.curve();
+        let Some(limit) = curve.at(50) else { return };
+        for who in CONTENDERS {
+            let slot = who.slot();
+            let r = &mut s.chars[slot].rec;
+            if r.xp < limit {
+                let template = w.data.chars.iter().find(|c| c.index == slot as i32);
+                curve.award(r, 500.min(limit - r.xp), template, &mut w.rng);
+            }
+        }
+        return;
+    }
+    if !s.ledger_mut().unwrap().rewards.insert(receipt(id)) {
+        return;
+    }
+    match id {
+        1 | 298 => s.add_zenie(250),
+        196 => s.add_zenie(500),
+        212..=214 => {
+            balance::grant(s, "optional.spar", &w.data, &mut w.rng);
+            s.chars[Gohan.slot()].rec.points += 3;
+        }
+        _ => {}
+    }
+}
+
+pub const BEAT: u32 = 120;
+pub(super) fn tick(w: &mut World) -> bool {
+    let Some(f) = w.field.as_ref() else { return false };
+    if f.area.world != WORLD
+        || (!is_field((f.area.area - 1) as usize) && !matches!(f.journey, Panel::Journal { .. }))
+    {
+        return false;
+    }
+    let Some(h) = hud(w) else { return false };
+    let k = w.input[0].pressed;
+    let prev = w.input[0];
+    w.input[0] = Default::default();
+    let mut panel = h.panel;
+    let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
+    if let Panel::Journal { page, index } = h.panel {
+        let n = START[page] + index;
+        let count = START[page + 1] - START[page];
+        if k & (B | input::SELECT) != 0 {
+            panel = Panel::Closed
+        } else if k & (LEFT | RIGHT) != 0 {
+            let len = PAGES.len();
+            panel = Panel::Journal {
+                page: (page + if k & LEFT != 0 { len - 1 } else { 1 }) % len,
+                index: 0,
+            };
+        } else if k & (UP | DOWN) != 0 {
+            panel = Panel::Journal {
+                page,
+                index: (index + if k & UP != 0 { count - 1 } else { 1 }) % count,
+            };
+        } else if k & A != 0 && blocked(&w.story, STOPS[n].0).is_none() {
+            let spot = lab.legacy.as_ref().unwrap().outings[n];
+            let landing = if has(&w.story, 1) {
+                (spot.at.0 - 24, spot.at.1)
+            } else {
+                spot.landing
+            };
+            fade(w, Change::Fly, BASE + n, landing);
+            return true;
+        }
+    } else {
+        let n = h.room - BASE;
+        let moves = sequence(STOPS[n].0);
+        match h.panel {
+            Panel::Drill { step, since } => {
+                let pressed = k & (input::DPAD | A);
+                if k & B != 0 || w.frame.wrapping_sub(since) >= BEAT || pressed != 0 && moves[step] != pressed {
+                    panel = Panel::Closed;
+                } else if pressed != 0 {
+                    panel = if step + 1 == moves.len() {
+                        Panel::Found
+                    } else {
+                        Panel::Drill {
+                            step: step + 1,
+                            since: w.frame,
+                        }
+                    };
+                }
+            }
+            Panel::Closed | Panel::Found
+                if k & (B | input::SELECT) != 0 || h.panel == Panel::Found && k & A != 0 =>
+            {
+                let change = if k & (B | input::SELECT) == 0 {
+                    Change::Claim(n)
+                } else {
+                    Change::Fly
+                };
+                let room = home(&w.story);
+                fade(w, change, room, lab.pads[room]);
+                return true;
+            }
+            Panel::Closed if h.near && k & A != 0 => {
+                panel = if moves.is_empty() {
+                    Panel::Found
+                } else {
+                    Panel::Drill {
+                        step: 0,
+                        since: w.frame,
+                    }
+                };
+            }
+            Panel::Closed => {
+                w.input[0] = input::InputFrame {
+                    pressed: k & input::DPAD,
+                    held: prev.held & input::DPAD,
+                    released: prev.released & input::DPAD,
+                };
+            }
+            _ => {}
+        }
+    }
+    w.field.as_mut().unwrap().journey = panel;
+    true
+}

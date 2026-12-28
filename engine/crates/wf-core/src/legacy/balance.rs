@@ -73,6 +73,7 @@ pub fn training(id: &str) -> Option<Training> {
         }
         "ii.wishes" => Team(200),
         "ii.ship" => Personal(Piccolo, 500),
+        "optional.spar" => Team(500),
         "ii.awaken" => Personal(Gohan, 1000),
         "ii.sacrifice" => Personal(Goku, 1500),
         // Goku trains in Other World while Trunks resolves his future.

@@ -21,6 +21,8 @@ use wf_core::session::Session;
 use wf_core::world::{World, MAX_PLAYERS};
 use wf_view::{Buttons, RenderView, Sim, SimEvent};
 
+mod exhibits;
+
 /// the GBA's load lengths per destination area (display frames without a logic frame; measured)
 const LOAD_LAG: &str = include_str!("load_lag.json");
 
@@ -213,6 +215,9 @@ impl StorySim {
         if files.is_empty() {
             return Err("this content has no scripts/ (re-extract with the current extractor)".into());
         }
+        if packs.packs.iter().any(|p| p.info.id == wf_core::legacy::ID) {
+            exhibits::restore(packs, &mut files)?;
+        }
         if packs.packs.iter().any(|p| p.info.id == wf_core::samples::ID) {
             for (id, line) in wf_core::samples::LINES {
                 let text = serde_json::to_string(line).map_err(|e| e.to_string())?;
@@ -314,6 +319,11 @@ pub(crate) fn lab_marker(w: &World) -> Option<(i32, i32, i32)> {
         return None;
     }
     let index = field.area.area.checked_sub(1)? as usize;
+    // Connecting passages and temporary Journal fields have no save pad.
+    // Their markers, menus and drill prompts still need the overlay pass.
+    if wf_core::legacy::enabled(&w.data) && wf_core::legacy::travel::passage(index) {
+        return Some((0, 0, 0));
+    }
     let &(x, y) = w.data.field.as_ref()?.lab.as_ref()?.pads.get(index)?;
     Some((x + 4, y + 4, if index == 0 { 1 } else { -1 }))
 }
