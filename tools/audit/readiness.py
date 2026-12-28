@@ -310,6 +310,20 @@ def reconcile(paths, content, run=None, tournament=None, r2=False, recovery=None
                 story=prompts, measurements=measured)
 
 
+def require_earned(fields):
+    """The final R2 check also needs controller evidence at each registered wall."""
+    progress = fields["progression"]
+    expected = [f"III{i:02}" for i in range(1, 27)]
+    require(progress["native_input_replay"] == expected and not progress["native_staged_only"],
+            "all 26 Buu's Fury wall stages need earned crossings")
+    visits = fields["second"]["first_visits"]
+    require(set(visits) == {"Full", "Main"}, "need both Legacy II routes")
+    for route, visit in visits.items():
+        maps = visit["maps"]
+        require(visit["signs"] == 22 and maps["distinct_areas"] == 309 and maps["windows_rooms"] == 310,
+                f"missing Legacy II first visits on {route}")
+
+
 def export(report, checks):
     checks.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -334,12 +348,18 @@ def main(argv=None):
     parser.add_argument("--earned", type=Path, help="replay a private earned.json from tests/earned_walls.py")
     parser.add_argument("--observer", "--exe", type=Path, help="test binary that produced the earned proof")
     parser.add_argument("--r2", action="store_true", help="require field probes in the Windows log")
+    parser.add_argument("--require-earned", action="store_true",
+                        help="require both Legacy II first-visit routes and every earned native crossing")
     parser.add_argument("--run", "--measurements", type=Path,
                         help="reference Windows log containing both routes, Journal and gate probes")
     args = parser.parse_args(argv)
+    if args.require_earned and not (args.r2 and args.tournament and args.earned):
+        parser.error("--require-earned needs --r2, --tournament and --earned")
     try:
         report = reconcile(args.images, args.content, args.run, args.tournament, args.r2, args.recovery,
                            args.earned, args.observer)
+        if args.require_earned:
+            require_earned(report["fields"])
         dest = export(report, ROOT / "checks")
     except Invalid as exc:
         parser.error(str(exc))

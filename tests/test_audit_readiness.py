@@ -20,6 +20,27 @@ def classified():
 
 
 class Inventory(unittest.TestCase):
+    def test_complete_gate_report_rejects_one_missing_branch_or_arrival(self):
+        walls = [f"III{i:02}" for i in range(1, 27)]
+        progress = dict(native_input_replay=walls, native_staged_only=[])
+        visit = dict(signs=22, maps=dict(windows_rooms=310, distinct_areas=309))
+        both = dict(Full=visit, Main=visit)
+
+        def validate(p=progress, routes=both):
+            readiness.require_earned(dict(progression=p, second=dict(first_visits=routes)))
+
+        validate()
+        for partial in (walls[1:], walls[:-1], walls[:-1] + [walls[0]]):
+            with self.assertRaises(Invalid):
+                validate(dict(progress, native_input_replay=partial))
+        with self.assertRaises(Invalid):
+            validate(dict(progress, native_staged_only=["III11"]))
+        for routes in (dict(Main=visit), dict(Full=visit), dict(both, Main=dict(visit, signs=21)),
+                       dict(both, Full=dict(visit, maps=dict(visit["maps"], windows_rooms=309))),
+                       dict(both, Main=dict(visit, maps=dict(visit["maps"], distinct_areas=308)))):
+            with self.assertRaises(Invalid):
+                validate(routes=routes)
+
     def test_recovery_requires_refusal_respawn_return_and_same_baseline(self):
         active = [dict(register="III01", evidence="", tournament=[
             dict(route="adaptive", level=65, xp=22829, frame=10)])]

@@ -22,28 +22,28 @@ II20,II,67,Hercule,50,Guest circuit,Check actor slot 5 and level 49 versus 50 an
 Label1,II,8,Gohan,,Label only,Display 1 may be character only. Trace the first object without inventing a level,Intentional adaptation / Gohan opened 8 at dream - no separate numeric test,R2_II_FIRST.md#gate-outcomes
 Label2,II,250,Alternate,,Label only,Display 30 with slot 255. Trace activation and variant before assigning a fighter,Intentional adaptation / Alternate display shares the II14 trip through 250,R2_II_FIRST.md#gate-outcomes
 III01,III,1-15.2,Goku,65,Staged,Measure XP from Snake Way including missed enemies and a legal recovery loop,Verified earned / one missed opponent and recovery after refusal,R2_TRAINING.md
-III02,III,2-33.0,Gohan,140,Staged,Test temporary access and reclosure with no cross-door state leak,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III03,III,2-90.0,Gohan,65,Staged,Check Gohan after the time jump and confirm persistence,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III04,III,8-2.0,Goku,70,Staged,Check the first wall independently before later stages,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III05,III,8-2.1,Goku,100,Staged,Require the earlier opening and later chapter and isolate flag 163 from 20-4,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III06,III,8-2.2,Gotenks,125,Staged,Check fusion availability after credits and expiry on return,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III07,III,8-7.0,Vegeta,120,Staged,Test temporary access during absence and after rejoining,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III08,III,9-1.2,Kid Trunks,80,Staged,Require the correct child and trace his own growth,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III09,III,10-1.2,Kid Trunks,80,Staged,Verify that the previous location did not unlock this one,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III10,III,10-1.3,Goten,120,Staged,Test the second layer at the same site and after reload,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III11,III,10-1.4,Goten,145,Staged,Test postgame access following both earlier layers,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III12,III,11-1.1,Goten,80,Staged,Verify earned child levels after recruitment,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III13,III,11-1.2,Gohan,100,Staged,Swap after the first wall and recheck story eligibility,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III14,III,11-1.3,Kid Trunks,135,Staged,Return after credits and verify both prior layers,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III15,III,13-1.2,Goten,80,Staged,First temporary stage must not unlock the later two,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III16,III,13-1.3,Kid Trunks,110,Staged,Verify the temporary middle stage across the chapter change,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III17,III,13-1.4,Goku,135,Staged,Check postgame temporary access without stale flag 187,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III18,III,14-1.1,Kid Trunks,80,Staged,Check the initial stage and keep other child doors independent,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III19,III,14-1.2,Gohan,120,Staged,Verify the second stage only with the earlier opening,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III20,III,14-1.3,Vegeta,155,Staged,Verify both previous stages after credits and a legal return,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III21,III,15-1.2,Goten,100,Staged,Compare both sides of story flag 109,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III22,III,15-1.3,Gotenks,140,Staged,Test fusion expiry before crossing and recovery after the first layer,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III23,III,15-1.4,Gohan,165,Staged,Verify legal postgame arrival XP after the fusion layer,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III24,III,18-12.0,Vegeta,100,Staged,Check access and route back after native party transitions,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III25,III,20-4.0,Gohan,140,Staged,Check flag 185 before testing the final Goku wall,Verified staged / chronological visit open,R2_III.md#wall-evidence
-III26,III,20-4.1,Goku,175,Staged,Verify flag 186 with and without flag 163 and test postgame training access,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III02,III,2-33.0,Gohan,140,Staged,Test temporary access and reclosure with no cross-door state leak,Verified earned / Gohan level 140 at 6053357 XP,R2_EARNED.md#crossings
+III03,III,2-90.0,Gohan,65,Staged,Check Gohan after the time jump and confirm persistence,Verified earned / Gohan level 65 at 22915 XP,R2_EARNED.md#crossings
+III04,III,8-2.0,Goku,70,Staged,Check the first wall independently before later stages,Verified earned / Goku level 70 at 34339 XP,R2_EARNED.md#crossings
+III05,III,8-2.1,Goku,100,Staged,Require the earlier opening and later chapter and isolate flag 163 from 20-4,Verified earned / Goku level 175 at 23382109 XP,R2_EARNED.md#crossings
+III06,III,8-2.2,Gotenks,125,Staged,Check fusion availability after credits and expiry on return,Verified earned / Gotenks level 140 at 6281275 XP,R2_EARNED.md#crossings
+III07,III,8-7.0,Vegeta,120,Staged,Test temporary access during absence and after rejoining,Verified earned / Vegeta level 120 at 2189085 XP,R2_EARNED.md#crossings
+III08,III,9-1.2,Kid Trunks,80,Staged,Require the correct child and trace his own growth,Verified earned / Kid Trunks level 80 at 94510 XP,R2_EARNED.md#crossings
+III09,III,10-1.2,Kid Trunks,80,Staged,Verify that the previous location did not unlock this one,Verified earned / Kid Trunks level 80 at 94510 XP,R2_EARNED.md#crossings
+III10,III,10-1.3,Goten,120,Staged,Test the second layer at the same site and after reload,Verified earned / Goten level 125 at 2994975 XP,R2_EARNED.md#crossings
+III11,III,10-1.4,Goten,145,Staged,Test postgame access following both earlier layers,Verified earned / Goten level 145 at 7533065 XP,R2_EARNED.md#crossings
+III12,III,11-1.1,Goten,80,Staged,Verify earned child levels after recruitment,Verified earned / Goten level 80 at 94175 XP,R2_EARNED.md#crossings
+III13,III,11-1.2,Gohan,100,Staged,Swap after the first wall and recheck story eligibility,Verified earned / Gohan level 126 at 3046427 XP,R2_EARNED.md#crossings
+III14,III,11-1.3,Kid Trunks,135,Staged,Return after credits and verify both prior layers,Verified earned / Kid Trunks level 136 at 5029485 XP,R2_EARNED.md#crossings
+III15,III,13-1.2,Goten,80,Staged,First temporary stage must not unlock the later two,Verified earned / Goten level 80 at 94175 XP,R2_EARNED.md#crossings
+III16,III,13-1.3,Kid Trunks,110,Staged,Verify the temporary middle stage across the chapter change,Verified earned / Kid Trunks level 110 at 1184195 XP,R2_EARNED.md#crossings
+III17,III,13-1.4,Goku,135,Staged,Check postgame temporary access without stale flag 187,Verified earned / Goku level 176 at 24737619 XP,R2_EARNED.md#crossings
+III18,III,14-1.1,Kid Trunks,80,Staged,Check the initial stage and keep other child doors independent,Verified earned / Kid Trunks level 80 at 94510 XP,R2_EARNED.md#crossings
+III19,III,14-1.2,Gohan,120,Staged,Verify the second stage only with the earlier opening,Verified earned / Gohan level 126 at 3046427 XP,R2_EARNED.md#crossings
+III20,III,14-1.3,Vegeta,155,Staged,Verify both previous stages after credits and a legal return,Verified earned / Vegeta level 155 at 11555540 XP,R2_EARNED.md#crossings
+III21,III,15-1.2,Goten,100,Staged,Compare both sides of story flag 109,Verified earned / Goten level 100 at 578500 XP,R2_EARNED.md#crossings
+III22,III,15-1.3,Gotenks,140,Staged,Test fusion expiry before crossing and recovery after the first layer,Verified earned / Gotenks level 140 at 6281275 XP,R2_EARNED.md#crossings
+III23,III,15-1.4,Gohan,165,Staged,Verify legal postgame arrival XP after the fusion layer,Verified earned / Gohan level 165 at 16687197 XP,R2_EARNED.md#crossings
+III24,III,18-12.0,Vegeta,100,Staged,Check access and route back after native party transitions,Verified earned / Vegeta level 105 at 891740 XP,R2_EARNED.md#crossings
+III25,III,20-4.0,Gohan,140,Staged,Check flag 185 before testing the final Goku wall,Verified earned / Gohan level 140 at 6153707 XP,R2_EARNED.md#crossings
+III26,III,20-4.1,Goku,175,Staged,Verify flag 186 with and without flag 163 and test postgame training access,Verified earned / Goku level 176 at 24737619 XP,R2_EARNED.md#crossings

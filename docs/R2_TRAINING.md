@@ -1,5 +1,7 @@
 # Buu’s Fury training before each level wall
 
+See [all 26 earned crossings](R2_EARNED.md) for the controller results, including the postgame walls. The commands here compare the estimates with isolated tests.
+
 Run these commands at the repository root. Supply a private Windows gate log
 to compare the mounted XP table with the executable, or omit the option to
 calculate the projections alone.
@@ -108,6 +110,7 @@ input frames to open compared with clearing every trainee the first time.
 These counts include dialogue and reflect these controller inputs. A cold
 replay matched all 14,158 recovery frames. This test covers III01 alone.
 Keep `checks/tournament-recovery-*/results.json`, saves and traces private.
+
 ## III02 and III03 before school
 
 The optional walking route starts after the Other World tournament. Gohan

@@ -38,7 +38,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the active inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. The [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv) track the remaining work. Comprehensive playthroughs are on hold.
 
-**R2** — [Explore fields and restricted doors](docs/R2.md). Press X at a marker, S+X for travel near a pad or objective, or A+X to inspect a Legacy I reading region. [Legacy II](docs/R2_II.md) adds switches, short flights, 250 connecting rooms and nine later layouts. The [first-visit checks](docs/R2_II_FIRST.md) reached all 309 playable source areas and checked all 22 signs on both routes. Use Party inside a connecting room to change fighters in place. The [native audit](docs/R2_III.md) accounts for all 950 transition records. The continuous playthroughs remain on hold.
+**R2** — [Explore fields and restricted doors](docs/R2.md). Press X at a marker, S+X for travel near a pad or objective, or A+X to inspect a Legacy I reading region. [Legacy II](docs/R2_II.md) adds switches, short flights, 250 connecting rooms and nine later layouts. The [first-visit checks](docs/R2_II_FIRST.md) reached all 309 playable source areas and checked all 22 signs on both routes. Use Party inside a connecting room to change fighters in place. The [native audit](docs/R2_III.md) accounts for all 950 transition records. [Controller runs](docs/R2_EARNED.md) crossed all 26 native wall stages with earned levels. They include the two Gotenks gates and both final-wall orders. The continuous playthroughs remain on hold.
 
 ## Build on Windows x64
 
