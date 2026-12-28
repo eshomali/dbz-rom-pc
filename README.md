@@ -22,6 +22,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8** — [Continue through Buu’s Fury](docs/PHASE_8.md) using the same Trilogy slot. Once free travel opens after Kid Buu, press **Backspace** at the West City save pad to revisit unfinished Legacy quests. The first story credits save the slot there.
 
+**Phase 8A** — [Audit campaign content](docs/PHASE_8A.md) against the three original inputs. The private offline report links source placements to guided objectives, checks fight graphics and distinguishes original level requirements from unverified labels. World travel, art, story and full playthrough checks remain open.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

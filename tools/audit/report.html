@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Trilogy content audit · Phase 8A</title>
+<style>
+:root{color-scheme:light;--ink:#192d30;--dim:#4a6265;--line:#d6e0de;--brand:#086458;--paper:#f4f6f3}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{width:min(1260px,92%);margin:auto}
+header{background:#112f32;color:#fff;border-bottom:4px solid #eb9e49;padding:24px 0 31px}
+header .wrap>div{display:flex;gap:10px;align-items:center}
+.brand{font-size:13px;letter-spacing:1.3px;font-weight:700;text-transform:uppercase;color:#9ce3cb}
+.motif{width:24px;height:15px;transform:skew(-20deg);background:repeating-linear-gradient(90deg,#ffb45c 0 5px,transparent 5px 8px)}
+h1{font-size:clamp(29px,3.5vw,43px);font-weight:650;line-height:1.12;letter-spacing:-.035em;margin:19px 0 8px}
+h2{font-size:19px;letter-spacing:-.02em;margin:0}
+p{margin:0;color:var(--dim);max-width:85ch;text-wrap:pretty}
+header p{color:#cee1de;font-size:16px}
+main{padding:25px 0 60px}
+button,select,input{color:inherit;min-width:0;min-height:44px;font:inherit;background:white;padding:8px 12px;border-radius:7px;border:1px solid #bacbc7}
+button,select,summary{cursor:pointer}
+button{font-weight:600;transition:background .15s,border-color .15s,transform .15s}
+button:hover:enabled,select:hover{background:#edf8f4;border-color:var(--brand)}
+button:active:enabled{transform:scale(.98)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #0a759e;outline-offset:3px}
+.head,.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.head{margin:0 0 12px}
+.head span{color:var(--dim);font-size:14px}
+#start{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:23px}
+#start button{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;padding:13px 16px;gap:3px 10px;background:#fff;border-color:var(--line);box-shadow:0 1px 2px #192d300a}
+#start button:hover,#start button[aria-pressed=true]{background:#ebf8f2;border-color:var(--brand)}
+#start b{font-size:28px;font-weight:650;letter-spacing:-.03em}
+#start small{font-size:14px;color:var(--dim);font-weight:400;grid-column:1/-1}
+#start span{color:var(--brand);font-size:21px}
+details{background:#e7eeeb;padding:0 15px;border-radius:8px;margin:0 0 22px}
+details[open]{padding-bottom:14px}
+summary{font-size:14px;padding:12px 0;font-weight:600;color:#284440}
+details p{font-size:14px;max-width:110ch;margin-top:5px}
+.filters{display:grid;grid-template-columns:1fr 1.2fr 1fr 1.65fr auto;gap:12px;align-items:end}
+label{display:grid;gap:5px;font-size:14px;font-weight:600;min-width:0}
+select,input{font-weight:400;width:100%}
+#reset{color:var(--brand)}
+#note{min-height:1.5em;margin:10px 0 4px;font-size:14px}
+.nav{padding:11px 0}
+.nav div{display:flex;gap:8px}
+#count{font-weight:600}
+#pager button{font-size:14px}
+table{border-spacing:0;table-layout:fixed;width:100%;background:white;text-align:left;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.05em;background:#e5ebe8;color:#3b5354}
+th,td{padding:12px 15px;vertical-align:top;overflow-wrap:anywhere}
+td{border-top:1px solid #e1e9e6}
+tr:hover td{background:#f6faf8}
+td:first-child{font-weight:600}
+code{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere;color:#355356}
+td code{display:block;margin-top:2px}
+td:last-child code{margin:0}
+.status{display:inline-block;padding:2px 8px;border-radius:5px;font-size:13px;font-weight:600}
+.linked{background:#dff5ec;color:#095b48}
+.installed{background:#e8eef5;color:#334e71}
+.review{background:#fff1cf;color:#724400}
+.gap{background:#fce6e2;color:#95392e}
+#empty{padding:36px;text-align:center;max-width:none;background:#fff}
+footer{padding:15px 0;color:var(--dim);font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:1030px){
+ #start{grid-template-columns:1fr 1fr}
+ .filters{grid-template-columns:repeat(3,1fr)}
+ .filters label:last-of-type{grid-column:span 2}
+ th,td{padding:10px}
+}
+@media(max-width:780px){
+ table,tbody,tr,td{display:block}
+ thead{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+ tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:13px 15px;border-bottom:1px solid var(--line)}
+ td{padding:0;border:0}
+ td:nth-child(n+3){grid-column:1/-1}
+ td:first-child{align-self:center}
+ td:nth-child(2) code{display:inline;margin-left:8px}
+ td:last-child code:before{content:"References  ";font:600 12px 'Segoe UI',sans-serif;color:var(--dim)}
+}
+@media(max-width:590px){
+ header{padding:18px 0 21px}
+ header p{font-size:14px}
+ .head{gap:3px}
+ .head span{width:100%}
+ #start{gap:8px}
+ #start button{padding:9px 11px}
+ #start small{line-height:1.35}
+ #start b{font-size:21px}
+ #start button{gap:3px}
+ #start small{font-size:13px}
+ #start span{font-size:16px}
+ .filters{grid-template-columns:1fr 1fr;gap:8px}
+ .filters label:nth-child(3){grid-column:1}
+ .filters label:last-of-type{grid-row:3}
+ #reset{grid-area:2/2}
+ #pager{width:100%}
+ #pager button{flex:1}
+ .nav{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active:enabled{transform:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><span class="motif" aria-hidden="true"></span>Trilogy &nbsp; / &nbsp; Phase 8A</div>
+<h1>Campaign content audit</h1>
+<p>Trace campaign objectives, encounters and gates back to the three games.</p>
+</div></header>
+<main class="wrap">
+<section aria-labelledby="priority">
+<div class="head"><h2 id="priority">Where to start</h2><span>Choose a finding to inspect its records</span></div>
+<div id="start"></div>
+</section>
+<details><summary>What the four statuses mean</summary>
+<p><b>Linked</b> means the code uses a record or another record refers to it. A Legacy objective can use just a position. <b>Installed</b> means the data exists in a pack without a confirmed use in this comparison.</p>
+<p><b>Gap</b> means the specific binding or behavior described in the row is missing. <b>Review</b> flags an interpretation, substitution or behavior to check. Repeated placements can belong to one fight. The row count includes overlapping categories.</p>
+<p>This local snapshot uses the original packs without mods or overrides. It cannot establish playability or difficulty. The training handoff belongs to Legacy II by source area. Search a reference such as <code>ii.gravity</code> across all types to trace it.</p></details>
+<div class="filters">
+<label>Game<select id="game"><option value="">All three games</option></select></label>
+<label>Record type<select id="type"><option value="">All types</option></select></label>
+<label>Status<select id="state"><option value="">All statuses</option><option value="gap">Gap</option><option value="review">Review</option><option value="linked">Linked</option><option value="installed">Installed</option></select></label>
+<label>Search records<input type="search" id="query" placeholder="ID, area, fighter or reference"></label>
+<button id="reset">Clear filters</button>
+</div>
+<p id="note"></p>
+<div class="nav">
+<span id="count" aria-live="polite"></span>
+<div id="pager"><button id="prev">Previous</button><button id="next">Next</button></div>
+</div>
+<p id="empty" hidden>No matching records. Try a shorter search or clear the filters.</p>
+<table aria-label="Campaign records">
+<colgroup><col style="width:13%"><col style="width:20%"><col style="width:13%"><col style="width:34%"><col style="width:20%"></colgroup>
+<thead><tr><th>Game</th><th>Record</th><th>Status</th><th>Evidence</th><th>References</th></tr></thead>
+<tbody id="rows"></tbody></table>
+<footer>Local audit · Static evidence only · Full data in audit.json</footer>
+</main>
+<script type="application/json" id="data">{{REPORT}}</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const {games,records} = JSON.parse($("data").textContent);
+const fields = ["game","type","state","query"].map($);
+const fmt = n => n.toLocaleString("en-US");
+const title = t => t.charAt(0).toUpperCase() + t.slice(1).replaceAll("_"," ");
+const names = {npc:"NPC",walking_npc:"Walking NPC",hp_zone:"HP zone",boss_phase:"Boss phase",fight_art:"Fight artwork"};
+const typeName = t => names[t] || title(t);
+const indexed = records.map(row => [row, [games[row[0]],typeName(row[1]),...row].join(" ").toLowerCase()]);
+const shortcuts = [
+  ["legacy1","warp","gap","","Legacy I warps without live triggers"],
+  ["legacy2","area","installed","","Legacy II areas without objectives"],
+  ["legacy2","boss_phase","gap","","Legacy II boss placements without anchors"],
+  ["","gate","","","Legacy II labels and Buu’s Fury checks"]
+];
+const tips = {
+ gate:"Legacy II gaps have matching source conditions missing from Flight. Other labels need review. Buu’s Fury checks can share a location.",
+ boss_phase:"Legacy I compares quest actions with fight graphics and positions. Legacy II compares boss placements with the first matching enemy in each room.",
+ area:"Legacy I and II links identify objective locations. Buu’s Fury links identify area layouts and scripts.",
+ objective:"These are authored steps in the guided route. A fight floor can raise the active fighter before combat.",
+ fight_art:"All Legacy fights use shared melee behavior. Check attack timing and pose differences during play.",
+ event:"Legacy I rows are zone triggers. Legacy II rows are accepted event lists. Buu’s Fury rows are native events.",
+ sprite_sheet:"An action can have valid frame references and still look wrong in play."
+};
+const size=30;
+let page=0, matches=[];
+function elem(tag, text){
+ const node=document.createElement(tag);
+ node.textContent=text;
+ return node;
+}
+function filter(){
+ const [game,type,state,q]=fields.map(f => f.value.trim().toLowerCase());
+ const words=q.split(/\s+/);
+ return indexed.filter(([r,text]) => (!game||r[0]===game)&&(!type||r[1]===type)&&
+  (!state||r[3]===state)&&words.every(word => text.includes(word)));
+}
+function show(){
+ const start=page*size, end=Math.min(start+size,matches.length);
+ $("prev").disabled=page===0;
+ $("next").disabled=end===matches.length;
+ $("empty").hidden=!!end;
+ document.querySelector("table").hidden=!end;
+ $("count").textContent=(end?fmt(start+1)+"–"+fmt(end)+" of ":"")+fmt(matches.length)+" records";
+ const fragment=document.createDocumentFragment();
+ for(const [[game,type,id,state,evidence,links]] of matches.slice(start,end)){
+  const tr=document.createElement("tr"), key=elem("td",typeName(type)), badge=elem("span",title(state));
+  const status=elem("td",""), refs=elem("td","");
+  key.append(elem("code",id));
+  badge.className="status "+state;
+  status.append(badge);
+  if(links) refs.append(elem("code",links));
+  tr.append(elem("td",games[game]),key,status,elem("td",evidence),refs);
+  fragment.append(tr);
+ }
+ $("rows").replaceChildren(fragment);
+}
+function update(){
+ const game=$("game").value;
+ for(const option of $("type").options){
+  option.disabled=!!(game && option.value && !available[game].has(option.value));
+  if(option.disabled && option.selected) $("type").value="";
+ }
+ page=0; matches=filter();
+ $("note").textContent=tips[$("type").value] || "Search uses all the words you enter. Clear filters to search across the full inventory.";
+ shortcuts.forEach((s,i)=>$("start").children[i].setAttribute("aria-pressed",fields.every((f,j)=>f.value===s[j])));
+ show();
+}
+function choose(values){
+ fields.forEach((f,i)=>f.value=values[i]);
+ update();
+}
+const available={};
+for(const [id,name] of Object.entries(games)){
+ $("game").add(new Option(name,id));
+ available[id]=new Set(records.filter(row=>row[0]===id).map(row=>row[1]));
+}
+for(const t of [...new Set(records.map(r=>r[1]))].sort()) $("type").add(new Option(typeName(t),t));
+for(const s of shortcuts){
+ fields.forEach((f,i)=>f.value=s[i]);
+ const btn=document.createElement("button"), arrow=elem("span","↘");
+ arrow.setAttribute("aria-hidden","true");
+ const results=filter();
+ const figure=s[1]==="gate" ? ["legacy2","buu"].map(game=>results.filter(([r])=>r[0]===game).length).join(" + ") : fmt(results.length);
+ btn.append(elem("b",figure),arrow,elem("small",s[4]));
+ btn.onclick=()=>{choose(s); if(innerWidth<=780) document.querySelector(".filters").scrollIntoView()};
+ $("start").append(btn);
+}
+fields.forEach(f=>f.addEventListener("input",update));
+$("reset").onclick=()=>choose(["","","",""]);
+$("prev").onclick=()=>{page--;show()};
+$("next").onclick=()=>{page++;show()};
+choose(["","objective","",""]);
+</script>
+</body>
+</html>

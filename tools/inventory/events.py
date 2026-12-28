@@ -99,7 +99,8 @@ def candidates(data):
             good = True
 
 
-def scan(rom: Image):
+def lists(rom: Image):
+    """Share the same candidate classification with the per-record audit."""
     for pos in rom.records(0x3B5D28, 145, 4):
         require(rom.pointer(pos) < LO, "native target outside code segment")
     # A structural scan alone mistakes some map tables for single-step scripts.
@@ -107,23 +108,34 @@ def scan(rom: Image):
     runs = dict(candidates(rom.data))
     links = Counter(raw - BUS for (raw,) in struct.iter_unpack("<I", rom.data)
                     if raw - BUS in runs)
-    kinds, calls = Counter(), Counter()
-    accepted = rejected = unreferenced = 0
-    review, unresolved = [], defaultdict(list)
     for addr, entries in runs.items():
         try:
             parsed = [step(rom, addr) for addr in entries]
         except Invalid:
             # Pointer runs in non-event data can pass the numbering test.
-            rejected += 1
+            yield addr, "rejected", links[addr], []
             continue
         if not links[addr]:
-            unreferenced += 1
+            yield addr, "unreferenced", 0, parsed
             continue
         # Pinned ALFE symbol index has no start label here. Keep the evidence
         # separate even though the sequence is referenced and all steps parse.
-        if addr == 0x3B8140:
-            review.append({"offset": hex(addr), "steps": len(entries), "references": links[addr],
+        yield addr, "unlabelled" if addr == 0x3B8140 else "accepted", links[addr], parsed
+
+
+def scan(rom: Image):
+    kinds, calls = Counter(), Counter()
+    accepted = rejected = unreferenced = 0
+    review, unresolved = [], defaultdict(list)
+    for addr, classification, references, parsed in lists(rom):
+        if classification == "rejected":
+            rejected += 1
+            continue
+        if classification == "unreferenced":
+            unreferenced += 1
+            continue
+        if classification == "unlabelled":
+            review.append({"offset": hex(addr), "steps": len(parsed), "references": references,
                            "static_call_sites": sum(sites.total() for _, sites in parsed)})
             continue
         accepted += 1
