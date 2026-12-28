@@ -51,7 +51,7 @@ pub struct CharState {
     /// fusion components (+0x02: bits 0-3 char A, 4-7 char B, 8-15 the fusion's level byte; 0 = not a fusion)
     #[serde(default)]
     pub fusion: u16,
-    /// a fusion's time left (+0x08: `fuse_characters`' seconds x 60, -1 = no limit; not counted down here yet)
+    /// a fusion's time left (+0x08: `fuse_characters`' seconds x 60, -1 = no limit)
     #[serde(default)]
     pub fusion_time: i32,
     /// the Super Saiyan / SS3 gauges (+0x1E / +0x20): the character's own - a switched-in character shows its own

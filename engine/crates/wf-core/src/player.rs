@@ -16,6 +16,8 @@ use crate::world::{broadcast, Body, EntityId, Event, HitMsg, World};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod fusion;
+
 const PUNCH_RECT: [[i32; 4]; 4] = [
     [0, 0, 16, 16],
     [0, -24, 16, 0],
@@ -611,6 +613,9 @@ impl Player {
         self.form = id;
         self.link_plain = false;
         let f = w.data.form(id).expect("form");
+        if f.controller == 0x3001b64 {
+            self.fus_cnt = 300;
+        }
         let mut spr = None;
         for k in 0..=3 {
             if w.data.sprite(f.gfx - 9 - k).is_some() {
@@ -2607,8 +2612,9 @@ fn passive(w: &mut World, i: usize) {
             pl.ss_cooldown = 0.max(pl.ss_cooldown - (pl.eff.ss_cooldown_rate >> 6));
         }
     }
-    // the cutscene fusion's form object (0x0800E638): after the regen its countdown; negative -> the defuse script
-    if pr(w, i).ctl_slot(w) == 0x3001b64 {
+    // Hosted fields run s014, including the party and character changes in s503.
+    // Standalone battles use the frame-by-frame split below.
+    if !fusion::field_tick(w, i) && pr(w, i).ctl_slot(w) == 0x3001b64 {
         p(w, i).fus_cnt -= 1;
         if pr(w, i).fus_cnt < 0 {
             let pl = p(w, i);
@@ -2933,7 +2939,8 @@ pub fn can_use_skill(w: &World, i: usize, id: i32) -> bool {
     }
     let f = pl.form_ref(w);
     match id {
-        12 | 19 | 21 => false,
+        12 => fusion::can_dance(w, i, real),
+        19 | 21 => false,
         18 => true,
         // a link fight's fighter has no Instant Transmission: B with it selected does nothing (link recording
         // dojo_ig1: Goku on it all fight, EP 963 throughout)
@@ -2990,6 +2997,9 @@ pub fn start_skill(w: &mut World, i: usize) {
     let lv = pr(w, i).skill_lv(w, real);
     if id == crate::modkit::SCRIPTED {
         return crate::modkit::skill_start(w, i, real, lv);
+    }
+    if id == 12 {
+        return fusion::run(w, "s013", w.story.current);
     }
     let mult = skill_mult_of(w, real, lv);
     if [4, 5, 7, 8, 13, 17, 23].contains(&id) {

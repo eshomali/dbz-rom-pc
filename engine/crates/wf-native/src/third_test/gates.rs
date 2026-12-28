@@ -564,6 +564,29 @@ fn special(sim: &mut StorySim) {
     sim.load_mem(&start);
 }
 
+fn pyramid_departure(sim: &mut StorySim) {
+    let start = sim.save_mem();
+    for suppressed in [false, true] {
+        sim.load_mem(&start);
+        let s = &mut sim.session.world.story;
+        for bit in [128, 149, 166, 167, 175, 176] {
+            s.set_flag(bit, true);
+        }
+        s.set_flag(408, suppressed);
+        enter(sim, 14, 1, 152, 216);
+        assert_eq!(sim.world().story.flag(408), suppressed);
+        press(sim, A);
+        settle(sim);
+        let map = &sim.world().field.as_ref().unwrap().area;
+        assert_eq!((map.world, map.area), (0, 50));
+        assert!(!sim.world().story.flag(408), "pyramid visit leaked into flight");
+        enter(sim, 10, 1, 256, 96);
+        assert!(button(sim.world(), ObjRef::List(0, 4)));
+        assert!(!open(sim.world(), 256, 72));
+    }
+    sim.load_mem(&start);
+}
+
 pub(super) fn checkpoint_returns(sim: &mut StorySim, lab: &lab::Lab) {
     let start = sim.save_mem();
     for &gate in GATES {
@@ -591,4 +614,5 @@ pub(super) fn check(sim: &mut StorySim) {
     sim.load_mem(&start);
     special(sim);
     prerequisites(sim);
+    pyramid_departure(sim);
 }

@@ -149,7 +149,27 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
             && h.w.field.as_ref().is_some_and(|f| (f.area.world, f.area.area) == (20, 4))
             && wf_core::legacy::third::active(h.w) => done(!h.w.story.flag(186) as i32),
         0x1c => done(!h.w.story.flag(arg(a, 0)) as i32),
+        // A middle wall hides the next barrier for the rest of that visit.
+        // The pyramid's takeoff sets the suppression bit again instead of
+        // clearing it like the other exits. In Trilogy this could remove the
+        // final wall at an unrelated destination. s515 has already warped
+        // to the flight map when the departure script resumes.
+        0x1d if c.script == ScriptKey::Inline(0x0808_7498)
+            && arg(a, 0) == 408
+            && h.w.story.flag(149)
+            && wf_core::legacy::third::active(h.w) => {
+            h.w.story.set_flag(408, false);
+            unit()
+        }
         0x1d | 0x1e => {
+            // Start the postgame on a fresh visit even if the last flight
+            // before the finale or a pre-finale save carried the old bit.
+            if n == 0x1d && arg(a, 0) == 149
+                && matches!(c.script, ScriptKey::Node { event: 463, node: 66 })
+                && wf_core::legacy::third::active(h.w)
+            {
+                h.w.story.set_flag(408, false);
+            }
             h.w.story.set_flag(arg(a, 0), n == 0x1d);
             unit()
         }

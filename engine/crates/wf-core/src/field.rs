@@ -87,6 +87,10 @@ pub enum Cause {
     ItemUse {
         item: i32,
     },
+    /// Fusion Dance and the timed split both receive the initiating fighter in p(0).
+    Fusion {
+        leader: i32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
