@@ -42,7 +42,7 @@ try {
             throw 'Install stable Rust for x86_64-pc-windows-msvc, or place it under .tools\rust\bin.'
         }
     }
-    & cargo.exe build --locked --release --package wf-native --bin buus-fury --package wf-cli --bin wf-extract
+    & cargo.exe build --locked --release --package wf-native --bin buus-fury --package wf-cli --bin wf-extract --bin wf-legacy
     if ($LASTEXITCODE -ne 0) { throw 'Engine compilation failed.' }
     & rustc.exe --edition=2021 -O --crate-name play "$root\tools\play.rs" -o "$root\.cache\target\release\play.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
@@ -51,6 +51,8 @@ try {
     if ($Test) {
         & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
+        & cargo.exe test --locked --release -p wf-cli --bin wf-legacy
+        if ($LASTEXITCODE -ne 0) { throw 'Legacy converter tests failed.' }
         & cargo.exe test --locked --release -p wf-native --bin buus-fury
         if ($LASTEXITCODE -ne 0) { throw 'Native storage tests failed.' }
     }
@@ -62,6 +64,7 @@ try {
     }
     Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\wf-extract.exe" -Destination "$root\bin\wf-extract.exe" -Force
+    Copy-Item -LiteralPath "$root\.cache\target\release\wf-legacy.exe" -Destination "$root\bin\wf-legacy.exe" -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play.exe" -Destination $launcher -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play_lab.exe" -Destination $labLauncher -Force
     Write-Output "Built $launcher and $labLauncher"

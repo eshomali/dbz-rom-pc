@@ -11,5 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 wf-rom.workspace = true
+wf-maps = { path = "../wf-maps" }
 wf-extract = { path = "../wf-extract" }
 serde_json.workspace = true
