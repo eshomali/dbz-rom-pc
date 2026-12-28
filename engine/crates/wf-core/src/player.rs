@@ -4039,7 +4039,12 @@ fn finish_transform(w: &mut World, i: usize) {
         pl.ss_cooldown = 0x37fff;
     }
     let f = pr(w, i).form_ref(w).clone();
-    let to = if f.up != 255 {
+    let to = if f.up == 16 && crate::legacy::enabled(&w.data)
+        && crate::eras::has(&w.story, "ii.awaken") && !crate::eras::has(&w.story, crate::eras::SECOND)
+    {
+        // Gohan retains the arena breakthrough when transforming again.
+        17
+    } else if f.up != 255 {
         f.up
     } else {
         pr(w, i).transform_to

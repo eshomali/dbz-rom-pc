@@ -43,13 +43,20 @@ fn point(value: &Value) -> Result<Point, String> {
 fn anchor(pack: &Campaign, goal: &Step) -> Result<Point, String> {
     let src = &pack.source[goal.room];
     let p = match goal.anchor {
+        Anchor::Enemy(id) => {
+            let actor = src["actors"]
+                .as_array()
+                .and_then(|a| a.iter().find(|v| v["class"].as_u64() == Some(id as u64)))
+                .ok_or_else(|| format!("Missing actor class {id} for {}", goal.id))?;
+            point(&actor["at"])?
+        }
         Anchor::Actor(i) => point(&src["actors"][i]["at"])?,
         Anchor::Approach => {
             let (x, y) = point(&src["spawn"])?;
             (x + 32, y - 56)
         }
         Anchor::Task(q, t) => {
-            let task = &pack.source[NAMES.len()]["quests"][q]["tasks"][t];
+            let task = &pack.source[pack.rooms.len()]["quests"][q]["tasks"][t];
             if task["area"].as_u64() != Some(goal.room as u64) {
                 return Err(format!("Wrong room for {}", goal.id));
             }
@@ -103,13 +110,24 @@ fn nearest(col: &MapCollision, (ax, ay): Point, run: i32, avoid: &[Point]) -> Re
 }
 
 pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
-    if pack.rooms.len() != NAMES.len() || pack.source.len() != NAMES.len() + 1 {
+    let extended = pack.rooms.len() == NAMES.len() + second::AREAS.len();
+    if (!extended && pack.rooms.len() != NAMES.len()) || pack.source.len() != pack.rooms.len() + 1 {
         return Err("Incomplete Legacy I campaign".into());
     }
     crate::samples::install_heroes(data)?;
     let base = data.enemy(15).ok_or("Missing melee opponent")?.clone();
     let xp = crate::progression::curve::trilogy_table(&data.xp_table)?;
-    let steps: Vec<_> = steps().collect();
+    if extended {
+        journey::install(data)?;
+    }
+    let steps: Vec<_> = if extended {
+        all_steps().collect()
+    } else {
+        steps().collect()
+    };
+    if steps.len() > 200 {
+        return Err("Legacy condition flag range exceeded".into());
+    }
     for (i, goal) in steps.iter().enumerate() {
         if goal.icon != 0 && data.sprite(goal.icon).is_none() {
             return Err(format!("Missing fighter {} for {}", goal.icon, goal.id));
@@ -126,10 +144,17 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         foe.anim_as = Some(base.ty);
         foe.sprite = Some(goal.icon);
         foe.gfx = Some(goal.icon + crate::scene::SPRITE_BASE);
-        foe.hp = i64::from(12 + goal.level * 5);
-        foe.str_ = 1 + goal.level / 2;
-        foe.pow = 1 + goal.level / 3;
-        foe.end = 1 + goal.level / 6;
+        let scale = match goal.id {
+            "ii.second.chamber" | "ii.first.chamber" => 18,
+            _ if goal.room >= 42 => (goal.level - 16).min(30),
+            _ => goal.level,
+        };
+        foe.hp = i64::from(12 + scale * 5);
+        // Several II fights require an ally with a lower base HP pool.
+        // Keep melee survivable before the player spends their stat points.
+        foe.str_ = 1 + scale / if goal.room >= 42 { 3 } else { 2 };
+        foe.pow = 1 + scale / 3;
+        foe.end = 1 + scale / 6;
         foe.exp = i64::from(10 + goal.level * 3);
         foe.drop_script = 0;
         data.enemies.push(foe);
@@ -209,7 +234,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 ));
             }
         }
-        let (x, y) = nearest(&col, room.spawn, 0, &occupied)?;
+        let (x, y) = nearest(&col, room.spawn, 0, &occupied).map_err(|e| format!("{}: {e}", room.map))?;
         pads.push((x, y));
         let mut save = pad(0, x, y, TriggerKind::SavePoint("s011".into()));
         save.cond = Cond::FlagClear(COMBAT);
@@ -245,7 +270,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         xp,
         start: pads[0],
         pads,
-        legacy: Some(Route { targets }),
+        legacy: Some(Route { targets, extended }),
     });
     Ok(())
 }

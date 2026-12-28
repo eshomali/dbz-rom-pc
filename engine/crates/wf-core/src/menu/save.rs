@@ -257,7 +257,7 @@ pub fn summary(w: &World, d: &SaveData) -> Summary {
     let s = &d.story;
     let mut party = Vec::new();
     let mut ids = Vec::new();
-    for (k, c) in s.chars.iter().enumerate().take(if s.ledger().is_some() { 10 } else { 9 }) {
+    for (k, c) in s.chars.iter().enumerate().take(if s.ledger().is_some() { 11 } else { 9 }) {
         if s.current == k as i32 || c.flags & 1 != 0 {
             let mut cur = s.current == k as i32;
             if d.flag {

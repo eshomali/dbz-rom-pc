@@ -27,12 +27,14 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
     let (hx, hy) = (info.hero.0 + 7 - vx, info.hero.1 + 3 - vy);
     let top = if hy > height - 31 { 28 } else { height - 18 };
     if let Panel::Flight { row, choice } = info.panel {
-        let (x, y) = (width / 2 - 110, height / 2 - 56);
-        frame(fb, x, y, 220, 111, ICE);
+        let options = legacy::flight(&world.story, info.room, row, choice, info.extended);
+        let size = 43 + 17 * options.len() as i32;
+        let (x, y) = (width / 2 - 110, (height - size) / 2);
+        frame(fb, x, y, 220, size, ICE);
         text(fb, x + 9, y + 8, "FLIGHT", GOLD);
         let chapter = legacy::CHAPTERS[legacy::chapter(&world.story)];
         text(fb, x + 211 - text_width(chapter), y + 8, chapter, ICE);
-        for (i, entry) in legacy::flight(&world.story, info.room, row, choice).iter().enumerate() {
+        for (i, entry) in options.iter().enumerate() {
             let line = y + 22 + i as i32 * 17;
             let active = i == row;
             block(fb, x + 5, line, 210, 16, if active { FOCUS } else { INK });
@@ -53,7 +55,12 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
                 if entry.count > 0 { PAPER } else { 0xff8a98ab },
             );
         }
-        text(fb, x + 10, y + 96, "ARROWS  PICK    X  FLY    Z  BACK", PAPER);
+        let footer = if row == 5 {
+            format!("{} Z    X BUY    Z BACK", world.story.zenie)
+        } else {
+            "ARROWS  PICK    X  GO    Z  BACK".into()
+        };
+        text(fb, x + 10, y + size - 15, &footer, PAPER);
         return;
     }
     if info.panel == Panel::Talk {
@@ -140,7 +147,12 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
     }
     let x = width / 2 - 114;
     frame(fb, x, top, 228, 14, accent);
-    let label = info.goal.map_or("II  Training reached", |q| q.label);
+    let end = if info.extended {
+        "Backspace  Continue II"
+    } else {
+        "II  Training reached"
+    };
+    let label = info.goal.map_or(end, |q| q.label);
     text(fb, x + 6, top + 4, label, PAPER);
     text(
         fb,

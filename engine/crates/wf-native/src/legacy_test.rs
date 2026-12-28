@@ -77,8 +77,48 @@ impl Run {
         self.ready();
         assert_eq!(self.hud().panel, Panel::Closed);
     }
+    fn complete(&mut self, goal: &legacy::Step) {
+        if goal.level > 0 {
+            self.fly(1, 0);
+        }
+        self.fly(0, 0);
+        assert_eq!(self.hud().room, goal.room);
+        let tracked = self.hud();
+        let (x, y) = tracked.at.unwrap();
+        assert!(
+            tracked.pad.0.abs_diff(x) > 43 || tracked.pad.1.abs_diff(y) > 43,
+            "Save point overlaps {}",
+            goal.id
+        );
+        for _ in 0..200 {
+            if self.hud().near {
+                break;
+            }
+            self.hold(RIGHT, 1);
+        }
+        assert!(self.hud().near, "Unreachable {}", goal.id);
+        self.hold(0, 6);
+        self.press(A);
+        assert_eq!(self.hud().panel, Panel::Talk);
+        self.press(A);
+        if goal.id == legacy::second::EXIT {
+            self.hold(0, 150);
+            return;
+        }
+        self.ready();
+        if goal.level > 0 {
+            assert!(self.hud().combat);
+            self.fight();
+            self.press(A);
+            self.ready();
+        }
+    }
     fn fight(&mut self) {
         for frame in 0..7200 {
+            assert!(
+                self.world().story.chars[self.world().story.current as usize].rec.hp > 0,
+                "Fighter knocked out"
+            );
             if self.hud().won {
                 self.hold(0, 36);
                 // Dismiss the stock level-up messages before accepting the victory.
@@ -128,7 +168,20 @@ impl Run {
                 1,
             );
         }
-        panic!("Could not defeat {:?}", self.hud().goal.map(|g| g.id))
+        let w = self.world();
+        let enemies: Vec<_> = w
+            .live_enemies()
+            .iter()
+            .map(|&i| {
+                let a = &w.en_ref(i).a;
+                (a.x >> 8, a.y >> 8)
+            })
+            .collect();
+        panic!(
+            "Could not defeat {:?}, enemies {:?}",
+            self.hud().goal.map(|g| g.id),
+            enemies
+        )
     }
     fn script(&self) -> String {
         let mut parts = Vec::new();
@@ -159,6 +212,16 @@ impl Run {
 #[test]
 #[ignore = "uses locally installed Classic and Legacy I packs"]
 fn play_legacy_one() {
+    play(false)
+}
+
+#[test]
+#[ignore = "uses locally installed Classic and both Legacy packs"]
+fn play_legacy_two() {
+    play(true)
+}
+
+fn play(extend: bool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
         .canonicalize()
@@ -189,7 +252,7 @@ fn play_legacy_one() {
         sim.ready();
         snapshot(&sim);
         let h = sim.hud();
-        let options = legacy::flight(&sim.world().story, h.room, 2, 0);
+        let options = legacy::flight(&sim.world().story, h.room, 2, 0, h.extended);
         if !h.side && options[2].count > 0 {
             sim.fly(2, 0);
             continue;
@@ -202,9 +265,9 @@ fn play_legacy_one() {
             assert_eq!(sim.hud().room, 0);
         }
         if matches!(goal.id, "i.city.park" | "i.tank") {
-            let count = legacy::flight(&sim.world().story, h.room, 3, 0)[3].count;
+            let count = legacy::flight(&sim.world().story, h.room, 3, 0, h.extended)[3].count;
             for n in 0..count {
-                let row = legacy::flight(&sim.world().story, h.room, 3, n)[3];
+                let row = legacy::flight(&sim.world().story, h.room, 3, n, h.extended)[3];
                 let r = legacy::NAMES.iter().position(|name| *name == row.value).unwrap();
                 if !visits.contains(&r) {
                     sim.fly(3, n);
@@ -213,37 +276,8 @@ fn play_legacy_one() {
                 }
             }
         }
-        if goal.level > 0 {
-            sim.fly(1, 0);
-        }
-        sim.fly(0, 0);
-        assert_eq!(sim.hud().room, goal.room);
-        let tracked = sim.hud();
-        let (x, y) = tracked.at.unwrap();
-        assert!(
-            tracked.pad.0.abs_diff(x) > 43 || tracked.pad.1.abs_diff(y) > 43,
-            "Save point overlaps {}",
-            goal.id
-        );
-        for _ in 0..80 {
-            if sim.hud().near {
-                break;
-            }
-            sim.hold(RIGHT, 1);
-        }
-        assert!(sim.hud().near, "Unreachable {}", goal.id);
-        sim.hold(0, 6);
-        sim.press(A);
-        assert_eq!(sim.hud().panel, Panel::Talk);
-        sim.press(A);
-        sim.ready();
-        if goal.level > 0 {
-            assert!(sim.hud().combat);
-            sim.fight();
-            wins += 1;
-            sim.press(A);
-            sim.ready();
-        }
+        sim.complete(goal);
+        wins += usize::from(goal.level != 0);
         goals += 1;
         assert_ne!(sim.hud().goal.map(|g| g.id), Some(goal.id));
     }
@@ -261,6 +295,126 @@ fn play_legacy_one() {
         "{} goals, {} wins, {} areas, {} inputs. {:?}",
         goals,
         wins,
+        visits.len(),
+        sim.buttons.len(),
+        sandbox
+    );
+    if !extend {
+        return;
+    }
+    assert!(sim.hud().extended, "Convert the Legacy II campaign before testing");
+    // Close and reopen the original I slot exactly where the old route ended.
+    let mut saves = Saves::default();
+    saves.set(0, Some(save_data(sim.world(), true)));
+    let start = lab.encode(&saves.slot_bytes(0)).unwrap();
+    let folder = sandbox.join("saves/legacy-one");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("slot1.sav"), start).unwrap();
+    drop(sim);
+    args.story_launch = Some(Some(0));
+    let app = make_app(&args, load_packs(&args).unwrap()).unwrap();
+    let mut sim = Run { app, buttons: vec![] };
+    sim.hold(0, 155);
+    sim.ready();
+    assert!(sim.hud().goal.is_none());
+    sim.fly(0, 0);
+    let mut wins = 0;
+    let mut goals = 0;
+    let mut visits = std::collections::BTreeSet::new();
+    let mut switched = false;
+    let mut resumed = false;
+    let mut bought = false;
+    for _ in 0..110 {
+        sim.ready();
+        let h = sim.hud();
+        let goal = h.goal.unwrap();
+        let w = sim.world();
+        eprintln!(
+            "step {} {} room {} leader {} form {} frame {}",
+            goals,
+            goal.id,
+            h.room,
+            w.story.current,
+            w.story.chars[w.story.current as usize].form,
+            sim.buttons.len()
+        );
+        snapshot(&sim);
+        let row = |i, n| legacy::flight(&w.story, h.room, i, n, true)[i];
+        let choices: Vec<_> = (0..row(4, 0).count).map(|i| row(4, i).value).collect();
+        assert!(!choices.is_empty());
+        if goal.id == "ii.nineteen" || goal.id == "ii.victory" {
+            assert!(!choices.contains(&"Goku"))
+        }
+        if goal.id == "ii.future.18" {
+            assert_eq!(choices, ["Trunks"])
+        }
+        if goal.id == "ii.mayor" && !switched {
+            assert_eq!(choices, ["Goku", "Gohan", "Piccolo", "Vegeta"]);
+            let wallet = w.story.zenie;
+            let stock = w.story.supply(1);
+            sim.fly(4, 2);
+            assert_eq!(sim.world().story.current, 10);
+            snapshot(&sim);
+            sim.fly(5, 0);
+            assert_eq!(sim.world().story.zenie, wallet - 8);
+            assert_eq!(sim.world().story.supply(1), stock + 1);
+            switched = true;
+            bought = true;
+            sim.fly(3, 0);
+            assert_ne!(sim.hud().room, goal.room);
+            continue;
+        }
+        if goal.id == "ii.sleeve" && !resumed {
+            sim.fly(2, 0);
+            assert!(!sim.hud().side);
+            resumed = true;
+            continue;
+        }
+        // Keep one unfinished excursion until the final confirmation.
+        if !h.side && row(2, 0).count > 0 && (row(2, 0).value != "Snow rescue" || goal.id == legacy::second::EXIT)
+        {
+            sim.fly(2, 0);
+            continue;
+        }
+        visits.insert(goal.room);
+        sim.complete(goal);
+        wins += usize::from(goal.level != 0);
+        goals += 1;
+        if goal.id == legacy::second::EXIT {
+            break;
+        }
+        assert_ne!(sim.hud().goal.map(|g| g.id), Some(goal.id));
+    }
+    let w = sim.world();
+    let s = &w.story;
+    assert!(switched && resumed && bought);
+    assert_eq!(w.field.as_ref().unwrap().area.world, 1);
+    assert_eq!(w.field.as_ref().unwrap().area.area, 1);
+    assert_eq!(s.current, 0);
+    assert_eq!(s.chars[0].form, 2);
+    assert!(s.chars[0].rec.level >= 60 && s.chars[1].rec.level >= 55);
+    assert_eq!(s.ledger().unwrap().roster.len(), 5);
+    assert!(s
+        .ledger()
+        .unwrap()
+        .quests
+        .values()
+        .all(|v| *v == wf_core::campaign::Quest::Complete));
+    assert_eq!(s.ledger().unwrap().quests.len(), legacy::all_steps().count());
+    assert_eq!(goals, legacy::all_steps().count() - legacy::steps().count());
+    assert_eq!(
+        wins,
+        legacy::all_steps()
+            .skip(legacy::steps().count())
+            .filter(|g| g.level > 0)
+            .count()
+    );
+    assert_eq!(visits.len(), legacy::second::AREAS.len() + 1);
+    assert!(wf_core::eras::has(s, wf_core::eras::SECOND));
+    snapshot(&sim);
+    std::fs::write(sandbox.join("second.txt"), sim.script()).unwrap();
+    eprintln!(
+        "Legacy II: {goals} goals, {wins} fights, {} maps, {} inputs. {:?}",
         visits.len(),
         sim.buttons.len(),
         sandbox

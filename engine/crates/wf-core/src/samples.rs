@@ -434,7 +434,9 @@ pub fn leader(s: &Story) -> Option<&'static str> {
     match s.current {
         0 => Some("shared.actor.goku"),
         1 => Some("shared.actor.gohan"),
+        4 => Some("shared.actor.vegeta"),
         9 => Some("l2.future.trunks"),
+        10 => Some("l2.piccolo"),
         _ => None,
     }
 }

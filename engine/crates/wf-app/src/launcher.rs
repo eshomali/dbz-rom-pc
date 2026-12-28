@@ -441,6 +441,7 @@ pub struct Launcher {
     lab: bool,
     samples: bool,
     legacy: bool,
+    trilogy: bool,
     era_test: bool,
     pub mods: Vec<ModEntry>,
     /// native shells: Quit, Fullscreen, "Open mods folder"; web: "Add mod folder"
@@ -604,6 +605,7 @@ impl Launcher {
             lab: false,
             samples: false,
             legacy: false,
+            trilogy: false,
             era_test: false,
             mods: Vec::new(),
             native,
@@ -629,6 +631,7 @@ impl Launcher {
         self.lab = true;
         self.samples = pack.id == wf_core::samples::ID;
         self.legacy = pack.id == wf_core::legacy::ID;
+        self.trilogy = self.legacy && pack.rooms.len() > wf_core::legacy::NAMES.len();
         self.era_test = pack.id == wf_core::era_test::ID;
         pack.install(Arc::make_mut(self.data.as_mut().ok_or("missing game data")?))
     }
@@ -1016,6 +1019,7 @@ impl Launcher {
         let b = &self.settings.battle;
         let t = |s: &str| s.to_string();
         match row {
+            Row::Story if self.trilogy => (t("Legacy I + II"), t("Kame to Cell")),
             Row::Story if self.legacy => (t("Legacy I"), t("Earth to Namek")),
             Row::Story if self.era_test => (t("Era Test"), t("I > II > III")),
             Row::Story if self.samples => (t("Legacy Trials"), String::new()),
@@ -1097,6 +1101,7 @@ impl Launcher {
             let rows = self.rows();
             self.cursor = self.cursor.min(rows.len().saturating_sub(1));
             let (title, note) = match self.screen {
+                Screen::Story if self.trilogy => ("Legacy I + II", "Backspace for flight"),
                 Screen::Story if self.legacy => ("Legacy I", "Backspace for flight"),
                 Screen::Story if self.era_test => ("Era Test", "Save before crossing"),
                 Screen::Story if self.samples => ("Legacy Trials", "X to interact"),

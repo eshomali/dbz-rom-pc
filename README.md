@@ -2,7 +2,7 @@
 
 A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long-term goal is one continuous campaign spanning **The Legacy of Goku**, **The Legacy of Goku II** and **Buu’s Fury**, with one set of controls, combat rules and character animations.
 
-**Playable today** — the Buu’s Fury campaign, local battles, a guided Legacy I campaign through the opening of Legacy II, two connected samples and a test route through all three eras. The full Legacy II campaign and its connection to Classic remain planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+**Playable today** — the standalone Buu’s Fury campaign, local battles and a guided journey through Legacy I and II into the opening of Buu’s Fury. The connected route supports saves through Grand Kai’s mansion. Later Buu’s Fury chapters in that slot are planned for Phase 8. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
 
 [**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
 
@@ -17,6 +17,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 **Phase 5** — Open **Play Era Test.exe → Era Test → New route** after the Phase 4 conversion. [Play both crossings in one slot](docs/PHASE_5.md). The gold **II** and **III** markers in Kame House stage the unfinished finales. Keep your build through training, Snake Way, the mansion save and the fight at the cave. Era Test uses its own manual saves and recovery checkpoints.
 
 **Phase 6** — [Install the Legacy I campaign](docs/PHASE_6.md) with `wf-legacy --campaign-one`, then open **Play Legacy I.exe → Legacy I → New adventure**. Use **Backspace → Objective → X** to fly near Roshi. The guided adaptation connects the island, Snake Way, the Saiyans and Namek to Future Trunks’ training area. It uses its own saves.
+
+**Phase 7** — [Add the Legacy II pack](docs/PHASE_7.md) with `wf-legacy --campaign-two`. Open **Play Trilogy.exe → Legacy I + II**. Continue your Legacy I slot or start on Kame Island. At the end of Future Trunks’ training, press **Backspace → Continue → X**. Play as five fighters across the Androids and Cell Games chapters, return to the future and cross into Snake Way.
 
 ## Build on Windows x64
 
@@ -65,6 +67,7 @@ The restore command checks the backup and keeps any different, readable current 
 | `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
 | `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
 | [examples/trilogy-lab](examples/trilogy-lab) | Opt-in test campaign. Its manual slots and checkpoints live in `userdata/saves/trilogy/`. |
+| [Legacy II](docs/PHASE_7.md#local-edits) | Files in `userdata/content/legacy-two/`, overrides in `userdata/content/legacy-two-overrides/` and the same `userdata/saves/legacy-one/` slots. |
 | [Legacy I](docs/PHASE_6.md#saves-and-local-edits) | Private campaign files in `userdata/content/legacy-one/`, overrides in `userdata/content/legacy-one-overrides/` and saves in `userdata/saves/legacy-one/`. |
 | [Legacy Trials](docs/PHASE_4.md#keep-your-edits) | Private converted files in `userdata/content/legacy-samples/`, overrides in `userdata/content/legacy-overrides/` and saves in `userdata/saves/legacy-trials/`. |
 | [examples/starter-stats](examples/starter-stats) | Optional JSON example. Sets Goku’s starting END to 30. Copy this folder into the mods directory to enable it. |

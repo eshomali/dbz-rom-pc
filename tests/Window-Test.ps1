@@ -1,6 +1,6 @@
-param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials, [string]$EraTest, [switch]$LegacyOne)
-if (([int]$TrilogyLab.IsPresent + [int]$LegacyTrials.IsPresent + [int]([bool]$EraTest) + [int]$LegacyOne.IsPresent) -gt 1) { throw 'Choose one launcher.' }
-$wrapped = $TrilogyLab -or $LegacyTrials -or [bool]$EraTest -or $LegacyOne
+param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials, [string]$EraTest, [switch]$LegacyOne, [string]$LegacyTwo)
+if (([int]$TrilogyLab.IsPresent + [int]$LegacyTrials.IsPresent + [int]([bool]$EraTest) + [int]$LegacyOne.IsPresent + [int]([bool]$LegacyTwo)) -gt 1) { throw 'Choose one launcher.' }
+$wrapped = $TrilogyLab -or $LegacyTrials -or [bool]$EraTest -or $LegacyOne -or [bool]$LegacyTwo
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $here=Join-Path $root "checks\interactive"
@@ -23,7 +23,7 @@ public static class GameTest {
 }
 "@
 function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
-    $targetExe=if ($LegacyOne) { Join-Path $root 'Play Legacy I.exe' } elseif ($EraTest) { Join-Path $root 'Play Era Test.exe' } elseif ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
+    $targetExe=if ($LegacyTwo) { Join-Path $root 'Play Trilogy.exe' } elseif ($LegacyOne) { Join-Path $root 'Play Legacy I.exe' } elseif ($EraTest) { Join-Path $root 'Play Era Test.exe' } elseif ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
     $info=[Diagnostics.ProcessStartInfo]::new($targetExe)
     $info.WorkingDirectory=$root
     $info.UseShellExecute=$false
@@ -61,7 +61,7 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
         if ($proc.HasExited) { throw $stderr.Result }
         $script:hwnd=$proc.MainWindowHandle
     } until ($hwnd -ne 0 -or [DateTime]::UtcNow -gt $end)
-    $expected = if ($LegacyOne) { 'Legacy I*' } elseif ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    $expected = if ($LegacyTwo) { 'Legacy I + II*' } elseif ($LegacyOne) { 'Legacy I*' } elseif ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
     if (!$hwnd -or $proc.MainWindowTitle -notlike $expected -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
     "Opened $Label, PID $($proc.Id)"
     Start-Sleep -Milliseconds 1700
@@ -101,7 +101,7 @@ function Close-PlaytestGame {
     }
     if (!$driver.WaitForExit(10000)) { throw 'Launcher failed to close normally' }
     if ($wrapped) {
-        $file = if ($LegacyOne) { 'legacy-one.log' } elseif ($EraTest) { 'era-test.log' } elseif ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
+        $file = if ($LegacyOne -or $LegacyTwo) { 'legacy-one.log' } elseif ($EraTest) { 'era-test.log' } elseif ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
         Copy-Item -LiteralPath "$profileDir\logs\$file" -Destination "$outdir\$sessionLabel.log"
     } else {
         $stderr.Result | Set-Content -LiteralPath "$outdir\$sessionLabel.log"
@@ -289,8 +289,59 @@ function Test-LegacyOneWindows {
         (Test-Path -Path "$profileDir\saves\slot*.sav")) { throw 'Unexpected manual save change.' }
     "Verified Legacy I window and opening slot in $outdir"
 }
+function Test-LegacyTwoWindows {
+    # Only a completed Legacy I fixture under checks may seed this profile.
+    $source = (Resolve-Path -LiteralPath $LegacyTwo).ProviderPath
+    if (!$source.StartsWith("$root\checks\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Pass an isolated Phase 6 test save inside checks.'
+    }
+    $old = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json
+    if ($old.room -ne 'ii.future.training' -or $old.progress.quests.'ii.training' -ne 'complete' -or $old.expansion) {
+        throw 'Expected a completed Legacy I test save.'
+    }
+    $manual = Join-Path $profileDir 'saves\legacy-one\slot1.sav'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $manual) -Force | Out-Null
+    Copy-Item -LiteralPath $source -Destination $manual
+    Start-PlaytestGame 'two-start' @()
+    Send-GameKey Enter
+    Send-GameKey Down
+    Save-GameCapture '01-trilogy'
+    Send-GameKey Enter 85 11500
+    Send-GameKey Backspace
+    Save-GameCapture '02-handoff'
+    Send-GameKey X 80 2800
+    Send-GameKey Backspace
+    Save-GameCapture '03-flight'
+    Send-GameKey Down
+    Send-GameKey X 80 2800
+    Send-GameKey X 80 3400
+    Send-GameKey X 80 2000
+    Save-GameCapture '04-saved'
+    Close-PlaytestGame
+    $new = Get-Content -LiteralPath $manual -Raw | ConvertFrom-Json
+    if (!$new.expansion -or $new.progress.quests.'ii.spar' -ne 'active' -or $new.story.current -ne 9) {
+        throw 'Legacy II manual save failed'
+    }
+    $before = (Get-FileHash -LiteralPath $manual).Hash
+    Start-PlaytestGame 'two-reopen' @()
+    Send-GameKey Enter
+    Send-GameKey Down
+    Send-GameKey Enter 85 11500
+    Send-GameKey Backspace
+    Send-GameKey X 80 2800
+    Send-GameKey X
+    Save-GameCapture '05-training'
+    Close-PlaytestGame
+    if ((Get-FileHash -LiteralPath $manual).Hash -ne $before -or
+        (Test-Path -Path "$profileDir\saves\slot*.sav")) { throw 'Unexpected manual save change.' }
+    "Verified Windows Legacy I to II, save and reload in $outdir"
+}
 $oldDpi=[GameTest]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
+    if ($LegacyTwo) {
+        Test-LegacyTwoWindows
+        return
+    }
     if ($LegacyOne) {
         Test-LegacyOneWindows
         return

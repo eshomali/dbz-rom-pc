@@ -6,6 +6,7 @@ use Anchor::*;
 #[derive(Clone, Copy, Debug)]
 pub enum Anchor {
     Actor(usize),
+    Enemy(usize),
     Task(usize, usize),
     Approach,
 }
@@ -54,15 +55,19 @@ pub const NAMES: [&str; 43] = [
     "Dying Namek",
     "Future Training",
 ];
-pub const CHAPTERS: [&str; 5] = [
+pub const CHAPTERS: [&str; 9] = [
     "I.1  The Rescue",
     "I.2  Snake Way",
     "I.3  The Saiyans",
     "I.4  Namek",
-    "II  Future",
+    "II.1  Two Futures",
+    "II.2  Androids",
+    "II.3  Cell Games",
+    "II.4  Homecoming",
+    "III  Other World",
 ];
 
-const fn step(
+pub(super) const fn step(
     id: &'static str,
     room: usize,
     anchor: Anchor,
@@ -81,7 +86,7 @@ const fn step(
     }
 }
 impl Step {
-    const fn fight(mut self, level: i32) -> Self {
+    pub(super) const fn fight(mut self, level: i32) -> Self {
         self.level = level;
         self
     }

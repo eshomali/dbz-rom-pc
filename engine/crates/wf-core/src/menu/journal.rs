@@ -61,7 +61,7 @@ impl Journal {
             let extra = [crate::era_test::OPTIONAL, crate::era_test::NEXT];
             let more = extra.iter().filter(|_| lab.era_test);
             let legacy = lab.legacy.is_some();
-            let route = crate::legacy::steps().map(|step| step.id).filter(|_| legacy);
+            let route = crate::legacy::all_steps().take(lab.goals.len()).map(|step| step.id).filter(|_| legacy);
             let original = keys.iter().chain(more).copied().filter(|_| !legacy);
             for (i, key) in original.chain(route).enumerate() {
                 match book.quests.get(key) {

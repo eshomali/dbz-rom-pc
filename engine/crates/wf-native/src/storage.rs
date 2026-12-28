@@ -179,7 +179,8 @@ impl Recovery {
     fn observe(&mut self, profile: &Profile, w: &wf_core::world::World) {
         let Some(f) = &w.field else { return };
         let test = profile.lab.as_ref().is_some_and(|lab| lab.pack.id == wf_core::era_test::ID);
-        let active = if test {
+        let opening = wf_core::legacy::enabled(&w.data) && wf_core::eras::has(&w.story, wf_core::eras::SECOND);
+        let active = if test || opening {
             wf_core::eras::has(&w.story, wf_core::eras::START)
         } else {
             f.area.world == wf_core::lab::WORLD
@@ -197,7 +198,7 @@ impl Recovery {
         }
         // For the era test, a new checkpoint is due only on a real era
         // change. Keep it while the player walks between ordinary rooms.
-        let stage = if test { wf_core::eras::stage(&w.story) } else { f.area.area };
+        let stage = if opening { -1 } else if test { wf_core::eras::stage(&w.story) } else { f.area.area };
         let current = (i, stage);
         if self.room == Some(current) { return }
         if self.old[i].is_none() {
@@ -207,7 +208,10 @@ impl Recovery {
             if prior == i && area != stage {
                 let mut saves = Saves::default();
                 let mut snapshot = wf_core::menu::save::save_data(w, true);
-                if test {
+                if opening {
+                    if (f.area.world, f.area.area) != (1, 1) { return }
+                    (snapshot.x, snapshot.y) = wf_core::eras::SNAKE_WAY;
+                } else if test {
                     // Held movement during the fade must not move a recovery
                     // spawn off the safe tile. Manual saves keep live positions.
                     (snapshot.x, snapshot.y) = match stage {

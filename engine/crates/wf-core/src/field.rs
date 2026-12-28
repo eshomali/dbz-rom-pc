@@ -1017,7 +1017,10 @@ pub fn load_area_with(
     if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD {
         crate::story::sync_from_players(w);
         if crate::legacy::enabled(&w.data) {
-            crate::legacy::arrive(w, from, to);
+            if !crate::legacy::arrive(w, from, to) {
+                let (x,y) = fd.lab.as_ref().unwrap().pads[(from.area-1) as usize];
+                return load_area_with(w,from,x,y,None,true);
+            }
         } else if crate::era_test::enabled(&w.data) {
             if !crate::era_test::arrive(w, from, to) {
                 // A rejected handoff leaves the source slot and party intact.

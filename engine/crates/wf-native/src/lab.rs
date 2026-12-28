@@ -14,6 +14,7 @@ const SCHEMA: u64 = 3;
 pub struct Lab {
     pub pack: Campaign,
     fingerprint: String,
+    expansion: Option<String>,
     xp: Vec<i64>,
 }
 
@@ -82,11 +83,60 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
     {
         return Err("incompatible base pack, reimport Classic first".into());
     }
+    let inputs = if is_trial { bind(a, &mut pack, one, false)? } else { Vec::new() };
+    for room in &pack.rooms {
+        if !is_trial
+            && (!room.map.starts_with("area_")
+                || !room.map.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                || !base.join("maps").join(&room.map).join("map.json").is_file())
+        {
+            return Err(format!("missing required map for {}", room.id));
+        }
+    }
+    let fingerprint = if is_trial {
+        digest(&json!([pack, source, EXTRACTOR, inputs]))
+    } else {
+        digest(&json!([pack, source, EXTRACTOR, "no-mods"]))
+    };
+    // Keep the original digest byte-for-byte stable for existing I slots.
+    // The additional binding is required only once the player enters II.
+    let expansion = if one && has_second(&a.content) {
+        let objectives = pack.source.pop().ok_or("Missing Legacy I objectives")?;
+        pack.rooms.extend(legacy::second::rooms());
+        let extra = bind(a, &mut pack, false, true)?;
+        pack.source.push(objectives);
+        Some(digest(&json!([fingerprint, extra])))
+    } else { None };
+    a.launcher = Some(true);
+    a.no_mods = true;
+    a.profile.root.push(if one { legacy::ID } else if test { "era-test" } else if is_trial { "legacy-trials" } else { "trilogy" });
+    // Recovery can run before a world exists. Validate saves against the
+    // same thresholds used by the simulation, including levels above 60.
+    let xp = if test || one {
+        let levels = storage::read(&base.join("levels.json"))
+            .map_err(|e| format!("base levels: {e}"))?
+            .ok_or("missing XP thresholds")?;
+        let values = serde_json::from_slice(&levels).map_err(|_| "invalid base levels")?;
+        wf_core::progression::curve::trilogy_table(&wf_core::content::xp_thresholds(&values))?
+    } else {
+        Vec::new()
+    };
+    a.profile.lab = Some(Lab { pack, fingerprint, expansion, xp });
+    Ok(())
+}
+
+pub fn has_second(content: &Path) -> bool {
+    content.join("legacy-two/pack.json").is_file()
+}
+
+fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<String>, String> {
     let mut inputs = Vec::new();
-    if is_trial {
-        let key = if one { legacy::ID } else { samples::ID };
+    let legacy = one || two;
+    let start = if two { legacy::NAMES.len() } else { 0 };
+    {
+        let key = if two { "legacy-two" } else if one { legacy::ID } else { samples::ID };
         let dir = a.content.join(key);
-        let overrides = a.content.join(if one { "legacy-one-overrides" } else { "legacy-overrides" });
+        let overrides = a.content.join(if two { "legacy-two-overrides" } else if one { "legacy-one-overrides" } else { "legacy-overrides" });
         let read = |path: &Path| {
             storage::read(path).map_err(|e| e.to_string())?.ok_or_else(|| {
                 format!(
@@ -105,7 +155,7 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
             let custom = overrides.join(path);
             read(&if custom.exists() { custom } else { dir.join(path) })
         };
-        for room in pack.rooms.iter_mut().take(if one { legacy::NAMES.len() } else { 3 }) {
+        for room in pack.rooms.iter_mut().skip(start).take(if legacy { usize::MAX } else { 3 }) {
             let map = &room.map;
             let mut bounds = (0i32, 0i32);
             for filename in [
@@ -118,7 +168,7 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
             ] {
                 let path = format!("maps/{map}/{filename}");
                 let bytes = asset(&path)?;
-                if one && filename == "map.json" {
+                if legacy && filename == "map.json" {
                     let meta: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid Legacy map")?;
                     let tiles = |key: &str| meta[key].as_i64().filter(|n| (1..=256).contains(n))
                         .map(|n| n as i32 * 8).ok_or("Invalid Legacy map bounds");
@@ -127,7 +177,7 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
                 inputs.push(wf_rom::sha1_hex(&bytes));
                 if filename == "source.json" {
                     let mut src: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid Legacy metadata")?;
-                    if one {
+                    if legacy {
                         room.spawn = serde_json::from_value(src["spawn"].clone()).map_err(|_| "invalid spawn")?;
                         src["bounds"] = json!(bounds);
                     }
@@ -135,52 +185,23 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
                 }
             }
         }
-        if one {
-            let bytes = asset("objectives.json")?;
+        if legacy {
+            let bytes = asset(if two { "journey.json" } else { "objectives.json" })?;
             inputs.push(wf_rom::sha1_hex(&bytes));
             let index: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid quest index")?;
-            let actors = index["actors"].as_array().filter(|a| a.len() == 32)
-                .ok_or("Run wf-legacy --campaign-one again to install actor sheets")?;
+            let actors = index["actors"].as_array().filter(|a| a.len() == if two { 19 } else { 32 })
+                .ok_or("Run wf-legacy again to install the campaign actor sheets")?;
             for n in actors {
                 let id = n.as_u64().filter(|&n| n < 256).ok_or("Invalid actor")?;
                 for file in ["sprite.json", "sheet.png"] {
-                    let path = format!("sprites/{}_legacy_{id:03}/{file}", 400 + id);
+                    let path = format!("sprites/{}_legacy_{id:03}/{file}", if two { 700 + id } else { 400 + id });
                     inputs.push(wf_rom::sha1_hex(&asset(&path)?));
                 }
             }
-            pack.source.push(index);
+            if !two { pack.source.push(index); }
         }
     }
-    for room in &pack.rooms {
-        if !is_trial
-            && (!room.map.starts_with("area_")
-                || !room.map.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                || !base.join("maps").join(&room.map).join("map.json").is_file())
-        {
-            return Err(format!("missing required map for {}", room.id));
-        }
-    }
-    let fingerprint = if is_trial {
-        digest(&json!([pack, source, EXTRACTOR, inputs]))
-    } else {
-        digest(&json!([pack, source, EXTRACTOR, "no-mods"]))
-    };
-    a.launcher = Some(true);
-    a.no_mods = true;
-    a.profile.root.push(if one { legacy::ID } else if test { "era-test" } else if is_trial { "legacy-trials" } else { "trilogy" });
-    // Recovery can run before a world exists. Validate saves against the
-    // same thresholds used by the simulation, including levels above 60.
-    let xp = if test || one {
-        let levels = storage::read(&base.join("levels.json"))
-            .map_err(|e| format!("base levels: {e}"))?
-            .ok_or("missing XP thresholds")?;
-        let values = serde_json::from_slice(&levels).map_err(|_| "invalid base levels")?;
-        wf_core::progression::curve::trilogy_table(&wf_core::content::xp_thresholds(&values))?
-    } else {
-        Vec::new()
-    };
-    a.profile.lab = Some(Lab { pack, fingerprint, xp });
-    Ok(())
+    Ok(inputs)
 }
 
 impl Lab {
@@ -213,22 +234,29 @@ impl Lab {
 
     fn record(&self, d: &SaveData, schema: u64) -> Result<Value, String> {
         let test = self.pack.id == era_test::ID;
+        let one = self.pack.id == legacy::ID;
+        let past = one && d.world == 1 && self.expansion.is_some();
         let index = match (d.world, d.area, d.variant) {
+            (1, 1, 1) if past => 3,
+            (1, 10, 1) if past => 4,
             (1, 1, 1) if test => 3,
             (1, 10, 1) if test => 4,
             (WORLD, n, 1) if test && (1..=3).contains(&n) => (n-1) as usize,
             (WORLD, n, 1) if !test && (1..=self.pack.rooms.len() as i32).contains(&n) => (n - 1) as usize,
             _ => return Err("unknown Trilogy room".into()),
         };
-        let room = &self.pack.rooms[index];
+        let opening;
+        let room = if past {
+            opening = era_test::campaign();
+            &opening.rooms[index]
+        } else { &self.pack.rooms[index] };
         let s = &d.story;
         let trial = self.pack.id == samples::ID;
-        let one = self.pack.id == legacy::ID;
-        let near = if one {
+        let near = if one && !past {
             let bounds = &self.pack.source[index]["bounds"];
             schema == SCHEMA && [d.x,d.y].iter().enumerate()
                 .all(|(i,&n)| (0..bounds[i].as_i64().unwrap_or(0)).contains(&(n as i64)))
-        } else if test && index >= 3 {
+        } else if (test || past) && index >= 3 {
             let tolerance = if index == 3 { 0 } else { 32 };
             schema == SCHEMA && d.x.abs_diff(room.spawn.0) <= tolerance && d.y.abs_diff(room.spawn.1) <= tolerance
         } else if trial || test {
@@ -256,8 +284,18 @@ impl Lab {
             body["history"] = json!(lab::history(s));
         }
         if one {
-            if !legacy::valid(s, index, &self.xp) { return Err("invalid Legacy I progress".into()) }
-            body["chapter"] = json!(legacy::CHAPTERS[legacy::chapter(s)]);
+            if eras::has(s, legacy::second::JOURNEY) {
+                body["expansion"] = json!(self.expansion.as_ref().ok_or("Install the Legacy II pack")?);
+            }
+            if past != eras::has(s, eras::SECOND) || !legacy::valid(s, index, &self.xp) {
+                return Err(if eras::has(s,legacy::second::JOURNEY) { "invalid Legacy II progress" } else { "invalid Legacy I progress" }.into())
+            }
+            // Phase 6 wrote the display label into the canonical record.
+            // Preserve it for the training handoff, including older backups.
+            let chapter = legacy::chapter(s);
+            body["chapter"] = json!(if chapter == 4 && !eras::has(s, legacy::second::JOURNEY) {
+                "II  Future"
+            } else { legacy::CHAPTERS[chapter] });
             body["history"] = json!(eras::history(s));
             body["leader"] = json!(samples::leader(s).ok_or("unknown fighter")?);
             body["progress"] = json!(s.ledger());
@@ -306,7 +344,10 @@ impl Lab {
         v["checksum"] = check;
         // v1 saved numeric area ids. Convert in memory, leave disk alone
         // until the player saves again and the normal backup has succeeded.
-        let area = if schema == 1 {
+        let opening = self.expansion.is_some() && matches!(v["room"].as_str(), Some("iii.snake_way" | "iii.grand_kai"));
+        let area = if opening {
+            if v["room"] == "iii.snake_way" { 4 } else { 5 }
+        } else if schema == 1 {
             match v["area"].as_i64() {
                 Some(n @ 1..=2) => n as i32,
                 _ => return Err("unknown legacy room".into()),
@@ -315,7 +356,7 @@ impl Lab {
             self.pack.rooms.iter().position(|r| v["room"] == r.id).ok_or("unknown Trilogy room")? as i32 + 1
         };
         let (x, y) = serde_json::from_value(v["spawn"].clone()).map_err(|_| "invalid spawn")?;
-        let (world, area) = if self.pack.id == era_test::ID {
+        let (world, area) = if self.pack.id == era_test::ID || opening {
             era_test::location((area-1) as usize).ok_or("unknown era location")?
         } else { (WORLD, area) };
         let mut d = SaveData {

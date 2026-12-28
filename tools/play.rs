@@ -3,11 +3,12 @@
 use std::{env, fs, io, path::PathBuf, process::{Command, Stdio}};
 use std::os::windows::process::CommandExt;
 
-const ONE: bool = cfg!(legacy_one);
+const TRILOGY: bool = cfg!(trilogy);
+const ONE: bool = cfg!(legacy_one) || TRILOGY;
 const ERA_TEST: bool = cfg!(era_test);
 const TRIAL: bool = cfg!(legacy_trials);
 const LAB: bool = cfg!(trilogy_lab) || TRIAL || ERA_TEST || ONE;
-const TITLE: &str = if ONE { "Legacy I" } else if ERA_TEST { "Era Test" } else if TRIAL { "Legacy Trials" } else if LAB { "Trilogy Lab" } else { "Buu's Fury" };
+const TITLE: &str = if TRILOGY { "Trilogy" } else if ONE { "Legacy I" } else if ERA_TEST { "Era Test" } else if TRIAL { "Legacy Trials" } else if LAB { "Trilogy Lab" } else { "Buu's Fury" };
 
 #[link(name = "user32")]
 extern "system" {
@@ -32,6 +33,9 @@ fn run() -> io::Result<()> {
                 return Err(io::Error::other("Import your game with the Classic launcher first."));
             }
         }
+    }
+    if TRILOGY && !root.join("userdata/content/legacy-two/pack.json").is_file() {
+        return Err(io::Error::other("Install the Legacy II pack with wf-legacy --campaign-two first. See README.md."));
     }
     let input = root.join("input");
     let logs = if LAB { data.join("logs") } else { root.join("logs") };

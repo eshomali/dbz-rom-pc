@@ -526,7 +526,11 @@ fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
 /// the `--mod` folders
 fn mod_list(a: &Args) -> Vec<PathBuf> {
     if a.campaign == wf_core::legacy::ID {
-        return vec![a.content.join(wf_core::legacy::ID), a.content.join("legacy-one-overrides")];
+        let mut packs = vec![a.content.join(wf_core::legacy::ID), a.content.join("legacy-one-overrides")];
+        if lab::has_second(&a.content) {
+            packs.extend([a.content.join("legacy-two"), a.content.join("legacy-two-overrides")]);
+        }
+        return packs;
     }
     if matches!(a.campaign.as_str(), wf_core::samples::ID | wf_core::era_test::ID) {
         return vec![a.content.join("legacy-samples"), a.content.join("legacy-overrides")];
@@ -573,7 +577,26 @@ fn dev_poll(dev: &mut Option<wf_app::dev::Dev>, a: &Args, app: &mut App) -> bool
 
 fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
     let mods = mod_list(a);
-    let packs = wf_app::mods::load(&a.content.join("base"), &mods)?;
+    let mut packs = wf_app::mods::load(&a.content.join("base"), &mods)?;
+    if a.campaign == wf_core::legacy::ID {
+        // A directory overlay otherwise performs several failed Windows
+        // file opens for every Classic asset. Keep only campaign overlays in
+        // memory and leave the other converted II fields available for edits.
+        use wf_app::wf_content::MemSource;
+        let maps: std::collections::BTreeSet<_> = wf_core::legacy::second::rooms().map(|r| r.map).collect();
+        for overlay in packs.packs.iter_mut().skip(1) {
+            let mut files = MemSource::default();
+            for path in overlay.src.list() {
+                if let Some(key) = path.strip_prefix("maps/").and_then(|p| p.split('/').next()) {
+                    if key.starts_with("l2_") && !maps.contains(key) { continue }
+                }
+                if path.ends_with("/preview.png") { continue }
+                let bytes = overlay.src.read(&path).ok_or_else(|| wf_app::wf_content::Error(format!("Cannot read {path}")))?;
+                files.0.insert(path,bytes);
+            }
+            overlay.src = Box::new(files);
+        }
+    }
     if packs.packs.len() > 1 {
         eprintln!("content: {}", wf_app::mods::describe(&packs).join(", "));
     }
@@ -1418,7 +1441,11 @@ impl ApplicationHandler for Shell {
         }
         let attrs = Window::default_attributes()
             .with_title(if self.args.campaign == wf_core::legacy::ID {
-                "Legacy I  |  X interact  |  Z blast  |  Backspace flight  |  Enter menu"
+                if lab::has_second(&self.args.content) {
+                    "Legacy I + II  |  X interact  |  Z blast  |  Backspace flight  |  Enter menu"
+                } else {
+                    "Legacy I  |  X interact  |  Z blast  |  Backspace flight  |  Enter menu"
+                }
             } else if self.args.campaign == wf_core::era_test::ID {
                 "Era Test  |  Staged finales  |  X interact  |  Enter menu"
             } else if self.args.campaign == wf_core::samples::ID {

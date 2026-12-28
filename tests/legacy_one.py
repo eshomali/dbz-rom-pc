@@ -24,7 +24,7 @@ def play(profile, name, menu, buttons, every=75):
     folder.mkdir()
     script = folder / "buttons.txt"
     script.write_text(buttons, encoding="ascii")
-    frames = sum(int(k.lstrip("UDLRAESBrlN")) for k in buttons.split(","))
+    frames = sum(int(k.lstrip("UDLRAESBrlN") or "1") for k in buttons.split(","))
     frames = (frames + every - 1) // every * every
     run(profile, *ARGS, "--launcher-keys", menu, "--input-file", script, "--frames", str(frames),
         "--size", "480x320", "--dump", folder, "--dump-every", str(every))
