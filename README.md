@@ -6,6 +6,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 [**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
 
+**Phase 1** — [Read the inventory and conversion risks](docs/PHASE_1.md) or [run the offline inventory tool](docs/INVENTORY.md) against your own standalone US games. The tool reads metadata for planning. It does not install either Legacy campaign.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

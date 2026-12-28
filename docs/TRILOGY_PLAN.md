@@ -1,6 +1,6 @@
 # One continuous Dragon Ball Z campaign on Windows
 
-**Design proposal for the [Windows baseline](https://github.com/eshomali/dbz-rom-pc/commit/fb0ad42b07c737977c075a88fd8a7100ae9a47c4).** Only Buu’s Fury is playable in this repository today. M0 is the tested Windows baseline. M1 through M9 describe proposed work.
+**Design proposal for the [Windows baseline](https://github.com/eshomali/dbz-rom-pc/commit/fb0ad42b07c737977c075a88fd8a7100ae9a47c4).** Only Buu’s Fury is playable in this repository today. M0 is the tested Windows baseline. [M1 findings](PHASE_1.md) cover the verified inventory, live opening checks and remaining uncertainties. M2 through M9 describe proposed work.
 
 **Recommendation.** Keep one editable Rust engine. Use the two Legacy projects as references for local data import. Build an early Earth route and a short Future Trunks section, then test the same save in Other World before converting the rest of either adventure.
 
@@ -83,7 +83,7 @@ Keep a small campaign definition outside the platform layer. It specifies the op
 
 ## Content conversion
 
-**Player setup target.** Let the Windows launcher identify each locally supplied game, show its support status, and import it once. Classic must still work with Buu’s Fury alone. Enable the full Trilogy start only when all three inputs and the required supplements validate. Report exactly which input, revision or dependency is missing. The two Legacy input formats still need validation. After a successful installation, normal play should use the local packs without asking for the original files again.
+**Player setup target.** Let the Windows launcher identify each locally supplied game, show its support status, and import it once. Classic must still work with Buu’s Fury alone. Enable the full Trilogy start only when all three inputs and the required supplements validate. Report exactly which input, revision or dependency is missing. The [read-only inventory](INVENTORY.md) recognizes both standalone US inputs. Full conversion is still required. After a successful installation, normal play should use the local packs without asking for the original files again.
 
 1. **Inventory.** For each title, record the verified revision, reader version, data schema, source record keys, decoded counts and unresolved items. Compare a small outdoor area, an indoor map and a scripted encounter against local gameplay. Test truncated and unsupported files before any write.
 2. **Normalize.** Decode into a common editable intermediate format for maps, tiles, layers, collisions, exits, actors, triggers, event conditions, dialogue references, encounters, items and rewards. Retain source coordinates and origins. Distinguish pixel, tile and engine coordinate units.
@@ -155,7 +155,7 @@ The player sees I → II → III. Development should first prove that one small 
 | Milestone | Work in this iteration | Evidence required to advance |
 | --- | --- | --- |
 | M0 · Windows baseline | **Available.** Build, local import, launcher, controls and isolated regression tests. | A fresh clone builds and imports locally. The first save reloads from both menus. Movement resumes and battle damage works. This covers the opening and a separate battle. A full Classic playthrough remains a release check. |
-| M1 · Inventory and risk assessment | Identify supported inputs. Count maps, actors, forms, story events, optional objectives and unresolved operations. Manually inspect one room per title and one complex boss. | Produce a coverage table for both titles, prioritized missing art and an explicit list of conversion blockers. Verify a Buu-only install remains usable. |
+| M1 · Inventory and risk assessment | [Initial assessment complete](PHASE_1.md). Verified three standalone US inputs, counted records, checked both openings and Classic gameplay, audited sprite coverage and inspected the Cell Games encounter data. | [Review the blockers](PHASE_1.md#encounter-review-and-conversion-blockers). Exact optional-objective totals and some event semantics require additional playthroughs before full conversion. |
 | M2 · Campaign and saves | Add mode selection, a synthetic campaign with two tiny rooms, stable IDs, safe writes, schema handling and isolated slots. | Start a synthetic fixture with separate campaign data. Save and relaunch from both menus. Simulate an interrupted write, permission failure, missing pack and older schema. The three Classic slot hashes remain unchanged. |
 | M3 · Shared rules | Implement the full curve, character bindings, equipment transfer, learned skills, temporary party locks and quest ledger. | Automated tests cover level boundaries, growth budgets, character absences, separate Trunks identities, one-time reward guards and a full bag. |
 | M4 · Two playable samples | Convert one early Earth route from I and one scripted location from II. Connect the Buu animation sets, NPCs, interaction, doors, collision, battle and save pads. | Complete the [first playable target](#what-the-player-should-experience) with keyboard and controller. Finish one II quest that requires switching characters. Re-import and confirm local overrides survive. |
@@ -169,7 +169,7 @@ The player sees I → II → III. Development should first prove that one small 
 
 Each numbered change should be tested and pushed independently. Keep the Trilogy menu unavailable in normal builds until there is a playable route.
 
-1. **Expose the real import requirements.** Add a read-only inventory command that identifies local inputs, reports supported revisions and counts verified records. Include synthetic tests for a wrong title, malformed data and duplicate input. A report must contain no extracted art or dialogue.
+1. **Inventory implemented.** The [read-only command](INVENTORY.md) identifies local inputs and counts verified records. [Synthetic tests](../tests/test_inventory.py) cover wrong titles, malformed data and duplicate inputs. Keep art and dialogue out of reports.
 2. **Make storage failures observable.** Refactor the Windows slot reader and writer behind tests. Exercise successful replacement, locked files, simulated disk-full, invalid bytes and interrupted replacement. Maintain compatibility with existing Classic slot bytes.
 3. **Separate campaign identity.** Add a campaign descriptor, separate slot directory, required pack validation and one versioned synthetic save. Assert that the launcher and in-game title restore the same record.
 4. **Prove level 1 and two crossings.** Introduce the minimum curve and transition support needed by a synthetic test campaign. Award one item, equip it, change a stat, switch timelines twice, close the process and verify exactly one copy of every reward. Finish the balancing and party rules in M3.
