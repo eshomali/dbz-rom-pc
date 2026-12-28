@@ -54,7 +54,22 @@ def campaign(out, one, two):
         counts["doors"] += sum("to" in z for z in source["zones"])
     check(counts == dict(npc=75, enemy=208, zones=362, doors=95, pickups=234, obstacles=112), str(counts))
     check((folder / "maps/legacy_training/map.json").is_file(), "No handoff map")
-    quests = json.loads((folder / "objectives.json").read_bytes())["quests"]
+    index = json.loads((folder / "objectives.json").read_bytes())
+    check(len(set(index["actors"])) == 32, "Missing character sheets")
+    for actor in index["actors"]:
+        key = f"{400 + actor}_legacy_{actor:03}"
+        path = folder / "sprites" / key
+        meta = json.loads((path / "sprite.json").read_bytes())
+        check(meta["id"] == key and meta["sprite_index"] == 400 + actor, key)
+        sheet = (path / meta["sheet"]).read_bytes()
+        check(b"tRNS\x00" in sheet and len(meta["frames"]) == 24, key)
+        for f in meta["frames"]:
+            check(0 <= f["x"] < f["x"] + f["w"] <= 256 and 0 <= f["y"] < f["y"] + f["h"] <= 384, key)
+        for name, anim in meta["animations"].items():
+            check(len(anim["directions"]) == 4, key)
+            for frames in anim["directions"].values():
+                check(frames and all(0 <= f["frame"] < (8 if name == "walk" else 24) for f in frames), key)
+    quests = index["quests"]
     check(len(quests) == 75 and sum(q["named"] for q in quests) == 25, "Objective coverage")
     tasks = [t for q in quests for t in q["tasks"]]
     actions = [a for q in quests for a in q["actions"]]

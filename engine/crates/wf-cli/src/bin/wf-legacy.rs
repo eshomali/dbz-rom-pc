@@ -585,6 +585,87 @@ fn quest_index(d: &[u8]) -> Result<Value> {
     Ok(json!({"quests":quests,"actor_flags":&d[0x543988..0x5439e0]}))
 }
 
+// Use the local first-game artwork only for missing cast. Each frame keeps
+// its own signed foot offset. The battle system still drives all movement,
+// contacts, guard timing, hit reactions and attack windows.
+fn actor_sheet(d: &[u8], base: &Path, actor: usize) -> Result<()> {
+    let record = ptr(d, 0x5c0c80 + 4 * d[0x15a709 + actor] as usize);
+    let table = ptr(d, record + 40);
+    let pal = ptr(d, record + 36);
+    let palette: Vec<_> = (0..16).map(|i| bgr555(u16_at(d, pal + i * 2) as u16)).collect();
+    let mut pixels = vec![0u8; 256 * 384];
+    let mut frames = Vec::new();
+    let mut geometry = Vec::new();
+    for cell in 0..24 {
+        let addr = table + cell * 4;
+        let at = if word(d, addr) != 0 {
+            addr
+        } else if word(d, table + (cell % 4) * 4) != 0 {
+            table + (cell % 4) * 4
+        } else {
+            table
+        };
+        if word(d, at) == 0 {
+            return Err(format!("no idle for actor {actor}"));
+        }
+        let frame = ptr(d, at);
+        let x = u16_at(d, frame) as i16 as i32;
+        let y = u16_at(d, frame + 2) as i16 as i32;
+        let [w, h] = xy(d, frame + 4);
+        if w == 0 || h == 0 || w > 64 || h > 64 || w % 8 != 0 || h % 8 != 0 {
+            return Err(format!("invalid actor {actor} frame"));
+        }
+        let (left, top) = ((cell % 4) * 64, (cell / 4) * 64);
+        let raw = ptr(d, frame + 12);
+        for row in 0..h {
+            for col in 0..w {
+                let rx = if d[frame + 9] & 8 != 0 { w - col - 1 } else { col };
+                let tile = row / 8 * (w / 8) + rx / 8;
+                let pixel = d[raw + 32 * tile + 4 * (row % 8) + rx % 8 / 2] >> (4 * (rx % 2));
+                pixels[(top + row) * 256 + left + col] = pixel & 15;
+            }
+        }
+        geometry.push(json!([x, y, w, h]));
+        frames.push(json!({"x":left,"y":top,"w":w,"h":h,"anchor":{"x":-x,"y":-y}}));
+    }
+    let mut animations = json!({});
+    for (key, num, repeats, rows) in [
+        ("idle", 1, true, &[(0, 120), (0, 15)][..]),
+        ("walk", 2, true, &[(0, 8), (1, 8), (0, 8), (1, 8)]),
+        ("attack1", 5, false, &[(3, 4), (4, 4), (5, 4), (0, 4)]),
+        ("guard", 8, true, &[(0, 8)]),
+        ("hurt", 10, false, &[(0, 8), (2, 8), (0, 8)]),
+    ] {
+        let mut directions = json!({});
+        for (dir, column) in [("down", 0), ("up", 1), ("left", 2), ("right", 3)] {
+            directions[dir] = Value::Array(
+                rows.iter()
+                    .map(|&(row, t)| {
+                        let f: usize = row * 4 + column;
+                        json!({"frame":f,"duration_frames":t,"flip":false,"box":geometry[f]})
+                    })
+                    .collect(),
+            );
+        }
+        animations[key] = json!({"raw_index":num,"loop":repeats,"directions":directions});
+    }
+    let id = format!("{}_legacy_{actor:03}", 400 + actor);
+    let dir = base.join("sprites").join(&id);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::write(
+        dir.join("sheet.png"),
+        encode_png_indexed(256, 384, &pixels, &palette, true),
+    )
+    .map_err(|e| e.to_string())?;
+    put(
+        &dir,
+        "sprite.json",
+        &json!({"id":id,"sprite_index":400+actor,"category":"enemy","sheet":"sheet.png",
+        "frames":frames,"animations":animations,"footprint":[16,8],"shadow":"shadow_10x4",
+        "body_box":{"down":[0,-22,16,8]},"header":{"nanims":11,"flags3":4,"shadow":[16,8,10,4]}}),
+    )
+}
+
 fn install(one: &Path, two: &Path, dir: &Path, full: bool) -> Result<()> {
     let a = cartridge(one, ONE)?;
     let b = cartridge(two, TWO)?;
@@ -617,7 +698,16 @@ fn install(one: &Path, two: &Path, dir: &Path, full: bool) -> Result<()> {
     }
     training(&b)?.write(&stage)?;
     if full {
-        put(&stage, "objectives.json", &quest_index(&a)?)?;
+        let mut objectives = quest_index(&a)?;
+        let skins = [
+            84, 91, 73, 85, 12, 56, 46, 34, 35, 36, 37, 86, 87, 88, 47, 60, 9, 92, 93, 94, 68, 70, 71, 15, 14, 4,
+            57, 78, 103, 104, 10, 54,
+        ];
+        for actor in skins {
+            actor_sheet(&a, &stage, actor)?;
+        }
+        objectives["actors"] = json!(skins);
+        put(&stage, "objectives.json", &objectives)?;
     }
     put(
         &stage,
