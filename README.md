@@ -2,7 +2,7 @@
 
 A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long-term goal is one continuous campaign spanning **The Legacy of Goku**, **The Legacy of Goku II** and **Buu’s Fury**, with one set of controls, combat rules and character animations.
 
-**Playable today** — the Buu’s Fury campaign, local battles and two connected Legacy samples with your own compatible game data. The complete earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+**Playable today** — the Buu’s Fury campaign, local battles, two connected Legacy samples and a test route through all three eras with your own compatible game data. The complete earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
 
 [**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
 
@@ -13,6 +13,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 **Phase 3** — [Shared progression and party rules](docs/PHASE_3.md) are active in Trilogy Lab. Walk right to play as Gohan and left to return as Goku. Each fighter keeps their own XP and skills. Check the Journal for progress and the Status page to spend points.
 
 **Phase 4** — [Convert both Legacy inputs](docs/PHASE_4.md) and open **Play Legacy Trials.exe → Legacy Trials → Quick start**. Talk to Roshi on Kame Island, clear the beach and enter Kame House. The note leads to a training quest for Future Trunks and Gohan. The samples use Buu’s Fury movement and combat with independent saves.
+
+**Phase 5** — Open **Play Era Test.exe → Era Test → New route** after the Phase 4 conversion. [Play both crossings in one slot](docs/PHASE_5.md). The gold **II** and **III** markers in Kame House stage the unfinished finales. Keep your build through training, Snake Way, the mansion save and the fight at the cave. Era Test uses its own manual saves and recovery checkpoints.
 
 ## Build on Windows x64
 
@@ -56,7 +58,7 @@ The restore command checks the backup and keeps any different, readable current 
 | Location | Role |
 | --- | --- |
 | [engine](engine) | Editable Rust workspace. Start with [simulation](engine/crates/wf-core/src), [application](engine/crates/wf-app/src) or [desktop shell](engine/crates/wf-native/src). |
-| [tools/play.rs](tools/play.rs) | Separate Classic, Trilogy Lab and Legacy Trials launchers with project-local storage. |
+| [tools/play.rs](tools/play.rs) | Separate Classic, Trilogy Lab, Legacy Trials and Era Test launchers with project-local storage. |
 | `userdata/content/base` | Imported reference files. Re-importing replaces the base. |
 | `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
 | `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
@@ -84,6 +86,8 @@ pwsh -NoProfile -File .\tests\Window-Test.ps1 -TrilogyLab -RunName ("lab-" + (Ge
 ```
 
 After converting the earlier games, run the [Legacy Trials checks](docs/PHASE_4.md#verify-the-two-trials) for both routes, keyboard and simulated gamepad inputs, save continuity and the native launcher.
+
+Run the [Phase 5 checks](docs/PHASE_5.md#verify-on-windows) to compare Other World with Classic, interrupt and recover both crossings, verify the cave fight and reload the same slot.
 
 ## Source and attribution
 
