@@ -1023,7 +1023,12 @@ pub fn load_area_with(
         crate::story::sync_from_players(w);
         if crate::legacy::enabled(&w.data) {
             if !crate::legacy::arrive(w, from, to) {
-                let (x,y) = fd.lab.as_ref().unwrap().pads[(from.area-1) as usize];
+                let lab = fd.lab.as_ref().unwrap();
+                let (x,y) = lab.pads.get((from.area-1) as usize).copied().unwrap_or_else(|| {
+                    // Passage maps have no pad. A rejected transition keeps
+                    // the walker at their current position.
+                    crate::legacy::hud(w).map_or(lab.start, |h| h.hero)
+                });
                 return load_area_with(w,from,x,y,None,true);
             }
         } else if crate::era_test::enabled(&w.data) {
@@ -1164,6 +1169,9 @@ pub fn load_area_with(
     let col = fd.collision(m);
     w.arena = arena_of(a, m, &col);
     w.col = Some(Collision::new(col));
+    if to.world == crate::lab::WORLD {
+        crate::legacy::travel::apply_openings(w, to.area);
+    }
     // the collision overrides (`open_area` / `block_area`) were the old map's: a snapshot restore re-applies the list to
     // the map it rebuilds, so it holds this map's only (kept across loads, a restore applied an earlier area's blocks:
     // the whole run's save-state check, step 50,727 - the restored player could not walk)

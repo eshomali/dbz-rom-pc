@@ -42,6 +42,8 @@ There are 122 main steps and 35 optional steps in the guided route, including 55
 
 ## Travel and level checks
 
+These counts describe the 8A baseline. [Phase 8C](PHASE_8C.md) now uses the Legacy I zones and a subset of the Legacy II exits, including five local character and level checks.
+
 - **I.** The [world installer](../engine/crates/wf-core/src/legacy/install.rs) places objectives, opponents and save pads. It omits 95 original warp zones. The quest tables also contain four added exits, nine scripted warps and seven collision changes. Use the related records together. For example, `q03.action04` connects the island to the landing site. Test the route before and after the relevant quest, then on reload. Revisit eligibility for 19 and 21 depends on 17. Rooms 38 and 39 use 36.
 - **II.** The original area tables contain 22 candidate display entries. **19** match an object in the same area by local ID, required fighter and minimum level. Four additionally require a clear flag. The guided route does not enforce those original checks. Of the 22 labels, only area 323 currently hosts a guided objective. The conditional table also has 69 possible exits with valid destination pairs. Direction and actual traversal remain open.
 - **III.** The installed campaign has **26 checks at 13 distinct area and rectangle pairs**. Ten use a flag directly and 16 use condition scripts. For example, the same location in 8-2 has Goku checks at 70 and 100 and a Gotenks check at 125. Only the active story state determines which one applies. In the report `reads` identifies referenced flags, without implying polarity or evaluation order.

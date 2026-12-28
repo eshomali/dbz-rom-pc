@@ -6,6 +6,7 @@ mod journey;
 mod route;
 pub mod second;
 pub mod third;
+pub mod travel;
 use crate::{
     campaign::{
         Fighter::{FutureTrunks, Goku},
@@ -59,6 +60,7 @@ struct Target {
 #[derive(Debug, Clone)]
 pub struct Route {
     targets: Vec<Target>,
+    network: travel::Network,
     extended: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -218,7 +220,7 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
         || !eras::has(s, eras::START)
         || (!third && !s.valid_party())
         || s.chars.len() != 10 + usize::from(done(s, "ii.home"))
-        || (!eras::has(s, eras::SECOND) && !unlocked(s, room))
+        || (!eras::has(s, eras::SECOND) && !unlocked(s, room) && !travel::can_save(s, room))
     {
         return false;
     }
@@ -496,6 +498,11 @@ fn name(r: usize) -> &'static str {
 pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool) -> Vec<OptionRow> {
     let (base, _, sides) = series(s);
     let focus = current(s);
+    // A connecting map has no save pad. Give every Flight operation a
+    // real, eligible base to return to, including after the credits.
+    let room = if travel::passage(room) {
+        focus.and_then(|i| all_steps().nth(i)).map_or(0, |q| q.room)
+    } else { room };
     let dest = focus.and_then(|i| all_steps().nth(i)).map_or(room, |q| q.room);
     let post = eras::has(s, eras::SECOND);
     let trips: Vec<_> = SIDES
@@ -587,7 +594,7 @@ pub fn hud(w: &World) -> Option<Hud> {
         .map(|i| route.targets[i].at);
     let a = &w.pl_ref(w.player_idx(0)?).a;
     let hero = (a.x >> 8, a.y >> 8);
-    let pad = *lab.pads.get(room)?;
+    let pad = if travel::passage(room) { (-1024, -1024) } else { *lab.pads.get(room)? };
     let near = at.is_some_and(|(x, y)| hero.0.abs_diff(x) <= REACH && hero.1.abs_diff(y) <= REACH);
     Some(Hud {
         goal,
@@ -608,6 +615,8 @@ fn fade(w: &mut World, change: Change, room: usize, point: Point) {
     crate::field::warp_fade_slow(w, WORLD, room as i32 + 1, 1, point.0, point.1);
 }
 fn advance(w: &mut World, h: &Hud) {
+    let walk = w.input[0].held & input::R != 0 && travel::can_walk_next(w, h);
+    w.input[0] = Default::default();
     let Some(i) = current(&w.story) else { return };
     let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
     if h.goal.is_some_and(|q| q.id == second::EXIT) {
@@ -619,6 +628,7 @@ fn advance(w: &mut World, h: &Hud) {
         fade(w, Change::Fight, h.room, p);
     } else {
         let room = following(&w.story, i)
+            .filter(|_| !walk)
             .and_then(|j| all_steps().nth(j))
             .map_or(h.room, |q| q.room);
         let p = if room == h.room { h.hero } else { lab.pads[room] };
@@ -651,19 +661,18 @@ pub(crate) fn tick(w: &mut World) {
     let mut panel = prev;
     match prev {
         Panel::Closed if h.won && k & input::A != 0 => {
-            w.input[0] = Default::default();
             advance(w, &h);
             return;
         }
         Panel::Closed if h.won => return,
         Panel::Closed if k & input::SELECT != 0 => panel = Panel::Flight { row: 0, choice: 0 },
+        Panel::Closed if k & input::A != 0 && travel::take(w, &h) => return,
         Panel::Closed if h.near && k & input::A != 0 => panel = Panel::Talk,
         Panel::Closed | Panel::Fade(_) => return,
         Panel::Talk => {
             if k & input::B != 0 {
                 panel = Panel::Closed
             } else if k & input::A != 0 {
-                w.input[0] = Default::default();
                 advance(w, &h);
                 return;
             }

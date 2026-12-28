@@ -101,7 +101,18 @@ pub fn fill_rect(fb: &mut [u32], w: usize, h: usize, x: i32, y: i32, rw: i32, rh
     let y0 = y.max(0) as usize;
     let x1 = ((x + rw).max(0) as usize).min(w);
     let y1 = ((y + rh).max(0) as usize).min(h);
+    if x0 >= x1 || y0 >= y1 { return; }
     for yy in y0..y1 {
-        fb[yy * w + x0..yy * w + x1.max(x0)].fill(color);
+        fb[yy * w + x0..yy * w + x1].fill(color);
     }
+}
+
+#[test]
+fn field_markers_clip_at_screen_edge() {
+    let mut frame = [0; 12];
+    fill_rect(&mut frame, 4, 3, 12, 2, 3, 4, 7);
+    assert_eq!(frame, [0; 12]);
+    fill_rect(&mut frame, 4, 3, 3, 2, 3, 4, 7);
+    assert_eq!(frame[11], 7);
+    assert_eq!(frame.iter().sum::<u32>(), 7);
 }

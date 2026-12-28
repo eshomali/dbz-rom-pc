@@ -13,6 +13,8 @@ use wf_rom::{
 
 #[path = "legacy_art/mod.rs"]
 mod art;
+#[path = "wf-legacy/legacy_travel.rs"]
+mod legacy_travel;
 
 type Result<T> = std::result::Result<T, String>;
 const ONE: &str = "a3c8c76742f11fc6a3f6e3fcca20992458cac0b5";
@@ -196,6 +198,14 @@ impl Room {
         encode_png_indexed((self.w * 8) as u32, (self.h * 8) as u32, &pixels, &self.palette, false)
     }
 
+    fn map(&self) -> Value {
+        json!({"type":"map","orientation":"orthogonal","renderorder":"right-down",
+            "width":self.w,"height":self.h,"tilewidth":8,"tileheight":8,"layers":self.layers,
+            "tilesets":[{"firstgid":1,"source":"tiles.tsj"}],
+            "properties":props(&[("world_w_px",self.w*8),("world_h_px",self.h*8),
+                ("camera_max_x",self.w*8-240),("camera_max_y",self.h*8-160)])})
+    }
+
     fn write(&self, base: &Path) -> Result<()> {
         let dir = base.join("maps").join(&self.id);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -220,15 +230,7 @@ impl Room {
             "properties":[{"name":"tile_animations","type":"string","value":json!(self.animations).to_string()}],
             "tiles":self.animated_tiles,"tilecount":count,"columns":16,"image":"tiles.png","imagewidth":128,"imageheight":atlas.len()/128}),
         )?;
-        put(
-            &dir,
-            "map.json",
-            &json!({"type":"map","orientation":"orthogonal","renderorder":"right-down",
-            "width":self.w,"height":self.h,"tilewidth":8,"tileheight":8,"layers":self.layers,
-            "tilesets":[{"firstgid":1,"source":"tiles.tsj"}],
-            "properties":props(&[("world_w_px",self.w*8),("world_h_px",self.h*8),
-                ("camera_max_x",self.w*8-240),("camera_max_y",self.h*8-160)])}),
-        )?;
+        put(&dir, "map.json", &self.map())?;
         put(&dir, "collision.json", &self.masks)?;
         put(
             &dir,
@@ -418,6 +420,12 @@ fn training(d: &[u8]) -> Result<Room> {
 }
 
 fn second_room(d: &[u8], index: usize, training: bool) -> Result<Room> {
+    // Keep the original campaign export stable for existing saves. Only the
+    // optional travel pack requests corrected background origins.
+    second_field(d, index, training, false)
+}
+
+fn second_field(d: &[u8], index: usize, training: bool, travel: bool) -> Result<Room> {
     let area = 0x409368 + 56 * index;
     let m = ptr(d, ptr(d, area + 44)) - 4;
     let get = |p| lz::decompress(d, p).map(|r| r.0).map_err(|e| e.to_string());
@@ -536,6 +544,8 @@ fn second_room(d: &[u8], index: usize, training: bool) -> Result<Room> {
         }
         let mut layer = vec![0; w * h];
         let cols = d[l + 20] as usize;
+        let scroll = travel.then(|| legacy_travel::Scroll::read(d, l));
+        let [dx, dy] = scroll.map_or([0, 0], |s| s.tiles());
         for chunk in 0..cols * d[l + 21] as usize {
             let p = l + 24 + 4 * chunk;
             if word(d, p) == 0 {
@@ -547,17 +557,22 @@ fn second_room(d: &[u8], index: usize, training: bool) -> Result<Room> {
             }
             for i in 0..1024 {
                 let (x, y) = (chunk % cols * 32 + i % 32, chunk / cols * 32 + i / 32);
-                if x < w && y < h {
+                // Crop after translating; the right and bottom chunks can
+                // extend past the nominal field width and height.
+                if x >= dx && y >= dy && x - dx < w && y - dy < h {
                     // Map entries outside the uploaded VRAM bank are transparent.
                     let v = u16_at(&bytes, i * 2);
                     if (v & 1023) < room.tiles.len() / 64 {
-                        layer[y * w + x] = gid(v);
+                        layer[(y - dy) * w + x - dx] = gid(v);
                     }
                 }
             }
         }
         if layer.iter().any(|&v| v != 0) {
             room.layer(bg, layer);
+            if let Some(s) = scroll {
+                s.apply(room.layers.last_mut().unwrap());
+            }
         }
     }
     Ok(room)
@@ -878,11 +893,14 @@ fn install_pack(
     let stage = dir.join(format!(".legacy-import-{serial}"));
     let prior = dir.join(format!(".legacy-previous-{serial}"));
     generate(&stage)?;
+    // Packs resolve dependencies before sorting by id. Load corrections
+    // after the original II maps and below the player's own overrides.
+    let depends = if id == "legacy-travel" { vec!["base", "legacy-two"] } else { vec!["base"] };
     put(
         &stage,
         "pack.json",
         &json!({"id":id,"format_version":1,
-        "name":name,"depends":["base"],"revision":1,"inputs":inputs}),
+        "name":name,"depends":depends,"revision":1,"inputs":inputs}),
     )?;
     let replacing = pack.exists();
     if replacing {
@@ -912,10 +930,11 @@ fn main() {
     let args: Vec<PathBuf> = env::args_os().skip(1).map(PathBuf::from).collect();
     let result = match args.as_slice() {
         [flag,two,dir] if flag.as_os_str()=="--campaign-two"=>install_two(two,dir),
+        [flag, two, dir] if flag.as_os_str() == "--campaign-travel" => legacy_travel::install(two, dir),
         [flag, one, two, dir] if flag.as_os_str() == "--campaign-art" => art::install(one, two, dir),
         [one, two, dir] => install(one, two, dir, false),
         [flag, one, two, dir] if flag.as_os_str() == "--campaign-one" => install(one, two, dir, true),
-        _ => Err("Usage: wf-legacy [--campaign-one|--campaign-art] <Legacy I.gba> <Legacy II.gba> <content folder> or wf-legacy --campaign-two <Legacy II.gba> <content folder>".into()),
+        _ => Err("Usage: wf-legacy [--campaign-one|--campaign-art] <Legacy I.gba> <Legacy II.gba> <content folder> or wf-legacy --campaign-two|--campaign-travel <Legacy II.gba> <content folder>".into()),
     };
     if let Err(error) = result {
         eprintln!("{error}");

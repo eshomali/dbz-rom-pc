@@ -11,6 +11,7 @@ use wf_core::{
 use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 
 mod art;
+mod travel;
 
 struct Run {
     app: App,
@@ -485,6 +486,7 @@ pub(super) fn deferred(app: App, lab: &lab::Lab) {
     assert_eq!(book.quests.len(), legacy::all_steps().count());
     assert!(book.quests.values().all(|q| *q == wf_core::campaign::Quest::Complete));
     assert_eq!(trips, 13);
+    travel::check(sim.world(), lab);
     eprintln!(
         "Revisited {trips} paths, {wins} field fights, {} total tasks",
         book.quests.len()

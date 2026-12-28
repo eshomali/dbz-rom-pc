@@ -108,6 +108,29 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         pack.rooms.extend(legacy::second::rooms());
         let extra = bind(a, &mut pack, false, true)?;
         pack.source.push(objectives);
+        // Local passages have no independent save points. Bind only to the
+        // same II revision, leaving the established save fingerprints intact.
+        let travel = a.content.join("legacy-travel");
+        if travel.is_dir() {
+            let read = |file: &str| -> Result<Value, String> {
+                let bytes = storage::read(&travel.join(file)).map_err(|e| e.to_string())?
+                    .ok_or_else(|| format!("Missing legacy-travel/{file}, run wf-legacy --campaign-travel"))?;
+                serde_json::from_slice(&bytes).map_err(|_| format!("Invalid legacy-travel/{file}"))
+            };
+            let manifest = read("pack.json")?;
+            if manifest["id"] != "legacy-travel" || manifest["revision"] != 1
+                || manifest["inputs"] != json!(["18e0715dec419f3501c301511530d2edcd590f8b"])
+            {
+                return Err("Incompatible Legacy II travel data".into());
+            }
+            let custom = a.content.join("legacy-travel-overrides/travel.json");
+            let links = if custom.is_file() {
+                let bytes = storage::read(&custom).map_err(|e| e.to_string())?
+                    .ok_or("Missing Legacy II travel override")?;
+                serde_json::from_slice(&bytes).map_err(|_| "Invalid Legacy II travel override")?
+            } else { read("travel.json")? };
+            pack.source.last_mut().unwrap()["travel"] = links;
+        }
         Some(digest(&json!([fingerprint, extra])))
     } else { None };
     a.launcher = Some(true);

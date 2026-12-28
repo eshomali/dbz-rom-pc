@@ -75,6 +75,11 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         if let Some(goal) = info.goal {
             let x = width / 2 - 113;
             let y = if hy > height - 53 { 26 } else { height - 48 };
+            if legacy::travel::can_walk_next(world, &info) {
+                let note = if y == 26 { y + 45 } else { y - 16 };
+                frame(fb, x, note, 226, 14, ICE);
+                text(fb, x + 7, note + 4, "S+X  Finish here and walk", ICE);
+            }
             frame(fb, x, y, 226, 43, accent);
             text(fb, x + 7, y + 6, goal.label, accent);
             text(
@@ -91,6 +96,11 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         return;
     }
     if info.won {
+        if legacy::travel::can_walk_next(world, &info) {
+            let note = if top == 28 { top + 16 } else { top - 16 };
+            frame(fb, width / 2 - 80, note, 160, 14, ICE);
+            text(fb, width / 2 - 72, note + 4, "S+X  Finish here and walk", ICE);
+        }
         frame(fb, width / 2 - 80, top, 160, 14, GOLD);
         text(fb, width / 2 - 71, top + 4, "VICTORY    X  CONTINUE", GOLD);
         return;
@@ -98,7 +108,27 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
     if info.combat {
         return;
     }
-    let (px, py) = (info.pad.0 + 6 - vx, info.pad.1 + 4 - vy);
+    let mut door = None;
+    for marker in legacy::travel::markers(world, &info) {
+        let (x, y) = (marker.at.0 + 8 - vx, marker.at.1 + 4 - vy);
+        let color = if marker.locked { GOLD } else { ICE };
+        if let Some(hint) = marker.hint {
+            door = Some((hint, color));
+            continue;
+        }
+        if x < 0 || x >= width || y < 0 || y >= height { continue; }
+        let y = (y - 14).max(3);
+        block(fb, x - 5, y - 2, 11, 12, INK);
+        block(fb, x - 4, y - 1, 9, 10, color);
+        block(fb, x - 2, y + 1, 5, 8, INK);
+        if marker.locked {
+            block(fb, x - 3, y + 4, 7, 4, GOLD);
+            block(fb, x, y + 5, 1, 2, INK);
+        } else {
+            block(fb, x + 1, y + 4, 1, 2, PAPER);
+        }
+    }
+    let (px, py) = (info.pad.0 + 7 - vx, info.pad.1 + 3 - vy);
     for dx in [-1, 1] {
         for dy in [-1, 1] {
             let (x, y) = (px + dx * 14, py + dy * 12);
@@ -109,7 +139,7 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
     }
     let on_pad = hx.abs_diff(px) <= 15 && hy.abs_diff(py) <= 15;
-    if !on_pad {
+    if !on_pad && !legacy::travel::passage(info.room) {
         block(fb, px - 14, py + 15, 28, 11, INK);
         text(fb, px - 11, py + 17, "SAVE", ICE);
     }
@@ -154,6 +184,13 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
     }
     let x = width / 2 - 114;
+    if let Some((hint, color)) = door {
+        let y = if top == 28 { top + 16 } else { top - 16 };
+        let size = (text_width(&hint) + 14).min(228);
+        let left = (width - size) / 2;
+        frame(fb, left, y, size, 14, color);
+        text(fb, left + 7, y + 4, &hint, color);
+    }
     frame(fb, x, top, 228, 14, accent);
     let end = if post { "Backspace  Side trips" } else if info.extended {
         "Backspace  Continue II"

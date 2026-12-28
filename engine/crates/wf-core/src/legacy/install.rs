@@ -265,6 +265,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             },
         );
     }
+    let network = travel::install(pack, field, strings)?;
     field.lab = Some(Installed {
         samples: false,
         era_test: false,
@@ -273,7 +274,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         xp,
         start: pads[0],
         pads,
-        legacy: Some(Route { targets, extended }),
+        legacy: Some(Route { targets, extended, network }),
     });
     Ok(())
 }

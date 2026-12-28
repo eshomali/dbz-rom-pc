@@ -190,7 +190,13 @@ impl Recovery {
             return;
         }
         let i = w.saves.current as usize;
-        if wf_core::legacy::enabled(&w.data) && !wf_core::legacy::safe(&w.story) { return }
+        if wf_core::legacy::enabled(&w.data) {
+            if !wf_core::legacy::safe(&w.story) { return }
+            // A connecting map has no persistent room ID. Keep the previous
+            // checkpoint until the player reaches another ordinary room.
+            if f.area.world == wf_core::lab::WORLD && f.area.area > 0
+                && wf_core::legacy::travel::passage((f.area.area - 1) as usize) { return }
+        }
         if i >= SLOTS || f.busy || f.arrival.is_some() || wf_core::menu::active(w)
             || !matches!(f.mode, wf_core::field::Mode::Normal)
         {

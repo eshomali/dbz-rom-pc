@@ -530,7 +530,15 @@ fn mod_list(a: &Args) -> Vec<PathBuf> {
     if a.campaign == wf_core::legacy::ID {
         let mut packs = vec![a.content.join(wf_core::legacy::ID), a.content.join("legacy-one-overrides")];
         if lab::has_second(&a.content) {
-            packs.extend([a.content.join("legacy-two"), a.content.join("legacy-two-overrides")]);
+            packs.push(a.content.join("legacy-two"));
+            if a.content.join("legacy-travel").is_dir() {
+                // Display corrections sit below the player's map edits.
+                packs.push(a.content.join("legacy-travel"));
+                if a.content.join("legacy-travel-overrides").is_dir() {
+                    packs.push(a.content.join("legacy-travel-overrides"));
+                }
+            }
+            packs.push(a.content.join("legacy-two-overrides"));
         }
         if a.content.join("legacy-art").is_dir() {
             packs.push(a.content.join("legacy-art"));
@@ -591,7 +599,10 @@ fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
         // file opens for every Classic asset. Keep only campaign overlays in
         // memory and leave the other converted II fields available for edits.
         use wf_app::wf_content::MemSource;
-        let maps: std::collections::BTreeSet<_> = wf_core::legacy::second::rooms().map(|r| r.map).collect();
+        let mut maps: std::collections::BTreeSet<_> = wf_core::legacy::second::rooms().map(|r| r.map).collect();
+        if let Some(lab) = &a.profile.lab {
+            maps.extend(wf_core::legacy::travel::extra_maps(&lab.pack).map_err(wf_app::wf_content::Error)?);
+        }
         for overlay in packs.packs.iter_mut().skip(1) {
             let mut files = MemSource::default();
             for path in overlay.src.list() {
