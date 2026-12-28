@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 use wf_app::{launcher, wf_content::Packs, App};
-use wf_core::lab::{self, Campaign, ROOMS, WORLD};
+use wf_core::lab::{self, Campaign, WORLD};
+use wf_core::samples;
 use wf_core::menu::{save::{SaveData, Saves}, title::Boot};
 
 const SCHEMA: u64 = 3;
@@ -28,43 +29,108 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         "classic" if a.campaign_pack.is_none() => return Ok(()),
         "classic" => return Err("--campaign-pack requires --campaign trilogy-lab".into()),
         "trilogy-lab" => {}
-        _ => return Err("choose --campaign classic or --campaign trilogy-lab".into()),
+        samples::ID if a.campaign_pack.is_none() => {}
+        _ => return Err("choose --campaign classic, trilogy-lab or legacy-samples".into()),
     }
-    if a.cli_mode || a.launcher == Some(false) || a.dev || a.record.is_some() || a.replay.is_some()
-        || a.link.is_some() || !a.mods.is_empty() || a.rom.is_some() || a.reextract
+    if a.cli_mode
+        || a.launcher == Some(false)
+        || a.dev
+        || a.record.is_some()
+        || a.replay.is_some()
+        || a.link.is_some()
+        || !a.mods.is_empty()
+        || a.rom.is_some()
+        || a.reextract
     {
-        return Err("Trilogy Lab requires the local launcher without mods, replays, links or imports".into());
+        return Err("This campaign requires the local launcher without mods, replays, links or imports".into());
     }
-    let path = match &a.campaign_pack {
-        Some(p) => p.clone(),
-        None => std::env::current_exe().ok().and_then(|p| p.parent()?.parent().map(Path::to_owned))
-            .ok_or("cannot locate the campaign pack, specify --campaign-pack")?
-            .join("examples/trilogy-lab/campaign.json"),
+    let is_trial = a.campaign == samples::ID;
+    let mut pack = if is_trial {
+        samples::campaign()
+    } else {
+        let path = match &a.campaign_pack {
+            Some(p) => p.clone(),
+            None => std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent()?.parent().map(Path::to_owned))
+                .ok_or("cannot locate the campaign pack, specify --campaign-pack")?
+                .join("examples/trilogy-lab/campaign.json"),
+        };
+        let bytes = storage::read(&path)
+            .map_err(|e| format!("campaign pack: {e}"))?
+            .ok_or_else(|| format!("missing campaign pack {}", path.display()))?;
+        Campaign::parse(&bytes)?
     };
-    let bytes = storage::read(&path).map_err(|e| format!("campaign pack: {e}"))?
-        .ok_or_else(|| format!("missing campaign pack {}", path.display()))?;
-    let pack = Campaign::parse(&bytes)?;
     let base = a.content.join("base");
-    let manifest: Value = serde_json::from_slice(&storage::read(&base.join("pack.json"))
-        .map_err(|e| format!("base pack: {e}"))?.ok_or("missing base pack, import Classic first")?)
-        .map_err(|e| format!("invalid base pack: {e}"))?;
+    let manifest: Value = serde_json::from_slice(
+        &storage::read(&base.join("pack.json"))
+            .map_err(|e| format!("base pack: {e}"))?
+            .ok_or("missing base pack, import Classic first")?,
+    )
+    .map_err(|e| format!("invalid base pack: {e}"))?;
     let source = manifest["source_rom"]["sha1"].as_str().unwrap_or_default();
-    if manifest["id"] != pack.requires || manifest["generated_by"] != EXTRACTOR
+    if manifest["id"] != pack.requires
+        || manifest["generated_by"] != EXTRACTOR
         || !wf_rom::is_supported_sha1(source)
     {
         return Err("incompatible base pack, reimport Classic first".into());
     }
+    let mut inputs = Vec::new();
+    if is_trial {
+        let dir = a.content.join(samples::ID);
+        let overrides = a.content.join("legacy-overrides");
+        let read = |path: &Path| {
+            storage::read(path).map_err(|e| e.to_string())?.ok_or_else(|| {
+                format!(
+                    "Missing {}, run wf-legacy to convert your standalone cartridges first.",
+                    path.display()
+                )
+            })
+        };
+        let header: Value =
+            serde_json::from_slice(&read(&dir.join("pack.json"))?).map_err(|_| "invalid sample pack")?;
+        if header["id"] != samples::ID || header["revision"] != 1 {
+            return Err("unsupported sample pack".into());
+        }
+        inputs.push(digest(&header));
+        for map in samples::MAPS {
+            for filename in [
+                "map.json",
+                "objects.json",
+                "collision.json",
+                "source.json",
+                "tiles.tsj",
+                "tiles.png",
+            ] {
+                let path = format!("maps/{map}/{filename}");
+                let custom = overrides.join(&path);
+                let file = if custom.exists() { custom } else { dir.join(path) };
+                let bytes = read(&file)?;
+                inputs.push(wf_rom::sha1_hex(&bytes));
+                if filename == "source.json" {
+                    pack.source
+                        .push(serde_json::from_slice(&bytes).map_err(|_| "invalid Legacy sample metadata")?);
+                }
+            }
+        }
+    }
     for room in &pack.rooms {
-        if !room.map.starts_with("area_") || !room.map.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            || !base.join("maps").join(&room.map).join("map.json").is_file()
+        if !is_trial
+            && (!room.map.starts_with("area_")
+                || !room.map.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                || !base.join("maps").join(&room.map).join("map.json").is_file())
         {
             return Err(format!("missing required map for {}", room.id));
         }
     }
-    let fingerprint = digest(&json!([pack, source, EXTRACTOR, "no-mods"]));
+    let fingerprint = if is_trial {
+        digest(&json!([pack, source, EXTRACTOR, inputs]))
+    } else {
+        digest(&json!([pack, source, EXTRACTOR, "no-mods"]))
+    };
     a.launcher = Some(true);
     a.no_mods = true;
-    a.profile.root.push("trilogy");
+    a.profile.root.push(if is_trial { "legacy-trials" } else { "trilogy" });
     a.profile.lab = Some(Lab { pack, fingerprint });
     Ok(())
 }
@@ -90,7 +156,7 @@ impl Lab {
                 }
             });
         } else if !a.title_launch {
-            return Err("Trilogy Lab only supports local Story mode".into());
+            return Err("This campaign only supports local Story mode".into());
         }
         // Classic replay headers cannot represent this ruleset.
         sim.start = None;
@@ -99,12 +165,17 @@ impl Lab {
 
     fn record(&self, d: &SaveData, schema: u64) -> Result<Value, String> {
         let index = match (d.world, d.area, d.variant) {
-            (WORLD, n @ 1..=2, 1) => (n - 1) as usize,
+            (WORLD, n, 1) if (1..=self.pack.rooms.len() as i32).contains(&n) => (n - 1) as usize,
             _ => return Err("unknown Trilogy room".into()),
         };
         let room = &self.pack.rooms[index];
         let s = &d.story;
-        if d.x.abs_diff(room.spawn.0) > 32 || d.y.abs_diff(room.spawn.1) > 32
+        let trial = self.pack.id == samples::ID;
+        let near = if trial {
+            let (width, height) = [(480,320),(240,160),(384,768)][index];
+            schema == SCHEMA && (0..width).contains(&d.x) && (0..height).contains(&d.y)
+        } else { d.x.abs_diff(room.spawn.0) <= 32 && d.y.abs_diff(room.spawn.1) <= 32 };
+        if !near
             || s.chars.len() < 9 || s.chars.len() > 64
             || schema < 3 && (s.current != 0 || s.chars[0].rec.level != 1
                 || s.equipment.as_slice() != [lab::OUTFIT] || s.ledger().is_some()
@@ -124,7 +195,13 @@ impl Lab {
             body["room"] = json!(room.id);
             body["history"] = json!(lab::history(s));
         }
-        if schema >= 3 {
+        if trial {
+            if !samples::valid(s, index) { return Err("invalid Legacy trial progress".into()) }
+            body["chapter"] = json!(if index == 2 { "l2.training" } else { "l1.island" });
+            body["history"] = json!(samples::history(s));
+            body["leader"] = json!(samples::leader(s).ok_or("unknown trial fighter")?);
+            body["progress"] = json!(s.ledger());
+        } else if schema >= 3 {
             if !lab::valid_progress(s, index) { return Err("invalid Trilogy progress".into()) }
             body["leader"] = json!(lab::LEADERS[index]);
             body["progress"] = json!(s.ledger());
@@ -163,7 +240,7 @@ impl Lab {
                 _ => return Err("unknown legacy room".into()),
             }
         } else {
-            ROOMS.iter().position(|id| v["room"] == *id).ok_or("unknown Trilogy room")? as i32 + 1
+            self.pack.rooms.iter().position(|r| v["room"] == r.id).ok_or("unknown Trilogy room")? as i32 + 1
         };
         let (x, y) = serde_json::from_value(v["spawn"].clone()).map_err(|_| "invalid spawn")?;
         let mut d = SaveData {

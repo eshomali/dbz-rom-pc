@@ -666,6 +666,7 @@ pub fn interact(w: &mut World, pi: usize) -> bool {
             _ => None,
         };
         if let Some(ev) = talk {
+            let ev = crate::samples::talk(w, ev);
             let id = w.ents[k].id;
             npc(w, k).a.facing = facing ^ 1;
             set_anim(w, k, 0, true);

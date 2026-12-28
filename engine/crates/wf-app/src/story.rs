@@ -204,7 +204,7 @@ impl StorySim {
         if let Ok(f) = wf_render::ui::Font::load(packs, "dialog") {
             wf_script_core::text::set_dialog_font((0..256u16).map(|c| f.advance(c)).collect());
         }
-        let files: BTreeMap<String, String> = packs
+        let mut files: BTreeMap<String, String> = packs
             .list()
             .into_iter()
             .filter(|p| p.starts_with("scripts/") && (p.ends_with(".rhai") || p.ends_with(".text.json")))
@@ -212,6 +212,13 @@ impl StorySim {
             .collect();
         if files.is_empty() {
             return Err("this content has no scripts/ (re-extract with the current extractor)".into());
+        }
+        if packs.packs.iter().any(|p| p.info.id == wf_core::samples::ID) {
+            for (id, line) in wf_core::samples::LINES {
+                let text = serde_json::to_string(line).map_err(|e| e.to_string())?;
+                let script = format!("fn event() {{ [#{{ node: 0, say: {text}, box: 0, next: 1 }}, #{{ node: 1, end: 0 }}] }}");
+                files.insert(format!("scripts/events/s{id}.rhai"), script);
+            }
         }
         wf_core::field::attach_host(&mut session.world, true);
         let mut host = wf_import::StoryHost::new(&session.data, &files)?;
@@ -308,6 +315,92 @@ pub(crate) fn lab_marker(w: &World) -> Option<(i32, i32, i32)> {
     let index = field.area.area.checked_sub(1)? as usize;
     let &(x, y) = w.data.field.as_ref()?.lab.as_ref()?.pads.get(index)?;
     Some((x + 4, y + 4, if index == 0 { 1 } else { -1 }))
+}
+
+/// Draw in game pixels so integer scaling, widescreen and headless tests agree.
+pub(crate) fn draw_trial(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, vy: i32) {
+    use wf_core::samples::{done, PADS};
+    use wf_render::font::{draw_text, fill_rect, text_width};
+    let Some(field) = &world.field else { return };
+    let area = field.area.area;
+    let dark = 0xff0b_1932;
+    let gold = 0xffff_ce46;
+    let cyan = 0xff7c_e7ff;
+    let label = |fb: &mut [u32], x: i32, y: i32, text: &str, color: u32| {
+        let width = text_width(text);
+        let left = x - width / 2;
+        fill_rect(fb, w, h, left - 3, y - 2, width + 6, 11, dark);
+        fill_rect(fb, w, h, left - 3, y + 8, width + 6, 1, color);
+        draw_text(fb, w, h, left, y, text, color);
+    };
+    let pad = |fb: &mut [u32], x: i32, y: i32, text: &str, color: u32| {
+        let (x, y) = (x - vx, y - vy);
+        for dx in [-1, 1] {
+            for dy in [-1, 1] {
+                let (u, v) = (x + dx * 14, y + dy * 13);
+                for (sz, c) in [(4, dark), (2, color)] {
+                    fill_rect(fb, w, h, u - 6 * dx.max(0), v - sz / 2, 7, sz, c);
+                    fill_rect(fb, w, h, u - sz / 2, v - 6 * dy.max(0), sz, 7, c);
+                }
+            }
+        }
+        let label_y = if area == 2 { y - 25 } else { y + 17 };
+        label(fb, x, label_y, text, color);
+    };
+    let s = &world.story;
+    let (x, y) = PADS[area as usize - 1];
+    pad(fb, x, y, "SAVE", cyan);
+    let (title, goal, target) = match area {
+        1 if !done(s, 0) => ("I", "TALK TO ROSHI", Some((248, 236))),
+        1 if !done(s, 1) => ("I", "CLEAR THE EAST BEACH", None),
+        1 if done(s, 6) => ("I", "BOTH TRIALS COMPLETE", None),
+        1 => ("I", "ENTER KAME HOUSE", Some((234, 187))),
+        2 => {
+            pad(fb, 108, 117, "NOTE", gold);
+            (
+                "I",
+                if done(s, 1) {
+                    "READ THE NOTE"
+                } else {
+                    "HELP ROSHI OUTSIDE"
+                },
+                None,
+            )
+        }
+        _ => {
+            let (name, hint) = if done(s, 6) {
+                ("HOME", "TRIAL COMPLETE")
+            } else if !done(s, 3) {
+                ("SWAP", "TALK TO GOHAN")
+            } else if !done(s, 4) {
+                ("SWAP", "SWITCH TO GOHAN")
+            } else if !done(s, 5) {
+                ("SWAP", "SPAR TO THE NORTH")
+            } else if s.current == 1 {
+                ("SWAP", "SWITCH TO TRUNKS")
+            } else {
+                ("SWAP", "REPORT TO GOHAN")
+            };
+            pad(fb, 236, 664, name, gold);
+            (
+                "II",
+                hint,
+                if s.current == 9 && !done(s, 6) && (!done(s, 3) || done(s, 5)) {
+                    Some((168, 664))
+                } else {
+                    None
+                },
+            )
+        }
+    };
+    if let Some((x, y)) = target {
+        for j in 0..5 {
+            fill_rect(fb, w, h, x - vx - 5 + j, y - vy - 40 + j, 11 - 2 * j, 2, dark);
+            fill_rect(fb, w, h, x - vx - 4 + j, y - vy - 40 + j, 9 - 2 * j, 1, gold);
+        }
+    }
+    let text = format!("{title}  {goal}");
+    label(fb, w as i32 / 2, h as i32 - 12, &text, gold);
 }
 
 /// Outline the manual save zone and the direction to the other room.

@@ -2,7 +2,7 @@
 
 A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long-term goal is one continuous campaign spanning **The Legacy of Goku**, **The Legacy of Goku II** and **Buu’s Fury**, with one set of controls, combat rules and character animations.
 
-**Playable today** — the Buu’s Fury campaign and local battles with your own compatible game data. The earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+**Playable today** — the Buu’s Fury campaign, local battles and two connected Legacy samples with your own compatible game data. The complete earlier campaigns are planned. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
 
 [**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
 
@@ -12,6 +12,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 3** — [Shared progression and party rules](docs/PHASE_3.md) are active in Trilogy Lab. Walk right to play as Gohan and left to return as Goku. Each fighter keeps their own XP and skills. Check the Journal for progress and the Status page to spend points.
 
+**Phase 4** — [Convert both Legacy inputs](docs/PHASE_4.md) and open **Play Legacy Trials.exe → Legacy Trials → Quick start**. Talk to Roshi on Kame Island, clear the beach and enter Kame House. The note leads to a training quest for Future Trunks and Gohan. The samples use Buu’s Fury movement and combat with independent saves.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.
@@ -20,7 +22,7 @@ Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual St
 pwsh -NoProfile -File .\Build-Windows.ps1 -Test
 ```
 
-The script builds with the checked-in Cargo lockfile, runs the frontend, import library and native storage tests and installs the executables locally. Close the game before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
+The script builds with the checked-in Cargo lockfile, runs the frontend, simulation, importer, conversion and native tests and installs the executables locally. Close the game before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
 
 ## Start the game
 
@@ -54,11 +56,12 @@ The restore command checks the backup and keeps any different, readable current 
 | Location | Role |
 | --- | --- |
 | [engine](engine) | Editable Rust workspace. Start with [simulation](engine/crates/wf-core/src), [application](engine/crates/wf-app/src) or [desktop shell](engine/crates/wf-native/src). |
-| [tools/play.rs](tools/play.rs) | Separate Classic and Trilogy Lab launchers with project-local storage. |
+| [tools/play.rs](tools/play.rs) | Separate Classic, Trilogy Lab and Legacy Trials launchers with project-local storage. |
 | `userdata/content/base` | Imported reference files. Re-importing replaces the base. |
 | `userdata/content/mods` | Installed mod folders. Each mod can override data, art and scripts independently. |
 | `userdata/saves` | Personal story slots. Back up the entire directory before experiments. |
 | [examples/trilogy-lab](examples/trilogy-lab) | Opt-in test campaign. Its manual slots and checkpoints live in `userdata/saves/trilogy/`. |
+| [Legacy Trials](docs/PHASE_4.md#keep-your-edits) | Private converted files in `userdata/content/legacy-samples/`, overrides in `userdata/content/legacy-overrides/` and saves in `userdata/saves/legacy-trials/`. |
 | [examples/starter-stats](examples/starter-stats) | Optional JSON example. Sets Goku’s starting END to 30. Copy this folder into the mods directory to enable it. |
 
 Validate the example without installing it.
@@ -79,6 +82,8 @@ python -B tests/campaign.py
 pwsh -NoProfile -File .\tests\Window-Test.ps1 -RunName ("window-" + (Get-Date -Format yyyyMMddHHmmss))
 pwsh -NoProfile -File .\tests\Window-Test.ps1 -TrilogyLab -RunName ("lab-" + (Get-Date -Format yyyyMMddHHmmss))
 ```
+
+After converting the earlier games, run the [Legacy Trials checks](docs/PHASE_4.md#verify-the-two-trials) for both routes, keyboard and simulated gamepad inputs, save continuity and the native launcher.
 
 ## Source and attribution
 

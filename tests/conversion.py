@@ -36,6 +36,8 @@ def main(one, two):
         check((scene["width"], scene["height"]) == size, "Wrong map size")
         check(len(meta["actors"]) == count and masks["walk"] and masks["shot"], "Missing actors or collision")
         for layer in scene["layers"]:
+            props = {p["name"]: p["value"] for p in layer["properties"]}
+            check(props["priority"] == 3, "Scenery would cover field actors")
             check(len(layer["data"]) == size[0] * size[1], "Wrong layer length")
             check(all((g & 0x0fffffff) <= tiles["tilecount"] for g in layer["data"]), "Unmapped tile")
         if name == "training":

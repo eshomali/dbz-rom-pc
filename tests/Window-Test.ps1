@@ -1,4 +1,6 @@
-param([string]$RunName = 'window', [switch]$TrilogyLab)
+param([string]$RunName = 'window', [switch]$TrilogyLab, [switch]$LegacyTrials)
+if ($TrilogyLab -and $LegacyTrials) { throw 'Choose one launcher.' }
+$wrapped = $TrilogyLab -or $LegacyTrials
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $here=Join-Path $root "checks\interactive"
@@ -21,7 +23,7 @@ public static class GameTest {
 }
 "@
 function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
-    $targetExe=if ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
+    $targetExe=if ($LegacyTrials) { Join-Path $root 'Play Legacy Trials.exe' } elseif ($TrilogyLab) { Join-Path $root 'Play Trilogy Lab.exe' } else { $engine }
     $info=[Diagnostics.ProcessStartInfo]::new($targetExe)
     $info.WorkingDirectory=$root
     $info.UseShellExecute=$false
@@ -29,7 +31,7 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
     $info.RedirectStandardError=$true
     $info.Environment['WF_WINDOW']='1'
     [void]$info.Environment.Remove('WF_ROM')
-    $arguments = if ($TrilogyLab) {
+    $arguments = if ($wrapped) {
         @('--mute','--data',$profileDir)
     } else {
         @('--window','--mute','--no-mods','--data',$profileDir,'--content',"$root\userdata\content")+$ModeArgs
@@ -38,10 +40,10 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
     $script:driver=[Diagnostics.Process]::Start($info)
     $script:stderr=$driver.StandardError.ReadToEndAsync()
     $script:proc=$driver
-    if ($TrilogyLab) {
+    if ($wrapped) {
         $deadline = [DateTime]::UtcNow.AddSeconds(20)
         do {
-            if ($driver.HasExited) { throw 'Lab launcher exited before opening the game' }
+            if ($driver.HasExited) { throw 'Launcher exited before opening the game' }
             $child = Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$($driver.Id) AND Name='buus-fury.exe'"
             if ($child) { break }
             Start-Sleep -Milliseconds 150
@@ -59,7 +61,7 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
         if ($proc.HasExited) { throw $stderr.Result }
         $script:hwnd=$proc.MainWindowHandle
     } until ($hwnd -ne 0 -or [DateTime]::UtcNow -gt $end)
-    $expected = if ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    $expected = if ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
     if (!$hwnd -or $proc.MainWindowTitle -notlike $expected -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
     "Opened $Label, PID $($proc.Id)"
     Start-Sleep -Milliseconds 1700
@@ -98,8 +100,9 @@ function Close-PlaytestGame {
         if (!$proc.CloseMainWindow() -or !$proc.WaitForExit(10000)) {throw 'Game failed to close normally'}
     }
     if (!$driver.WaitForExit(10000)) { throw 'Launcher failed to close normally' }
-    if ($TrilogyLab) {
-        Copy-Item -LiteralPath "$profileDir\logs\trilogy-lab.log" -Destination "$outdir\$sessionLabel.log"
+    if ($wrapped) {
+        $file = if ($LegacyTrials) { 'legacy-trials.log' } else { 'trilogy-lab.log' }
+        Copy-Item -LiteralPath "$profileDir\logs\$file" -Destination "$outdir\$sessionLabel.log"
     } else {
         $stderr.Result | Set-Content -LiteralPath "$outdir\$sessionLabel.log"
     }
@@ -168,8 +171,49 @@ function Test-TrilogyWindows {
     [pscustomobject]@{Slot1=$before; AfterContinue=$after; Unchanged=$true; Checkpoint='lab.home'; Money=30} |
         ConvertTo-Json | Tee-Object -FilePath "$outdir\slot.json"
 }
+function Test-TrialWindows {
+    $manual = Join-Path $profileDir 'saves\legacy-trials\slot1.sav'
+    Start-PlaytestGame 'trial-new' @()
+    Send-GameKey Enter
+    foreach ($step in 1..4) { Send-GameKey Down }
+    Save-GameCapture '01-trials'
+    Send-GameKey Enter 85 9500
+    Save-GameCapture '02-island'
+    Send-GameKey Left 960 240
+    Send-GameKey Up 270 250
+    Save-GameCapture '03-save-pad'
+    Send-GameKey X 80 2200
+    Save-GameCapture '04-saved'
+    $record = Get-Content -LiteralPath $manual -Raw | ConvertFrom-Json
+    if ($record.campaign -ne 'legacy-samples' -or $record.room -ne 'l1.earth.island' -or
+        $record.leader -ne 'shared.actor.goku' -or $record.story.chars[0].rec.level -ne 1) {
+        throw 'Unexpected Legacy Trials save.'
+    }
+    $before = (Get-FileHash -LiteralPath $manual).Hash
+    Close-PlaytestGame
+
+    Start-PlaytestGame 'trial-resume' @()
+    Send-GameKey Enter
+    Send-GameKey Down
+    Save-GameCapture '05-continue'
+    Send-GameKey Enter 85 9500
+    Save-GameCapture '06-resume'
+    Send-GameKey Down 280 200
+    Save-GameCapture '07-walk'
+    Close-PlaytestGame
+    if ((Get-FileHash -LiteralPath $manual).Hash -ne $before -or
+        (Test-Path -Path "$profileDir\saves\slot*.sav") -or
+        (Test-Path -Path "$profileDir\saves\trilogy\slot*.sav")) {
+        throw 'Unexpected change outside manual save.'
+    }
+    "Verified a fresh Legacy Trials slot and restart in $outdir"
+}
 $oldDpi=[GameTest]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
+    if ($LegacyTrials) {
+        Test-TrialWindows
+        return
+    }
     if ($TrilogyLab) {
         Test-TrilogyWindows
         return

@@ -48,6 +48,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
     & rustc.exe --edition=2021 -O --cfg trilogy_lab --crate-name play_lab "$root\tools\play.rs" -o "$root\.cache\target\release\play_lab.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Lab launcher compilation failed.' }
+    & rustc.exe --edition=2021 -O --cfg legacy_trials --crate-name play_trials "$root\tools\play.rs" -o "$root\.cache\target\release\play_trials.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Legacy launcher compilation failed.' }
     if ($Test) {
         & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
@@ -58,8 +60,9 @@ try {
     }
     $launcher = "$root\Play Buu's Fury.exe"
     $labLauncher = "$root\Play Trilogy Lab.exe"
+    $trials = "$root\Play Legacy Trials.exe"
     $game = "$root\bin\buus-fury.exe"
-    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher }) {
+    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab','Play Legacy Trials' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher,$trials }) {
         throw 'Close the game before replacing the binaries.'
     }
     Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
@@ -67,7 +70,8 @@ try {
     Copy-Item -LiteralPath "$root\.cache\target\release\wf-legacy.exe" -Destination "$root\bin\wf-legacy.exe" -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play.exe" -Destination $launcher -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\play_lab.exe" -Destination $labLauncher -Force
-    Write-Output "Built $launcher and $labLauncher"
+    Copy-Item -LiteralPath "$root\.cache\target\release\play_trials.exe" -Destination $trials -Force
+    Write-Output "Built $launcher, $labLauncher and $trials"
 } finally {
     Pop-Location
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }

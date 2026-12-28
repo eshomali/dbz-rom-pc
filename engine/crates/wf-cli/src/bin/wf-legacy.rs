@@ -160,10 +160,12 @@ struct Room {
 
 impl Room {
     fn layer(&mut self, bg: usize, data: Vec<u32>) {
+        // The field draws actors at OBJ priority 3. Order the scenery by BG
+        // number within that plane so opaque ground never covers a character.
         self.layers
             .push(json!({"type":"tilelayer", "name":format!("BG{bg}"), "width":self.w,
             "height":self.h, "data": data, "opacity":1, "visible":true, "x":0, "y":0,
-            "properties":props(&[("bg",bg),("priority",bg)])}));
+            "properties":props(&[("bg",bg),("priority",3)])}));
     }
 
     // Full map reference for editing. This is generated in the private pack only.

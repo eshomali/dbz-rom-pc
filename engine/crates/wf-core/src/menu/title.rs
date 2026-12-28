@@ -1066,7 +1066,7 @@ pub fn boot(data: &Arc<crate::content::GameData>, w: &mut World) -> Option<World
             saves.current = *slot;
             let cfg = crate::field::FieldConfig {
                 world: crate::lab::WORLD, area: 1, variant: 1,
-                pos: Some(lab?.pads[0]), story: Some(crate::lab::new_story(data)), rng,
+                pos: Some(lab?.start), story: Some(crate::lab::new_story(data)), rng,
                 ..Default::default()
             };
             let mut nw = crate::field::create(Arc::clone(data), &cfg);

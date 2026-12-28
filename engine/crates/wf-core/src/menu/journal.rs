@@ -57,7 +57,8 @@ impl Journal {
         let mut done = Vec::new();
         if let (Some(lab), Some(book)) = (w.data.field.as_ref().and_then(|f| f.lab.as_ref()), w.story.ledger()) {
             use crate::campaign::Quest;
-            for (i, key) in crate::lab::GOALS.iter().enumerate() {
+            let keys: &[&str] = if lab.samples { &crate::samples::GOALS } else { &crate::lab::GOALS };
+            for (i, key) in keys.iter().enumerate() {
                 match book.quests.get(*key) {
                     Some(Quest::Active) => goals.push((0, lab.goals[i])),
                     Some(Quest::Complete) => done.push((0, lab.goals[i])),

@@ -3,8 +3,9 @@
 use std::{env, fs, io, path::PathBuf, process::{Command, Stdio}};
 use std::os::windows::process::CommandExt;
 
-const LAB: bool = cfg!(trilogy_lab);
-const TITLE: &str = if LAB { "Trilogy Lab" } else { "Buu's Fury" };
+const TRIAL: bool = cfg!(legacy_trials);
+const LAB: bool = cfg!(trilogy_lab) || TRIAL;
+const TITLE: &str = if TRIAL { "Legacy Trials" } else if LAB { "Trilogy Lab" } else { "Buu's Fury" };
 
 #[link(name = "user32")]
 extern "system" {
@@ -35,7 +36,7 @@ fn run() -> io::Result<()> {
     for dir in [&data, &input, &logs] {
         fs::create_dir_all(dir)?;
     }
-    let log_path = logs.join(if LAB { "trilogy-lab.log" } else { "play.log" });
+    let log_path = logs.join(if TRIAL { "legacy-trials.log" } else if LAB { "trilogy-lab.log" } else { "play.log" });
     let log = fs::File::create(&log_path)?;
     let mut game = Command::new(root.join("bin/buus-fury.exe"));
     game.current_dir(&root)
@@ -46,7 +47,7 @@ fn run() -> io::Result<()> {
         .creation_flags(0x08000000); // CREATE_NO_WINDOW suppresses only the console.
 
     if LAB {
-        game.args(["--campaign", "trilogy-lab", "--content"]).arg(root.join("userdata/content"));
+        game.args(["--campaign", if TRIAL { "legacy-samples" } else { "trilogy-lab" }, "--content"]).arg(root.join("userdata/content"));
         if mute { game.arg("--mute"); }
     } else if let Some(path) = env::args_os().nth(1) {
         game.arg(env::current_dir()?.join(PathBuf::from(path)));

@@ -36,6 +36,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod controls;
 mod lab;
 mod online;
 mod replays;
@@ -518,6 +519,9 @@ fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
 /// the mod folders this run loads: `<content>/mods/*` (unless `--no-mods`, minus the ones disabled in Settings), then
 /// the `--mod` folders
 fn mod_list(a: &Args) -> Vec<PathBuf> {
+    if a.campaign == wf_core::samples::ID {
+        return vec![a.content.join("legacy-samples"), a.content.join("legacy-overrides")];
+    }
     let off = load_settings(&a.data).disabled_mods;
     let mut mods = if a.no_mods { Vec::new() } else { wf_app::mods::mod_dirs(&a.content.join("mods")) };
     mods.retain(|m| !m.file_name().is_some_and(|n| off.iter().any(|o| o.as_str() == n.to_string_lossy())));
@@ -791,21 +795,13 @@ struct LauncherState {
 
 /// gamepad buttons -> launcher key codes (d-pad, South = confirm, East = back, triggers = page)
 fn pad_codes(g: &mut gilrs::Gilrs) -> Vec<&'static str> {
-    use gilrs::{Button as B, EventType};
+    use gilrs::EventType;
     let mut v = Vec::new();
     while let Some(ev) = g.next_event() {
         if let EventType::ButtonPressed(b, _) = ev.event {
-            v.push(match b {
-                B::DPadUp => "ArrowUp",
-                B::DPadDown => "ArrowDown",
-                B::DPadLeft => "ArrowLeft",
-                B::DPadRight => "ArrowRight",
-                B::South | B::Start => "Enter",
-                B::East | B::Select => "Escape",
-                B::LeftTrigger => "PageUp",
-                B::RightTrigger => "PageDown",
-                _ => continue,
-            });
+            if let Some(code) = controls::launcher(b) {
+                v.push(code);
+            }
         }
     }
     v
@@ -1169,24 +1165,8 @@ impl Shell {
                     let pads: Vec<(u32, f32, f32)> = g
                         .gamepads()
                         .map(|(_, p)| {
-                            use gilrs::{Axis, Button as B};
-                            let map = [
-                                (B::South, 0),
-                                (B::East, 1),
-                                (B::West, 2),
-                                (B::North, 3),
-                                (B::LeftTrigger, 4),
-                                (B::RightTrigger, 5),
-                                (B::LeftTrigger2, 6),
-                                (B::RightTrigger2, 7),
-                                (B::Select, 8),
-                                (B::Start, 9),
-                                (B::DPadUp, 12),
-                                (B::DPadDown, 13),
-                                (B::DPadLeft, 14),
-                                (B::DPadRight, 15),
-                            ];
-                            let bits = map.iter().filter(|(b, _)| p.is_pressed(*b)).fold(0u32, |a, (_, i)| a | 1 << i);
+                            use gilrs::Axis;
+                            let bits = controls::pressed(|b| p.is_pressed(b));
                             (bits, p.value(Axis::LeftStickX), -p.value(Axis::LeftStickY))
                         })
                         .collect();
@@ -1403,7 +1383,13 @@ impl ApplicationHandler for Shell {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title(if self.args.profile.lab.is_some() { "Trilogy Lab  |  X saves  |  Right out, left back" } else { "Buu's Fury" })
+            .with_title(if self.args.campaign == wf_core::samples::ID {
+                "Legacy Trials  |  X interact  |  Z blast  |  Enter menu"
+            } else if self.args.profile.lab.is_some() {
+                "Trilogy Lab  |  X saves  |  Right out, left back"
+            } else {
+                "Buu's Fury"
+            })
             .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0));
         let win = Rc::new(el.create_window(attrs).expect("window"));
         if load_settings(&self.args.data).fullscreen {
@@ -1637,7 +1623,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
         if let Some(error) = l.saves_error.clone() { return Err(error) }
         let mut started = false;
         for (ki, k) in a.launcher_keys.clone().into_iter().enumerate() {
-            let c = l.key(&k);
+            let c = l.key(controls::scripted_launcher(&k)?);
             eprintln!("launcher: {k} -> {:?}", c.to_json()["kind"]);
             if let Some(d) = &a.dump {
                 let mut fb = vec![0u32; 240 * 160];
@@ -1680,7 +1666,15 @@ fn headless(a: &mut Args) -> Result<(), String> {
     let mut s = wf_app::session::Session::new(app, bank);
     eprintln!("content ready + world loaded in {:.0} ms (headless, muted)", t0.elapsed().as_secs_f64() * 1e3);
     let mut script: Vec<u16> = Vec::new();
+    let bindings = std::fs::read_to_string(a.data.join("bindings.json")).ok()
+        .and_then(|s| Bindings::from_json(&s)).unwrap_or_default();
     for item in a.input.split(',').filter(|s| !s.is_empty()) {
+        if let Some((chord, duration)) = item.split_once('@') {
+            let n = duration.parse::<usize>().map_err(|_| format!("invalid duration {duration}"))?;
+            let bits = controls::sample(&bindings, chord)?;
+            script.extend(std::iter::repeat_n(bits, n));
+            continue;
+        }
         let k = item.trim_end_matches(|c: char| c.is_ascii_digit());
         let n: usize = item[k.len()..].parse().unwrap_or(1);
         use wf_view::buttons as b;

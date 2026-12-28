@@ -59,4 +59,4 @@ The [Windows regression](../tests/campaign.py) uses fresh profiles. It checks bo
 
 ## Remaining work
 
-This is a rules test with two existing rooms. The earlier campaigns, playable era changes and new encounters are still ahead. The [next milestone](TRILOGY_PLAN.md#delivery-order) needs one playable route from each earlier game. Balance checks against actual fights depend on those samples.
+Trilogy Lab remains a rules test with two existing rooms. [Legacy Trials](PHASE_4.md) applies those rules to combat and character changes in three converted locations. The full campaigns and permanent era transitions remain on the [roadmap](TRILOGY_PLAN.md#delivery-order).

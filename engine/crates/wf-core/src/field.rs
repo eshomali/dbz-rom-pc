@@ -1013,7 +1013,11 @@ pub fn load_area_with(
     let had_area = w.field.as_ref().is_some_and(|f| f.loads > 0);
     if fd.lab.is_some() && had_area && from.world == crate::lab::WORLD && to.world == crate::lab::WORLD {
         crate::story::sync_from_players(w);
-        crate::lab::cross(&mut w.story, from.area, to.area, &w.data, &mut w.rng);
+        if crate::samples::active(&w.data) {
+            crate::samples::enter(w, from.area, to.area);
+        } else {
+            crate::lab::cross(&mut w.story, from.area, to.area, &w.data, &mut w.rng);
+        }
     }
     // a load inside a running event (script warp / scene load) keeps the field held until the event ends
     // also a script that holds an interrupted frame (a defeat callback's script: Pui Pui's warps to 8-28): its end still
@@ -2498,6 +2502,7 @@ fn defeats(w: &mut World) {
                         None,
                     ),
                 };
+                crate::samples::defeated(w, area.1, obj);
                 // the dying enemy sets the loot block (0x03001010 position, 0x03001018 velocity) for its drop script and
                 // its on-defeat callback: the footprint's centre x / bottom y and 1 px per frame along the killing hit
                 // (VERIFIED 12-28: the Warlord last at (141, 88), punched rightwards -> (157, 104), (256, 0), read by
@@ -2804,6 +2809,14 @@ fn fire(w: &mut World, slot: usize, k: usize, t: &TriggerRt) {
     let s8 = slot as u8;
     let region = matches!(kind, TriggerKind::Region);
     // (an event's touch-once trigger goes when the event ends: `Field::once_pending`)
+    let kind = if matches!(&kind, TriggerKind::Script(s) if s == crate::samples::BRIDGE)
+        && crate::samples::active(&w.data)
+    {
+        match crate::samples::action(w) {
+            Some(event) => TriggerKind::Event(event),
+            None => return,
+        }
+    } else { kind };
     let event = matches!(kind, TriggerKind::Event(_) | TriggerKind::SavePoint(_));
     match kind {
         TriggerKind::Exit { to, push } | TriggerKind::EdgeExit { to, push } => {

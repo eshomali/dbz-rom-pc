@@ -33,21 +33,25 @@ pub struct Campaign {
     pub version: u32,
     pub registry: u32,
     pub requires: String,
-    pub rooms: [Room; 2],
+    pub rooms: Vec<Room>,
+    #[serde(skip)]
+    pub source: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Installed {
-    pub pads: [(i32, i32); 2],
+    pub samples: bool,
+    pub start: (i32, i32),
+    pub pads: Vec<(i32, i32)>,
     pub chapter: i32,
-    pub goals: [u16; 2],
+    pub goals: Vec<u16>,
     pub xp: Vec<i64>,
 }
 
 impl Campaign {
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         let c: Self = serde_json::from_slice(bytes).map_err(|e| format!("invalid campaign pack: {e}"))?;
-        if c.id != "trilogy-lab" || c.version != 1 || c.registry != 1 || c.requires != "base" {
+        if c.id != "trilogy-lab" || c.rooms.len() != 2 || c.version != 1 || c.registry != 1 || c.requires != "base" {
             return Err("unsupported campaign, content version, registry or required pack".into());
         }
         for (room, id) in c.rooms.iter().zip(ROOMS) {
@@ -72,6 +76,9 @@ impl Campaign {
         // The one starter item can be removed and put back on at level 1.
         data.equipment.iter_mut().find(|e| e.id == OUTFIT).unwrap().level = 1;
         menu.items.equipment.get_mut(OUTFIT as usize).ok_or("missing lab outfit")?.level = 1;
+        if self.id == crate::samples::ID {
+            return crate::samples::install(data, &self.source);
+        }
         let strings = &mut menu.text.strings;
         let chapter = strings.len() as i32;
         strings.push("Trilogy Lab".encode_utf16().collect());
@@ -79,8 +86,9 @@ impl Campaign {
         strings.push("Go right to meet your partner.".encode_utf16().collect());
         strings.push("Return through the left gate.".encode_utf16().collect());
         field.lab = Some(Installed {
-            goals: [first, first.checked_add(1).ok_or("too many menu strings")?],
-            pads: [self.rooms[0].spawn, self.rooms[1].spawn], chapter,
+            samples: false, start: self.rooms[0].spawn,
+            goals: vec![first, first.checked_add(1).ok_or("too many menu strings")?],
+            pads: vec![self.rooms[0].spawn, self.rooms[1].spawn], chapter,
             xp: crate::progression::curve::trilogy_table(&data.xp_table)?,
         });
         for (i, room) in self.rooms.iter().enumerate() {
@@ -135,7 +143,8 @@ pub fn new_story(data: &GameData) -> Story {
     hero.rec.points -= 1;
     hero.rec.str_ += 1;
     hero.equip[0] = OUTFIT;
-    story.ledger_mut().unwrap().begin(GOALS[0]);
+    let first = if crate::samples::active(data) { crate::samples::GOALS[0] } else { GOALS[0] };
+    story.ledger_mut().unwrap().begin(first);
     story
 }
 

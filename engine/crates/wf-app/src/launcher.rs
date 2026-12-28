@@ -439,6 +439,7 @@ pub struct Launcher {
     /// An unreadable profile must never appear to have free slots.
     pub saves_error: Option<String>,
     lab: bool,
+    samples: bool,
     pub mods: Vec<ModEntry>,
     /// native shells: Quit, Fullscreen, "Open mods folder"; web: "Add mod folder"
     pub native: bool,
@@ -599,6 +600,7 @@ impl Launcher {
             slots: vec![None; SLOTS],
             saves_error: None,
             lab: false,
+            samples: false,
             mods: Vec::new(),
             native,
             bindings: Bindings::default(),
@@ -621,6 +623,7 @@ impl Launcher {
     /// Limit the development campaign to its own story and slots.
     pub fn set_lab(&mut self, pack: &wf_core::lab::Campaign) -> Result<(), String> {
         self.lab = true;
+        self.samples = pack.id == wf_core::samples::ID;
         pack.install(Arc::make_mut(self.data.as_mut().ok_or("missing game data")?))
     }
 
@@ -1007,6 +1010,7 @@ impl Launcher {
         let b = &self.settings.battle;
         let t = |s: &str| s.to_string();
         match row {
+            Row::Story if self.samples => (t("Legacy Trials"), String::new()),
             Row::Story if self.lab => (t("Trilogy Lab"), String::new()),
             Row::Story => (t("Story"), String::new()),
             Row::Battle => (t("Battle"), String::new()),
@@ -1083,6 +1087,7 @@ impl Launcher {
             let rows = self.rows();
             self.cursor = self.cursor.min(rows.len().saturating_sub(1));
             let (title, note) = match self.screen {
+                Screen::Story if self.samples => ("Legacy Trials", "X to interact"),
                 Screen::Story if self.lab => ("Trilogy Lab", "X saves on blue"),
                 Screen::Story => ("Story", "Save at the save points"),
                 Screen::Mods if self.mods.is_empty() => ("Mods", "No mods yet"),
