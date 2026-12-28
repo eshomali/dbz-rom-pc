@@ -1,6 +1,8 @@
 //! Character progression (re/buu/notes.md §3): level(xp), LevelUp 0x08013678 (4 x rand(256) per level),
 //! RecalcStats 0x08013C66 (equipment + effect scripts + Holy Water), Fusion 0x0801375E.
 
+pub mod curve;
+
 use crate::content::{Character, Equip};
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
@@ -241,5 +243,6 @@ pub fn recalc_stats_with(
 }
 
 pub fn xp_gain(enemy_exp: i64, mult256: i64) -> i64 {
-    (enemy_exp * mult256 + 255) >> 8
+    ((i128::from(enemy_exp) * i128::from(mult256) + 255) >> 8)
+        .clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }

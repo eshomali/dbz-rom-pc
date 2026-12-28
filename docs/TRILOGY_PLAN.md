@@ -118,7 +118,7 @@ Use the same animation clock and hit timing as the [player controller](../engine
 
 ### One leveling curve
 
-The current [level calculation](../engine/crates/wf-core/src/progression.rs) starts at 50. The [status menu](../engine/crates/wf-core/src/menu/status.rs) and record builder index the table using that offset. The [player code](../engine/crates/wf-core/src/player.rs) applies growth and the Classic level-up routine grants three stat points per level. Simply prepending XP thresholds would give the wrong displayed levels. Awarding the full stock points over 59 extra levels would also overwhelm early Buu encounters.
+The [campaign curve](PHASE_3.md#xp-and-growth) separates Classic's level-50 floor from the Trilogy level-1 start. Level calculation, active and fusion XP grants, scripted level floors, the HUD and menus use the loaded campaign's scale. The early growth budget is provisional.
 
 **First balancing hypothesis.** Keep Classic at 50–200. Give Trilogy its own 1–200 curve. Start with the following tuning bands, which are targets for playtesting, never resets or required levels.
 

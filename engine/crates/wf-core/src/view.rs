@@ -1695,15 +1695,7 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
                 .unwrap_or_default();
             // experience line: steps 0..72 between this level's total and the next (0x0801363E(player, 72))
             let lv = p.rec.level;
-            let t = &w.data.xp_table;
-            let k = (lv - 50).max(0) as usize;
-            let xp72 = match (t.get(k), t.get(k + 1)) {
-                (Some(&a), Some(&b)) if b > a => {
-                    (((p.rec.xp - a).clamp(0, b - a) * 72) / (b - a)) as u8
-                }
-                (Some(_), None) => 72,
-                _ => 0,
-            };
+            let xp72 = w.data.curve().bar(&p.rec);
             let skill = p.skill();
             // (the bars: what the HUD's update read in the frame's pass - `World::hud_sample`)
             // (changed since the pass - a script's heal, a menu: the current values)

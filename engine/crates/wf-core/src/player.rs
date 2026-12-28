@@ -10,7 +10,7 @@ use crate::damage::{atk, compute_damage, CombatStats, HpAcc};
 use crate::fx::{self, Alive, Fx};
 use crate::geom::{overlaps, Dir, Rect, DIR_VEC};
 use crate::input::{self as btn, InputFrame, DPAD};
-use crate::progression::{level_of, level_up, xp_gain, EffStats, Record};
+use crate::progression::{xp_gain, EffStats, Record};
 use crate::shots::{self, ShotKind, StraightOpts};
 use crate::world::{broadcast, Body, EntityId, Event, HitMsg, World};
 use serde::{Deserialize, Serialize};
@@ -1495,29 +1495,13 @@ pub fn gain_xp_raw(w: &mut World, i: usize, g: i64) {
             return;
         }
     }
-    // (the XP is a 32-bit word: the add wraps, and the level - the game's function of the XP, 0x080135D2 - with it;
-    // at level 200 the XP still counts, without a level check: the routine called in the emulator at the cap,
-    // re/buu/xp_routine.py `cap`)
-    p(w, i).rec.xp = (pr(w, i).rec.xp + g) & 0xFFFF_FFFF;
-    let nl = level_of(pr(w, i).rec.xp, &w.data.xp_table);
-    if nl < pr(w, i).rec.level {
-        p(w, i).rec.level = nl;
-    }
-    if nl > pr(w, i).rec.level {
-        let old = pr(w, i).rec.level;
-        let ch = pr(w, i).form_ref(w).char_;
-        let growth = w
-            .data
-            .chars
-            .iter()
-            .find(|c| c.index == ch)
-            .map(|c| c.growth);
-        if let Some(g) = growth {
-            let mut rec = pr(w, i).rec.clone();
-            level_up(&mut rec, &g, old, nl, &mut w.rng);
-            p(w, i).rec = rec;
-        }
-        p(w, i).rec.level = nl;
+    let data = Arc::clone(&w.data);
+    let ch = pr(w, i).form_ref(w).char_;
+    let character = data.chars.iter().find(|c| c.index == ch);
+    let mut rec = pr(w, i).rec.clone();
+    let advanced = data.curve().award(&mut rec, g, character, &mut w.rng);
+    p(w, i).rec = rec;
+    if advanced {
         refresh(w, i);
         // the level-up hook #3 plays the jingle (sound 36) and shows the popups: with a script host attached it runs
         // there; without one the jingle alone stands in
@@ -1555,6 +1539,7 @@ fn refuse(w: &mut World, i: usize) {
     };
     let old = pr(w, i).rec.clone();
     let mut r = crate::progression::fuse(&ra, &rb);
+    if w.data.curve().is_trilogy() { r.level = w.data.curve().level(r.xp); }
     r.hp = r.max_hp;
     r.ep = r.max_ep;
     r.points = old.points;
@@ -1581,8 +1566,8 @@ pub fn fusion_levelup_done(w: &mut World) {
 
 /// a fusion component's XP gain (its record in the story): true when it levelled (the levels' rolls drawn)
 fn component_xp(w: &mut World, c: i32, g: i64) -> bool {
-    let growth = w.data.chars.iter().find(|x| x.index == c).map(|x| x.growth);
     let xt = Arc::clone(&w.data);
+    let character = xt.chars.iter().find(|x| x.index == c);
     // (the routine itself on the component's record: nothing at 0 HP, nor for a form without the XP flag)
     let flag = w.story.chars.get(c as usize).and_then(|cs| xt.form(cs.form)).map_or(true, |f| f.flags & 0x10 != 0);
     let Some(cs) = w.story.chars.get_mut(c as usize) else {
@@ -1591,18 +1576,7 @@ fn component_xp(w: &mut World, c: i32, g: i64) -> bool {
     if cs.rec.hp == 0 || !flag {
         return false;
     }
-    cs.rec.xp = (cs.rec.xp + g) & 0xFFFF_FFFF;
-    let nl = level_of(cs.rec.xp, &xt.xp_table);
-    if nl <= cs.rec.level {
-        cs.rec.level = nl;
-        return false;
-    }
-    if let Some(gr) = growth {
-        let old = cs.rec.level;
-        level_up(&mut cs.rec, &gr, old, nl, &mut w.rng);
-    }
-    cs.rec.level = nl;
-    true
+    xt.curve().award(&mut cs.rec, g, character, &mut w.rng)
 }
 
 /// hook #3 (event s003) for a fusion component that levelled, the component current while it runs
@@ -4746,7 +4720,7 @@ fn link_prize(w: &mut World, i: usize) {
     }
     // (s498's parameter: the fallen fighter's level from its XP, 0x080135D2 - the script's P0 = 50 for a Balanced
     // fighter, XP 0: link recordings dojo_c5 / dojo_c9)
-    let level = crate::progression::level_of(pr(w, i).rec.xp, &w.data.xp_table);
+    let level = w.data.curve().level(pr(w, i).rec.xp);
     let a = &pr(w, i).a;
     let (lx, ly) = (a.px() + (a.foot_w >> 1), a.py() + (a.foot_h >> 1));
     let lvx = ((w.rng.rand(0x40) - 0x20) / 32) << 8;

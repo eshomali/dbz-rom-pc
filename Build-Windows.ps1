@@ -49,7 +49,7 @@ try {
     & rustc.exe --edition=2021 -O --cfg trilogy_lab --crate-name play_lab "$root\tools\play.rs" -o "$root\.cache\target\release\play_lab.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Lab launcher compilation failed.' }
     if ($Test) {
-        & cargo.exe test --locked --release -p wf-rom -p wf-app --lib
+        & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
         & cargo.exe test --locked --release -p wf-native --bin buus-fury
         if ($LASTEXITCODE -ne 0) { throw 'Native storage tests failed.' }

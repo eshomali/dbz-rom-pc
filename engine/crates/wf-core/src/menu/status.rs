@@ -545,20 +545,12 @@ fn separator(cv: &mut Canvas, x: i32, y0: i32, y1: i32) {
 
 /// `0x080135D2`: level from XP (table 0x086B7084)
 pub fn level(w: &World, r: &crate::progression::Record) -> i32 {
-    crate::progression::level_of(r.xp, &w.data.xp_table)
+    w.data.curve().level(r.xp)
 }
 
 /// `0x0801361C`: XP to the next level (0 at 200)
 pub fn next_level_xp(w: &World, r: &crate::progression::Record) -> i32 {
-    let lv = level(w, r);
-    if lv >= 200 {
-        return 0;
-    }
-    w.data
-        .xp_table
-        .get((lv - 49) as usize)
-        .map(|&t| (t - r.xp) as i32)
-        .unwrap_or(0)
+    w.data.curve().remaining(r.xp)
 }
 
 /// record +0x4C..+0x54: STR, POW, END, SPD after RecalcStats

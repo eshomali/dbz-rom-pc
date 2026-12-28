@@ -1094,18 +1094,12 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         0xf3 => {
             let c = arg(a, 0);
             let target = arg(a, 1).min(200);
-            let g = h.w.data.chars.iter().find(|x| x.index == c).map(|x| x.growth).ok_or("character")?;
+            let character = h.w.data.chars.iter().find(|x| x.index == c).ok_or("character")?;
             let mut rec = match fighter_of(h.w, c) {
                 Some(i) => h.w.pl_ref(i).rec.clone(),
                 None => h.w.story.chars.get(c as usize).map(|x| x.rec.clone()).ok_or("character")?,
             };
-            let old = rec.level;
-            if target > old {
-                wf_core::progression::level_up(&mut rec, &g, old, target, &mut h.w.rng);
-                rec.level = target;
-                if let Some(&t) = h.w.data.xp_table.get((target - 50).max(0) as usize) {
-                    rec.xp = t;
-                }
+            if h.w.data.curve().raise(&mut rec, target, character, &mut h.w.rng) {
                 match fighter_of(h.w, c) {
                     Some(i) => {
                         let mut p = h.w.pl_ref(i).clone();
@@ -1352,7 +1346,7 @@ fn fuse(w: &mut World, fused: i32, kind: i32, ma: i32, mb: i32, seconds: i32) {
     // EXP (+0x24): the members' mean (unsigned); the equipment slots (+0x3C..): each the larger of the members'
     // (0x0801375E; real run 6-1 r033_002: Gotenks 949,715 = (1,820,165 + 79,265) / 2)
     f.rec.xp = ((a.rec.xp as u32).wrapping_add(b.rec.xp as u32) >> 1) as i64;
-    f.rec.level = wf_core::progression::level_of(f.rec.xp, &w.data.xp_table);
+    f.rec.level = w.data.curve().level(f.rec.xp);
     for k in 0..4 {
         f.equip[k] = a.equip[k].max(b.equip[k]);
     }

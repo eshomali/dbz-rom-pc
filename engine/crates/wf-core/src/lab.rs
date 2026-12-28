@@ -38,6 +38,7 @@ pub struct Campaign {
 pub struct Installed {
     pub pads: [(i32, i32); 2],
     pub chapter: i32,
+    pub xp: Vec<i64>,
 }
 
 impl Campaign {
@@ -68,7 +69,10 @@ impl Campaign {
         let strings = &mut menu.text.strings;
         let chapter = strings.len() as i32;
         strings.push("Trilogy Lab".encode_utf16().collect());
-        field.lab = Some(Installed { pads: [self.rooms[0].spawn, self.rooms[1].spawn], chapter });
+        field.lab = Some(Installed {
+            pads: [self.rooms[0].spawn, self.rooms[1].spawn], chapter,
+            xp: crate::progression::curve::trilogy_table(&data.xp_table)?,
+        });
         for (i, room) in self.rooms.iter().enumerate() {
             let map = field.maps.get_mut(&room.map)
                 .ok_or_else(|| format!("missing required map for {}", room.id))?;

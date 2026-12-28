@@ -649,7 +649,7 @@ impl Shop {
             b.y = 0x86;
         }
         self.zenie = w.story.zenie;
-        self.level = crate::progression::level_of(cur_rec(w).rec.xp, &w.data.xp_table);
+        self.level = w.data.curve().level(cur_rec(w).rec.xp);
     }
 
     fn draw(&self, d: &MenuData) -> MenuView {
