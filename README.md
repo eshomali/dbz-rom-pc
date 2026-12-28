@@ -38,6 +38,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the active inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. The [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv) track the remaining work. Comprehensive playthroughs are on hold.
 
+**R2 in progress** — [Explore fields and restricted doors](docs/R2.md). Press X at a marker, or S+X near an objective or pad. Legacy I adds breakables and health zones. Legacy II adds switches, short flights and 228 connecting rooms. [Native travel tests](docs/R2_III.md) cover both early and return states. Comprehensive playthroughs remain on hold.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

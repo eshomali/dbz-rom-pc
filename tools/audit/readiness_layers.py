@@ -61,22 +61,25 @@ class Layers:
         return self.root / self.winners[path] / path
 
 
+ONE_WAY = {(8, 14), (188, 191), (288, 289), (323, 324), (256, 257), (256, 259)}
+SELECTORS = {9, 11, 12, 60, 64, 77, 85, 113, 126, 129, 136, 138, 140, 201, 202, 203, 204}
+CAVE = {138344384, 138344424, 138344464, 138344504}
+INTERIORS = {8, 67, 97, 205, 211, 217, 230, 268, 310, 323}
+
+
 def excluded(edge):
     """Mirror wf-core/legacy/travel/passages.rs. Keep exclusions as trace requests."""
     u, v = edge["from"], edge["to"]
-    if tuple(sorted((u, v))) in ((55, 58), (66, 96), (117, 118), (186, 187), (211, 212), (230, 232)):
-        return "disconnected reverse island"
-    if (u == 55 and v == 50 and edge["rect"][1] >= 392
-            or u == 101 and v == 98 and edge["rect"][0] >= 400):
-        return "omitted opening"
-    if min(u, v) < 8:
+    if min(u, v) < 7:
         return "timeline restricted"
-    if edge["condition"] is not None:
-        return "conditional"
-    if edge["review"]:
+    code = edge["condition"]
+    if code is not None and code not in CAVE and not (code >> 16 in (1, 2) and code & 65535 in SELECTORS):
+        return "unresolved condition"
+    if edge["review"] and u not in INTERIORS | {250}:
         return "review flag"
     gate = edge["gate"]
-    if gate and (not gate["matched"] or gate["clear"] is not None):
+    if gate and (not gate["matched"] or (gate["clear"] is not None and
+                                        (u, gate["clear"]) not in ((288, 282), (323, 195)))):
         return "unmatched or conditional gate"
     return ""
 
@@ -85,8 +88,9 @@ def passages(rows, seeds):
     pairs = {(e["from"], e["to"]) for e in rows if not excluded(e)}
     graph = defaultdict(set)
     for u, v in pairs:
-        if (v, u) in pairs:
+        if (v, u) in pairs or (u, v) in ONE_WAY:
             graph[u].add(v)
+            graph[v].add(u)
     queue = deque((u, u, 0) for u in seeds if u >= 8 and u in graph)
     distance, roots = {}, defaultdict(list)
     while queue:
@@ -99,20 +103,32 @@ def passages(rows, seeds):
     for i, edge in enumerate(rows):
         u, v = edge["from"], edge["to"]
         why = excluded(edge)
-        if not why and (v, u) not in pairs:
+        if not why and (v, u) not in pairs and (u, v) not in ONE_WAY:
             why = "no eligible reverse"
         elif not why and u not in roots:
             why = "no story root"
         rect = edge["rect"].copy()
         if (u, v) == (50, 55):
             rect[3] = min(rect[3], 321)
-        x, y, r, b = rect
+        if (u, v) == (32, 36):
+            rect[2 if edge["at"][0] == 140 else 0] = 244
+        if (u, v) == (101, 98) and rect[0] >= 400:
+            rect = [400, 96, 416, 104] if rect[0] > 400 else [360, 64, 376, 72]
+        x, y, r, b = edge["rect"] if (u, v) == (101, 98) else rect
         at = edge["at"].copy()
         if edge["kind"] == "edge":
             at[0] += (r - x) // 2
             at[1] += (b - y) // 2
-        links.append(dict(edge, id=f"travel.{i:03}", mounted=not why, reason=why or "reciprocal",
+        if (u, v) == (188, 191):
+            at = [456, 568]
+        additions = []
+        if (u, v) == (50, 55):
+            additions.append(dict(to=55, threshold=[0, 392, 9, 441], landing=[448, 416]))
+        elif (u, v) == (289, 272):
+            additions.append(dict(to=288, threshold=rect, landing=at, after="ii.imperfect"))
+        links.append(dict(edge, id=f"travel.{i:03}", mounted=not why, reason=why or ("one way" if (u, v) in ONE_WAY else "reciprocal"),
                           threshold=rect if not why else None, landing=at if not why else None,
+                          additional=additions if not why else [],
                           owner="R2", trace=f"Walk {u} to {v} at {rect} and back. Check collision, flags and pad reload."))
     return links, dict(roots)
 
@@ -173,7 +189,7 @@ def travel(layers, evidence):
                     and 0 <= e["land_facing"] <= 3 and e["kind"] in ("door", "edge")
                     and (gate is None or 0 <= gate["slot"] < 5 and 1 <= gate["level"] <= 200),
                     "invalid travel row")
-        links, roots = passages(rows, guided[:limit])
+        links, roots = passages(rows, guided)
     stops = optional._stops((route.SOURCE / "optional.rs").read_text(encoding="utf8"))
     receipt = evidence["guided"]
     require(len(stops) == 52, "review Journal receipts")
@@ -184,7 +200,7 @@ def travel(layers, evidence):
         labels = []
         if i in guided or i == 0:
             labels.append("objective")
-        elif i in roots:
+        if i in roots and (i not in guided or i == 7):
             labels.append("connector")
         ids = [k for k, s in stops.items() if s["area"] == i]
         if ids:

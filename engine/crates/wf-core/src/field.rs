@@ -213,6 +213,9 @@ impl Field {
 pub struct Field {
     #[serde(skip)]
     pub journey: crate::legacy::Panel,
+    // Trilogy snapshots preserve active contacts outside the classic postcard layout.
+    #[serde(skip)]
+    pub legacy_contact: crate::legacy::travel::Contact,
     pub area: AreaId,
     pub key: String,
     /// map id (`area_08_003`)
@@ -645,6 +648,7 @@ fn renew_player(w: &World, old: &Player) -> Player {
 fn new_field() -> Field {
     Field {
         journey: Default::default(),
+        legacy_contact: Default::default(),
         area: AreaId::default(),
         key: String::new(),
         map: String::new(),

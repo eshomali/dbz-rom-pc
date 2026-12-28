@@ -123,7 +123,7 @@ class Cases:
         self.items, self.balls = items(optional, story)
         self.gates = register()
         self.doors = {f'{e["from"]:03}.{e["gate"]["local"]:03}': e for e in travel["second"]
-                      if e["mounted"] and e["gate"]}
+                      if e["mounted"] and e["gate"] and e["from"] in (55, 98, 173, 184, 317)}
         self.sites, self.uncertain = native_index(original)
         self.custom = custom
         self.callers = defaultdict(list)
@@ -171,8 +171,8 @@ class Cases:
                         "II gate mismatch")
                 result.update(status=PLAY, evidence=f"8F local threshold only. {edge['id']} to {edge['to']}.")
             else:
-                result["evidence"] = ("Display without a confirmed predicate." if case["Key"].startswith("Label")
-                                      else "Source predicate without a mounted local threshold.")
+                result["evidence"] = ("Shared location with II14. No separate handler." if case["Key"] == "Label2"
+                                      else "R2 field binding. Supply --r2 with the matching Windows log to verify.")
         elif kind == "objective":
             step = self.steps[key]
             result.update(status=PLAY, variant=f"{step['location']} / {step['path']}",

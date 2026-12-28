@@ -135,6 +135,9 @@ fn total(s: &Story, marks: std::ops::RangeInclusive<u16>) -> usize {
 fn trophies(s: &Story) -> usize {
     [302, 303, 305, 306].into_iter().filter(|&id| has(s, id)).count()
 }
+pub(super) fn guest_ready(s: &Story) -> bool {
+    trophies(s) == 4 && guest_level(s) == 50
+}
 fn guest_level(s: &Story) -> usize {
     40 + total(s, 400..=404) * 2
 }
@@ -215,6 +218,9 @@ fn blocked(s: &Story, id: u16) -> Option<&'static str> {
         return Some("Return to the present first");
     }
     if let Some(reason) = needs(s, id) {
+        return Some(reason);
+    }
+    if let Some(reason) = travel::journal_lock(s, id) {
         return Some(reason);
     }
     if fighter(id).is_some_and(|who| !eras::has(s, eras::SECOND) && s.current != who.slot() as i32) {

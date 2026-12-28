@@ -78,7 +78,28 @@ def tournament_case(active, report):
     gate["state"] += " / after the duel, before the cave"
 
 
-def reconcile(paths, content, run=None, tournament=None):
+def fields(active, content, run, custom):
+    """Join one complete R2 Windows log. Never promote untested edges."""
+    from . import r2_first, r2_second, r2_native
+    require(run is not None, "--r2 requires a Windows run")
+    lines = run.read_text(encoding="utf-8-sig").splitlines()
+    first = r2_first.integrate(active, content, lines)
+    second = r2_second.integrate(active, lines, any(
+        v in custom for v in ("legacy-two-overrides", "legacy-travel-overrides")))
+    second.update(r2_second.exploration(lines))
+    native, cases = r2_native.inventory(content)
+    r2_native.observations(native, cases, run)
+    r2_native.gate_budget(native, run)
+    for row in active:
+        if row["game"] == "buu" and row["category"] == "gate":
+            row["stages"] = [v for v in native["gate_reference"] if v["id"] == row["register"]]
+            require(row["stages"], "unmatched R2 wall")
+            row["evidence"] += (" R2 staged leader, level boundary, flags, collision and return. "
+                                "Ordinary access and training time require chronological play.")
+    return dict(first=first, second=second, third=native["summary"])
+
+
+def reconcile(paths, content, run=None, tournament=None, r2=False):
     paths = list(paths)
     reference = audit(paths, content)
     original = reference["records"]
@@ -106,6 +127,10 @@ def reconcile(paths, content, run=None, tournament=None):
         prompts = story_review.reconcile(narrative, extras, measured)
     if tournament:
         tournament_case(active, json.loads(tournament.read_bytes()))
+    field_checks = {}
+    if r2:
+        field_checks = fields(active, content, run, custom)
+        validate(original, active)
     for row in prompts["rows"]:
         row["owner"] = "R7" if row["kind"] == "Journal" else "R3"
     counts = defaultdict(Counter)
@@ -119,7 +144,7 @@ def reconcile(paths, content, run=None, tournament=None):
                        r["owner"] for r in active if r["status"] == readiness_cases.OPEN)),
                    story=prompts["summary"], art=art["totals"], travel=travel["counts"],
                    custom_files=len(layers.edits), measured=bool(run), tournament=bool(tournament))
-    return dict(schema=1, summary=summary, historical=reference, active=active,
+    return dict(schema=1, summary=summary, historical=reference, active=active, fields=field_checks,
                 scope=("Static reconciliation of the launcher stack. Playable means the specified interaction "
                        "was exercised in the documented 8C–8G tests. Adaptations cover only the cited guided "
                        "outcome. Map access, original behavior and visual approval require the listed traces. "
@@ -149,11 +174,12 @@ def main(argv=None):
     parser.add_argument("images", nargs=3, type=Path, metavar="IMAGE")
     parser.add_argument("--content", type=Path, default=ROOT / "userdata/content")
     parser.add_argument("--tournament", type=Path, help="private results.json from tests/tournament.py")
+    parser.add_argument("--r2", action="store_true", help="require field probes in the Windows log")
     parser.add_argument("--run", "--measurements", type=Path,
                         help="reference Windows log containing both routes, Journal and gate probes")
     args = parser.parse_args(argv)
     try:
-        report = reconcile(args.images, args.content, args.run, args.tournament)
+        report = reconcile(args.images, args.content, args.run, args.tournament, args.r2)
         dest = export(report, ROOT / "checks")
     except Invalid as exc:
         parser.error(str(exc))

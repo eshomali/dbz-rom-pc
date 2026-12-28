@@ -7,12 +7,35 @@ use crate::{
     lab::Campaign,
 };
 use std::collections::BTreeMap;
+mod access;
 mod first;
 mod hops;
 mod passages;
 #[cfg(test)]
 mod tests;
+pub(super) use first::terrain::touch;
+pub use first::terrain::{field_hint, scenery, Contact};
 pub use passages::extra_maps;
+pub(super) fn journal_lock(s: &Story, id: u16) -> Option<&'static str> {
+    // Check access at the time of the trip. Old saves may already have
+    // earned these receipts before the physical approaches were restored.
+    let visited = |key: &str| s.ledger().is_some_and(|b| b.quests.contains_key(key));
+    let (area, slot, mark, reason) = match id {
+        222 if !visited("ii.cliff") => return Some("Reach the ice shelf"),
+        242 if !visited("ii.jungle") => return Some("Visit the jungle"),
+        303 if !done(s, "ii.ship") => return Some("Take the spaceship"),
+        305 if !visited("ii.egg") => return Some("Visit the cavern"),
+        228 => (205, 0, "ii.south", "Bring Gohan"),
+        234 => (310, 2, "ii.absorb17", "Bring Vegeta"),
+        196 => (67, 5, "ii.report", "Train Hercule to 50"),
+        _ => return None,
+    };
+    if !done(s, mark) {
+        return Some("Continue the story");
+    }
+    (!access::cleared(s, area) && passages::Gate::interior(slot, 0).locked(s).is_some())
+        .then_some(reason)
+}
 
 const PASSAGES: usize = NAMES.len() + second::AREAS.len();
 pub fn passage(room: usize) -> bool {
@@ -39,6 +62,7 @@ struct Exit {
 }
 #[derive(Clone, Copy, Default)]
 struct Landing {
+    condition: Option<u32>,
     facing: Option<u8>,
     edge: bool,
 }
@@ -87,9 +111,11 @@ struct Link {
     anchors: Vec<usize>,
     facing: Option<u8>,
     lane: Option<Lane>,
+    condition: Option<u32>,
 }
 #[derive(Clone, Debug, Default)]
 pub(super) struct Network {
+    terrain: first::terrain::Features,
     links: BTreeMap<usize, Vec<Link>>,
     edits: Vec<Open>,
 }
@@ -121,7 +147,12 @@ fn stand(col: &MapCollision, at: Point) -> Option<Point> {
         .min_by_key(|&(x, y)| (x - at.0).pow(2) + (y - at.1).pow(2))
 }
 
-fn prepare(edge: Exit, gate: Option<passages::Gate>, from: &MapCollision, to: &MapCollision) -> Option<Link> {
+fn prepare(
+    edge: Exit,
+    gate: Option<passages::Gate>,
+    from: &MapCollision,
+    to: &MapCollision,
+) -> Option<Link> {
     let [x, y, r, b] = edge.rect;
     let approach = stand(from, ((x + r) / 2 - 8, (y + b) / 2 - 4))?;
     let arrival = stand(to, edge.at)?;
@@ -133,6 +164,7 @@ fn prepare(edge: Exit, gate: Option<passages::Gate>, from: &MapCollision, to: &M
         anchors: vec![],
         facing: None,
         lane: None,
+        condition: None,
     })
 }
 
@@ -144,6 +176,7 @@ pub(super) fn install(
     let mut network = Network::default();
     let mut exits = vec![];
     first::read(pack, &mut exits, &mut network.edits)?;
+    network.terrain = first::terrain::read(pack)?;
     hops::append(&mut exits);
     let routes = passages::routes(pack)?;
     for id in routes.rooms() {
@@ -176,30 +209,32 @@ pub(super) fn install(
     // Hold only one collision per participating map while compiling the
     // geometry. The live world owns the layer with story-dependent edits.
     let mut cache = BTreeMap::new();
-    let mut add = |edge: Exit, gate: Option<passages::Gate>, landing: Landing| -> Result<(), String> {
-        for room in [edge.from, edge.to] {
-            if let std::collections::btree_map::Entry::Vacant(entry) = cache.entry(room) {
-                let map = field
-                    .area(WORLD, room as i32 + 1)
-                    .and_then(|a| field.map_of(a, 1))
-                    .ok_or_else(|| format!("Missing travel map for campaign room {room}"))?;
-                entry.insert(field.collision(map));
+    let mut add =
+        |edge: Exit, gate: Option<passages::Gate>, landing: Landing| -> Result<(), String> {
+            for room in [edge.from, edge.to] {
+                if let std::collections::btree_map::Entry::Vacant(entry) = cache.entry(room) {
+                    let map = field
+                        .area(WORLD, room as i32 + 1)
+                        .and_then(|a| field.map_of(a, 1))
+                        .ok_or_else(|| format!("Missing travel map for campaign room {room}"))?;
+                    entry.insert(field.collision(map));
+                }
             }
-        }
-        let from = edge.from;
-        let to = edge.to;
-        let mut link = prepare(edge, gate, &cache[&from], &cache[&to])
-            .ok_or_else(|| format!("No safe Legacy threshold or arrival for {from} to {to}"))?;
-        link.facing = landing.facing;
-        if landing.edge {
-            link.lane = Some(Lane::new(&cache[&to], link.edge.rect, link.arrival));
-        }
-        if let Some(anchors) = routes.anchors.get(&to) {
-            link.anchors = anchors.clone();
-        }
-        network.links.entry(from).or_default().push(link);
-        Ok(())
-    };
+            let from = edge.from;
+            let to = edge.to;
+            let mut link = prepare(edge, gate, &cache[&from], &cache[&to])
+                .ok_or_else(|| format!("No safe Legacy threshold or arrival for {from} to {to}"))?;
+            link.facing = landing.facing;
+            link.condition = landing.condition;
+            if landing.edge {
+                link.lane = Some(Lane::new(&cache[&to], link.edge.rect, link.arrival));
+            }
+            if let Some(anchors) = routes.anchors.get(&to) {
+                link.anchors = anchors.clone();
+            }
+            network.links.entry(from).or_default().push(link);
+            Ok(())
+        };
     for e in exits {
         add(e, None, Landing::default())?;
     }
@@ -210,6 +245,9 @@ pub(super) fn install(
 }
 
 pub(crate) fn apply_openings(w: &mut World, area: i32) {
+    if let Some(field) = &mut w.field {
+        field.legacy_contact = Contact::default();
+    }
     let Some(route) = w
         .data
         .field
@@ -221,11 +259,17 @@ pub(crate) fn apply_openings(w: &mut World, area: i32) {
     };
     let Some(col) = w.col.as_mut() else { return };
     for edit in &route.network.edits {
-        if edit.room as i32 + 1 == area && done(&w.story, edit.after)
+        if edit.room as i32 + 1 == area
+            && done(&w.story, edit.after)
             && (edit.after != "i.rescue.home" || crater_open(&w.story))
         {
             col.mark_both(edit.rect, 1);
         }
+    }
+    first::terrain::block(route, &w.story, col, area);
+    let r = area as usize - 1;
+    if route.network.links.contains_key(&r) && r >= NAMES.len() {
+        access::restore(&w.story, col, r);
     }
 }
 
@@ -241,6 +285,25 @@ fn links(w: &World, room: usize) -> &[Link] {
 }
 
 impl Link {
+    // Entering the arena is itself a story hand-in. The first visit
+    // cannot use the normal "already visited" rule for room 324.
+    fn games_entry(&self, s: &Story) -> bool {
+        access::source(self.edge.from) == Some(323)
+            && access::source(self.edge.to) == Some(324)
+            && current(s)
+                .and_then(|i| all_steps().nth(i))
+                .is_some_and(|q| q.id == "ii.games")
+    }
+    fn visible(&self, s: &Story) -> bool {
+        let e = &self.edge;
+        if e.mode == 4 {
+            return access::source(e.from).is_some_and(|id| !access::cleared(s, id));
+        }
+        if access::source(e.from) == Some(289) && matches!(access::source(e.to), Some(272 | 288)) {
+            return done(s, "ii.imperfect") == (access::source(e.to) == Some(288));
+        }
+        access::selected(s, self.condition, e.to)
+    }
     fn landing(&self, hero: Point) -> Point {
         let [x, y, r, b] = self.edge.rect;
         self.lane.as_ref().map_or(self.arrival, |lane| {
@@ -251,20 +314,59 @@ impl Link {
         let [x, y, r, b] = self.edge.rect;
         let (u, v) = (hero.0 + 8, hero.1 + 4);
         let zone = (u - u.clamp(x, r)).abs().max((v - v.clamp(y, b)).abs());
-        let d = (hero.0 - self.approach.0).abs().max((hero.1 - self.approach.1).abs());
+        let d = (hero.0 - self.approach.0)
+            .abs()
+            .max((hero.1 - self.approach.1).abs());
         zone.min(d)
     }
     fn locked(&self, s: &Story) -> Option<String> {
         let e = &self.edge;
-        if (!eras::has(s, eras::SECOND) && !visit(s, e.to)) || e.after.is_some_and(|key| !done(s, key)) {
+        if (!eras::has(s, eras::SECOND) && !visit(s, e.to))
+            || e.after
+                .is_some_and(|key| !done(s, key) && !journey::historical(s, key))
+        {
             return Some("Story locked".into());
+        }
+        if self.games_entry(s) {
+            if !access::cleared(s, 323) {
+                return Some("Open the wall first".into());
+            }
+            return passages::Gate::interior(4, 0).locked(s);
+        }
+        if access::source(e.from) == Some(41)
+            && access::source(e.to) == Some(34)
+            && !access::cleared(s, 39)
+        {
+            return Some("Finish the cave switches".into());
         }
         if e.from < 42 {
             if !first::accessible(s, e.to) {
                 return Some("Story locked".into());
             }
-        } else if self.anchors.is_empty() || self.anchors.iter().any(|&r| !passages::allowed(s, r)) {
+        } else if self.anchors.is_empty()
+            || !access::region(s, e.to)
+                .unwrap_or_else(|| self.anchors.iter().all(|&r| passages::allowed(s, r)))
+        {
             return Some("Story locked".into());
+        }
+        if e.mode == 4 {
+            if let Some(reason) = access::control_locked(s, access::source(e.from)?) {
+                return Some(reason);
+            }
+        }
+        if let Some(id @ (211 | 230 | 323)) = access::source(e.from) {
+            if e.mode != 4
+                && matches!(access::source(e.to), Some(212 | 232 | 324))
+                && !access::cleared(s, id)
+            {
+                return Some("Open the wall first".into());
+            }
+        }
+        if matches!(access::source(e.from), Some(272 | 288))
+            && access::source(e.to) == Some(289)
+            && access::cleared(s, 272)
+        {
+            return None;
         }
         self.gate.and_then(|g| g.locked(s))
     }
@@ -280,7 +382,7 @@ impl Link {
 fn nearest<'a>(w: &'a World, h: &Hud) -> Option<&'a Link> {
     links(w, h.room)
         .iter()
-        .filter(|l| l.distance(h.hero) <= 10)
+        .filter(|l| l.visible(&w.story) && l.distance(h.hero) <= 10)
         .min_by_key(|l| {
             let (x, y) = l.approach;
             (
@@ -297,14 +399,35 @@ pub(super) fn take(w: &mut World, h: &Hud) -> bool {
     if priority(h) && w.input[0].held & input::R == 0 {
         return false;
     }
-    let Some(link) = nearest(w, h) else { return false };
+    let Some(link) = nearest(w, h) else {
+        return first::terrain::break_near(w, h);
+    };
     let target = link.edge.to;
     let arrival = link.landing(h.hero);
-    let direction = link.facing;
+    // The generic scene fade faces south. A Legacy I field crossing with
+    // no explicit orientation keeps the direction of the approach.
+    let direction = link.facing.or_else(|| {
+        if h.room < 42 {
+            w.player_idx(0).map(|i| w.pl_ref(i).a.facing)
+        } else {
+            None
+        }
+    });
     let blocked = link.locked(&w.story).is_some();
-    if !blocked {
+    if !blocked && link.games_entry(&w.story) {
+        w.field.as_mut().unwrap().journey = Panel::Talk;
+    } else if !blocked && link.edge.mode == 4 {
+        let id = access::source(link.edge.from).unwrap();
+        access::open(w, id);
+    } else if !blocked {
+        if matches!(access::source(link.edge.from), Some(272 | 288))
+            && access::source(target) == Some(289)
+        {
+            access::open(w, 272);
+        }
         fade(w, Change::Fly, target, arrival);
-        if let (Some(dir), Some(Mode::FadeOut { facing, .. })) = (direction, w.field.as_mut().map(|f| &mut f.mode))
+        if let (Some(dir), Some(Mode::FadeOut { facing, .. })) =
+            (direction, w.field.as_mut().map(|f| &mut f.mode))
         {
             *facing = Some(dir);
         }
@@ -316,9 +439,13 @@ pub(super) fn take(w: &mut World, h: &Hud) -> bool {
 // Accept the reward in place when the next objective is one local exit
 // away. Never intercept a battle start, a timeline change or an era handoff.
 pub fn can_walk_next(w: &World, h: &Hud) -> bool {
-    if h.room >= 42 || h.side || h.goal.is_none_or(|g| {
-        (g.level > 0 && !h.won) || matches!(g.id, "i.raditz" | "i.revive" | "i.ginyu" | "i.rescue.home")
-    }) {
+    if h.room >= 42
+        || h.side
+        || h.goal.is_none_or(|g| {
+            (g.level > 0 && !h.won)
+                || matches!(g.id, "i.raditz" | "i.revive" | "i.ginyu" | "i.rescue.home")
+        })
+    {
         return false;
     }
     let Some(to) = current(&w.story)
@@ -342,38 +469,50 @@ pub struct Marker {
     pub arrival: Point,
     pub locked: bool,
     pub hint: Option<String>,
+    pub local_action: bool,
 }
 pub fn markers<'a>(w: &'a World, h: &'a Hud) -> impl Iterator<Item = Marker> + 'a {
     let focus = nearest(w, h);
-    links(w, h.room).iter().map(move |link| {
-        let lock = link.locked(&w.story);
-        let hint = focus.filter(|other| std::ptr::eq(*other, link)).map(|_| {
-            let key = if priority(h) { "S+X" } else { "X" };
-            let verb = if link.edge.mode == 2 { "Fly" } else { "Go" };
-            match &lock {
-                Some(reason) => format!("{} / {}", link.title(), reason),
-                None if link.edge.from == link.edge.to && link.edge.mode == 2 => {
-                    let (x, y) = link.approach;
-                    let dir = match link.arrival {
-                        (u, _) if u > x => "east",
-                        (u, _) if u < x => "west",
-                        (_, v) if v > y => "south",
-                        _ => "north",
+    links(w, h.room)
+        .iter()
+        .filter(|l| l.visible(&w.story))
+        .map(move |link| {
+            let lock = link.locked(&w.story);
+            let hint = focus.filter(|other| std::ptr::eq(*other, link)).map(|_| {
+                let key = if priority(h) { "S+X" } else { "X" };
+                let verb = if link.edge.mode == 2 { "Fly" } else { "Go" };
+                if link.edge.mode == 4 {
+                    return match &lock {
+                        Some(reason) => format!("Locked / {reason}"),
+                        None if link.gate.is_none() => format!("{key}  Switch"),
+                        None => format!("{key}  Open / {}", link.gate.unwrap().requirement()),
                     };
-                    format!("{key}  Fly {dir}")
                 }
-                None => match link.gate.and_then(|g| g.helper(&w.story)) {
-                    Some(name) => format!("{key}  {name} helps / {}", link.title()),
-                    None => format!("{key}  {verb}  {}", link.title()),
-                },
+                match &lock {
+                    Some(reason) => format!("{} / {}", link.title(), reason),
+                    None if link.edge.from == link.edge.to && link.edge.mode == 2 => {
+                        let (x, y) = link.approach;
+                        let dir = match link.arrival {
+                            (u, _) if u > x => "east",
+                            (u, _) if u < x => "west",
+                            (_, v) if v > y => "south",
+                            _ => "north",
+                        };
+                        format!("{key}  Fly {dir}")
+                    }
+                    None => match link.gate.and_then(|g| g.helper(&w.story)) {
+                        Some(name) => format!("{key}  {name} helps / {}", link.title()),
+                        None => format!("{key}  {verb}  {}", link.title()),
+                    },
+                }
+            });
+            Marker {
+                at: link.approach,
+                local_action: link.edge.mode == 4,
+                destination: link.edge.to,
+                arrival: link.landing(link.approach),
+                locked: lock.is_some(),
+                hint,
             }
-        });
-        Marker {
-            at: link.approach,
-            destination: link.edge.to,
-            arrival: link.landing(link.approach),
-            locked: lock.is_some(),
-            hint,
-        }
-    })
+        })
 }

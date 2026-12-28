@@ -7,6 +7,7 @@ use crate::{
     legacy::{done, third, unlocked},
 };
 use serde_json::Value;
+pub(super) mod terrain;
 
 const ROOMS: usize = 42;
 
@@ -169,6 +170,13 @@ pub(super) fn read(pack: &Campaign, exits: &mut Vec<Exit>, edits: &mut Vec<Open>
             return Err(format!("Invalid added exit in quest {q}"));
         }
         exits.push(edge);
+    }
+    // The fourth added rectangle runs backwards. A new extraction that
+    // corrects it or changes its destination needs explicit review.
+    let duplicate = action(33, 1, "exit")?;
+    let bad: [i32; 4] = serde_json::from_value(duplicate["rect"].clone()).map_err(|_| "Invalid fruit exit")?;
+    if duplicate["area"] != 12 || bad[2] >= bad[0] || duplicate["to"] != *action(33, 3, "warp")? {
+        return Err("Fruit exit no longer duplicates the summit crossing".into());
     }
     for &(q, a, from, to, after) in SCENES {
         let task = &quests[q]["tasks"][0];

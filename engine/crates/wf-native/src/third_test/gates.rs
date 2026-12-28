@@ -1,5 +1,10 @@
 //! Private native-door fixtures. Read rectangles and callbacks from the loaded
 //! campaign. Only the expected requirements and story states live in the test.
+mod paths;
+
+pub(super) fn paths(sim: &mut super::StorySim, phase: &str) {
+    paths::run(sim, phase)
+}
 use super::*;
 use wf_core::{
     fieldcontent::{Activation, ObjKind, ObjRef, TriggerKind},
@@ -40,7 +45,10 @@ const GATES: &[Gate] = &[
 
 fn settle(sim: &mut StorySim) {
     for tick in 0..3000 {
-        if !sim.host().running() && !menu::active(sim.world()) && !sim.world().field.as_ref().unwrap().busy {
+        if !sim.host().running()
+            && !menu::active(sim.world())
+            && !sim.world().field.as_ref().unwrap().busy
+        {
             advance(sim, 0, 1);
             return;
         }
@@ -58,11 +66,54 @@ fn enter(sim: &mut StorySim, world: i32, area: i32, x: i32, y: i32) {
 }
 
 fn open(w: &World, x: i32, y: i32) -> bool {
-    w.col.as_ref().unwrap().test(Layer::Walk, x, y - 8, x + 16, y)
+    w.col
+        .as_ref()
+        .unwrap()
+        .test(Layer::Walk, x, y - 8, x + 16, y)
 }
 
 fn button(w: &World, at: ObjRef) -> bool {
-    w.field.as_ref().unwrap().triggers.iter().any(|t| t.obj == at)
+    w.field
+        .as_ref()
+        .unwrap()
+        .triggers
+        .iter()
+        .any(|t| t.obj == at)
+}
+
+fn feet(sim: &StorySim) -> (i32, i32) {
+    let w = sim.world();
+    let a = &w.pl_ref(w.player_idx(0).unwrap()).a;
+    (a.px(), a.py())
+}
+
+// Begin on the approach side. Stop on a coordinate reached by the movement
+// controller, including the 1-15 wall lesson if it fires on this attempt.
+fn walk(sim: &mut StorySim, g: Gate, key: u16, goal: i32) {
+    for _ in 0..120 {
+        if sim.host().running() {
+            settle(sim);
+        }
+        let (_, y) = feet(sim);
+        if (key == UP && y <= goal) || (key == DOWN && y >= goal) {
+            return;
+        }
+        advance(sim, key, 1);
+    }
+    panic!("walk {g:?} key {key} to {goal}, stopped at {:?}", feet(sim));
+}
+
+fn crossing(sim: &mut StorySim, g: Gate, y: i32, pass: bool) {
+    if pass {
+        // Clear the eight-pixel wall without touching the adjacent exit at 1-15.
+        walk(sim, g, UP, y - 11);
+        walk(sim, g, DOWN, y + 12);
+    } else {
+        advance(sim, UP, 12);
+        assert!(feet(sim).1 >= y, "crossed a closed door {g:?}");
+    }
+    let a = sim.world().field.as_ref().unwrap().area;
+    assert_eq!((a.world, a.area), (g.0, g.1), "unexpected exit {g:?}");
 }
 
 fn check_gate(sim: &mut StorySim, g: Gate) {
@@ -70,6 +121,13 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
     let at = ObjRef::List(0, index);
     let data = Arc::clone(&sim.world().data);
     let room = data.field.as_ref().unwrap().area(world, area).unwrap();
+    let signs = room.objects.iter().filter(|o| {
+        matches!(
+            &o.kind, ObjKind::MapSprite { params, label: Some(_), .. }
+            if (params[1], params[2]) == (threshold, fighter)
+        )
+    });
+    assert_eq!(signs.count(), 1, "unmatched level sign {g:?}");
     let item = room.objects.iter().find(|o| o.at == at).unwrap();
     let ObjKind::Trigger {
         rect,
@@ -90,14 +148,21 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
     assert!(!open(sim.world(), x, y), "missing wall {g:?}");
     let ready = sim.save_mem();
     let wrong = if fighter == 0 { 1 } else { 0 };
-    for (who, level, pass) in [
-        (wrong, threshold + 1, false),
-        (fighter, threshold - 1, false),
-        (fighter, threshold + 1, true),
-        (fighter, threshold, true),
+    for (who, level, present, pass) in [
+        (wrong, threshold + 1, false, false),
+        (wrong, threshold + 1, true, false),
+        (fighter, threshold - 1, true, false),
+        (fighter, threshold + 1, true, true),
+        (fighter, threshold, true, true),
     ] {
         sim.load_mem(&ready);
         let w = &mut sim.session.world;
+        // Hold the would-be opener at the required level in the absent
+        // and reserve cases. Only the active leader may open the wall.
+        let gatekeeper = &mut w.story.chars[fighter as usize];
+        gatekeeper.flags = (gatekeeper.flags & !1) | u8::from(present);
+        gatekeeper.rec.level = threshold;
+        gatekeeper.rec.xp = data.curve().at(threshold).unwrap();
         w.story.current = who;
         let cs = &mut w.story.chars[who as usize];
         cs.flags |= 1;
@@ -108,16 +173,21 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
         let i = w.player_idx(0).unwrap();
         let mut p = field::make_player(w, 0, who);
         p.a.x = x << 8;
-        p.a.y = y << 8;
+        p.a.y = (y + 32) << 8;
         p.a.facing = 1;
         *w.pl(i) = p;
         assert_eq!(field::leader_char(w), who);
+        assert!(wf_core::player::fits(w, i, x, y + 32), "approach {g:?}");
+        walk(sim, g, UP, y + 1);
+        assert_eq!(feet(sim).0, x, "drift on approach {g:?}");
         let seen = sim.host().started.len();
         press(sim, A);
         settle(sim);
         let w = sim.world();
         assert!(
-            sim.host().started[seen..].iter().any(|(_, key)| key == script),
+            sim.host().started[seen..]
+                .iter()
+                .any(|(_, key)| key == script),
             "missed A {g:?}"
         );
         assert_eq!(open(w, x, y), pass, "collision {g:?} at {who}/{level}");
@@ -126,6 +196,7 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
             assert_eq!(w.story.flag(opened), pass, "flag {g:?} at {who}/{level}");
         }
         assert_eq!(w.story.chars[who as usize].rec.level, level);
+        crossing(sim, g, y, pass);
     }
     // Test the departure callback, internal save codec, and re-entry
     // callback separately from the launcher's legal-pad checks.
@@ -137,8 +208,42 @@ fn check_gate(sim: &mut StorySim, g: Gate) {
     sim.session.world.story = decoded.slot(0).unwrap().story.clone();
     assert!(!sim.world().story.flag(187));
     enter(sim, world, area, x, y + 16);
-    assert_eq!(button(sim.world(), at), opened == 187, "return trigger {g:?}");
-    assert_eq!(open(sim.world(), x, y), opened != 187, "return collision {g:?}");
+    assert_eq!(
+        button(sim.world(), at),
+        opened == 187,
+        "return trigger {g:?}"
+    );
+    assert_eq!(
+        open(sim.world(), x, y),
+        opened != 187,
+        "return collision {g:?}"
+    );
+    walk(sim, g, UP, y + 1);
+    crossing(sim, g, y, opened != 187);
+    // A reference budget before any fight rewards. A carried build can be
+    // ahead of this floor. Fusion uses the two members' mean XP.
+    let initial = |slot| {
+        let template = data.chars.iter().find(|c| c.index == slot).unwrap();
+        let level = if slot == 0 { 60 } else { template.level };
+        data.curve().at(level).unwrap()
+    };
+    let floor = if fighter == 5 {
+        (initial(2) + initial(3)) / 2
+    } else {
+        initial(fighter)
+    };
+    let needed = data.curve().at(threshold).unwrap();
+    let step = needed - data.curve().at(threshold - 1).unwrap();
+    eprintln!(
+        "R2 cost {}",
+        serde_json::json!({
+            "gate": format!("{world}-{area}.{index}"), "slot":fighter, "level":threshold,
+            "base_level":data.curve().level(floor), "base_xp":floor, "target_xp":needed,
+            "last_level_xp":step, "base_gap":(needed-floor).max(0), "opened":opened,
+            "flags":flags,
+        })
+    );
+    eprintln!("R2 walked {world}-{area}.{index} slot {fighter} at {threshold}, absent, reserve, below, above, return, temporary {}", opened == 187);
     eprintln!(
         "Native gate {world}-{area}.{index} fighter {fighter} level {threshold} flags {flags:?} open {opened}"
     );
@@ -211,7 +316,10 @@ fn training(sim: &mut StorySim, trilogy: bool) {
         assert_eq!(sim.world().story.chars[0].rec.level, 62);
         return;
     }
-    assert!(earned >= threshold, "first clear fell short of the 1-15 gate");
+    assert!(
+        earned >= threshold,
+        "first clear fell short of the 1-15 gate"
+    );
     assert!(sim.world().story.chars[0].rec.level >= 65);
     enter(sim, 1, 15, 256, 144);
     assert!(button(sim.world(), ObjRef::List(0, 2)));
@@ -227,7 +335,10 @@ fn training(sim: &mut StorySim, trilogy: bool) {
     }
     press(sim, A);
     settle(sim);
-    assert!(sim.world().story.flag(157), "1-15 gate did not open after training");
+    assert!(
+        sim.world().story.flag(157),
+        "1-15 gate did not open after training"
+    );
     assert_eq!(sim.world().story.chars[0].rec.xp, earned);
     eprintln!("Native XP 1-15 opened at {earned} on the first clear");
     // Same room and enemy after level 65. Only the standard XP remains.
@@ -263,7 +374,155 @@ pub(super) fn classic(sim: &mut StorySim) {
     sim.load_mem(&start);
 }
 
+// Flip each additional chapter, previous-wall or travel predicate separately.
+// Check the particular button, since a different stage can occupy the same tile.
+fn prerequisites(sim: &mut StorySim) {
+    let start = sim.save_mem();
+    let mut count = 0;
+    for &(world, area, index, _, _, opened, flags) in GATES {
+        let changes: &[i32] = match (opened, world, index) {
+            (157, _, _) => &[10],
+            (163 | 167 | 170 | 176 | 179, _, _) => &[128],
+            (164, _, _) => &[163, 149, 408],
+            (168, _, _) => &[167, 149, 408],
+            (171, _, _) => &[170, 149, 408],
+            (177, _, _) => &[176, 149, 408],
+            (180, _, _) => &[179, 149, 408],
+            (187, 13, 2) => &[119],
+            (187, 13, 3) => &[128, 149],
+            (187, 13, 4) | (186, _, _) => &[149],
+            (178, _, _) => &[109],
+            _ => &[],
+        };
+        for &flag in changes {
+            sim.load_mem(&start);
+            let w = &mut sim.session.world;
+            for &bit in flags {
+                w.story.set_flag(bit, true);
+            }
+            let set = !flags.contains(&flag);
+            w.story.set_flag(flag, set);
+            let at = ObjRef::List(0, index);
+            let room = w.data.field.as_ref().unwrap().area(world, area).unwrap();
+            let item = room.objects.iter().find(|o| o.at == at).unwrap();
+            let ObjKind::Trigger { rect, .. } = &item.kind else {
+                unreachable!()
+            };
+            let (x, y) = (rect.center().0, rect.y1 + 8);
+            field::warp_fade_slow(w, world, area, 1, x, y);
+            advance(sim, 0, 165);
+            let w = sim.world();
+            let here = w.field.as_ref().unwrap().area;
+            assert_eq!((here.world, here.area), (world, area));
+            assert_eq!(
+                w.story.flag(flag),
+                set,
+                "stage changed {world}-{area}.{index} flag {flag}"
+            );
+            assert!(
+                !button(w, at),
+                "early {world}-{area}.{index} flag {flag}={set}"
+            );
+            count += 1;
+        }
+    }
+    sim.load_mem(&start);
+    eprintln!("R2 checked {count} negative story and travel conditions");
+}
+
+// The two "region" entries have no activation of their own. Exercise the
+// overlapping event on the same rectangle and prove the pair retires together.
+fn special(sim: &mut StorySim) {
+    let start = sim.save_mem();
+    for set in [false, true] {
+        sim.load_mem(&start);
+        sim.session.world.story.set_flag(101, set);
+        enter(sim, 14, 6, 48, 128);
+        for i in 0..=1 {
+            assert_eq!(button(sim.world(), ObjRef::List(0, i)), !set, "pyramid {i}");
+        }
+        let seen = sim.host().started.len();
+        press(sim, A);
+        settle(sim);
+        assert_eq!(
+            sim.host().started[seen..].iter().any(|(_, s)| s == "s412"),
+            !set
+        );
+        assert!(sim.world().story.flag(101));
+        assert!(!button(sim.world(), ObjRef::List(0, 1)));
+        eprintln!("R2 pyramid 14-6 flag 101 before {set}, after true");
+    }
+    for (set, who, level, pass) in [
+        (false, 0, 86, false),
+        (false, 1, 84, false),
+        (false, 1, 85, true),
+        (false, 1, 86, true),
+        (true, 1, 85, false),
+    ] {
+        sim.load_mem(&start);
+        sim.session.world.story.set_flag(75, set);
+        enter(sim, 8, 17, 220, 280);
+        let w = &mut sim.session.world;
+        for i in 0..=1 {
+            assert_eq!(button(w, ObjRef::List(0, i)), !set, "ship {i}");
+        }
+        w.story.current = who;
+        let cs = &mut w.story.chars[who as usize];
+        cs.flags |= 1;
+        cs.form = w.data.chars.iter().find(|c| c.index == who).unwrap().form;
+        cs.rec.level = level;
+        cs.rec.xp = w.data.curve().at(level).unwrap();
+        cs.rec.hp = cs.rec.max_hp;
+        let i = w.player_idx(0).unwrap();
+        let mut p = field::make_player(w, 0, who);
+        p.a.x = 220 << 8;
+        p.a.y = 280 << 8;
+        *w.pl(i) = p;
+        let seen = sim.host().started.len();
+        for _ in 0..80 {
+            advance(sim, UP, 1);
+            if feet(sim).1 <= 245 || sim.host().started[seen..].iter().any(|(_, s)| s == "s324") {
+                break;
+            }
+        }
+        advance(sim, 0, 4);
+        settle(sim);
+        assert_eq!(
+            sim.host().started[seen..].iter().any(|(_, s)| s == "s324"),
+            !set,
+            "ship slot {who} level {level}, position {:?}",
+            feet(sim)
+        );
+        assert_eq!(sim.world().story.flag(154), pass);
+        if pass {
+            advance(sim, DOWN, 16);
+            settle(sim);
+            assert!(!sim.world().story.flag(154));
+            assert!(sim.world().story.flag(155));
+        }
+        eprintln!("R2 ship 8-17 flag 75 {set}, slot {who} level {level}, raised {pass}");
+    }
+    sim.load_mem(&start);
+    enter(sim, 4, 22, 116, 144);
+    advance(sim, UP, 23);
+    assert!(button(sim.world(), ObjRef::List(0, 0)));
+    press(sim, A);
+    advance(sim, 0, 60);
+    assert!(
+        matches!(sim.world().menu.stack.last(), Some(menu::Screen::MapScreen(s))
+                     if s.page == menu::mapscreen::MapPage::Database),
+        "computer did not open at {:?}",
+        feet(sim)
+    );
+    press(sim, B);
+    advance(sim, 0, 100);
+    assert!(!menu::active(sim.world()));
+    eprintln!("R2 computer 4-22 facing up opens and closes the database");
+    sim.load_mem(&start);
+}
+
 pub(super) fn check(sim: &mut StorySim) {
+    paths(sim, "early");
     let start = sim.save_mem();
     training(sim, true);
     sim.load_mem(&start);
@@ -275,4 +534,6 @@ pub(super) fn check(sim: &mut StorySim) {
     // orders the 20-4 level-175 wall must follow its own completion bit.
     check_gate(sim, (20, 4, 1, 0, 175, 186, &[128, 149, 185]));
     sim.load_mem(&start);
+    special(sim);
+    prerequisites(sim);
 }

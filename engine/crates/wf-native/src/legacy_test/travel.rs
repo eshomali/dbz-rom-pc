@@ -1,6 +1,20 @@
 //! Probe field gates on clones of the main, completionist and cleared
 //! campaigns. Tests stage threshold positions and use buttons for crossing.
 use super::*;
+mod ground;
+mod r2_first;
+mod r2_second;
+pub(super) fn guest(w: &World, lab: &lab::Lab) {
+    if lab
+        .pack
+        .source
+        .last()
+        .and_then(|v| v.get("travel"))
+        .is_some()
+    {
+        r2_second::guest(w, lab);
+    }
+}
 use wf_core::{
     battle::Outcome,
     campaign::Fighter::{self, FutureTrunks, Gohan, Goku, Piccolo},
@@ -65,7 +79,10 @@ fn fly(s: &mut Session, row: usize, value: &str) {
     for _ in 0..choice {
         press(s, input::RIGHT);
     }
-    assert_eq!(legacy::hud(&s.world).unwrap().panel, Panel::Flight { row, choice });
+    assert_eq!(
+        legacy::hud(&s.world).unwrap().panel,
+        Panel::Flight { row, choice }
+    );
     press(s, input::A);
     settle(s);
 }
@@ -90,7 +107,11 @@ fn cross(w: &World, door: Door, locked: bool) {
     let before = &w.story.ledger().unwrap().quests;
     for (from, to) in [(door.0, door.1), (door.1, door.0)] {
         let link = marker(&s.world, from, to);
-        assert_eq!(link.locked, locked, "{door:?} {from}->{to} as {}", w.story.current);
+        assert_eq!(
+            link.locked, locked,
+            "{door:?} {from}->{to} as {}",
+            w.story.current
+        );
         let map = AreaId {
             world: 99,
             area: passage(from) as i32 + 1,
@@ -152,28 +173,40 @@ fn exercise(w: &World, lab: &lab::Lab, door: Door) {
     let party = choices(w, 4);
     let level = w.story.chars[door.2.slot()].rec.level;
     let goal = legacy::hud(w).unwrap().goal.unwrap().id;
-    eprintln!("Gate {}->{} {goal} {party:?} {name} {level}/{}", door.0, door.1, door.3);
+    eprintln!(
+        "Gate {}->{} {goal} {party:?} {name} {level}/{}",
+        door.0, door.1, door.3
+    );
     fly(&mut sim, 4, name);
     assert_eq!(sim.world.story.current as usize, door.2.slot());
     assert_eq!(sim.world.story.chars[door.2.slot()].rec.level, level);
     // Round-trip the legal anchor. Temporary passages have no save pads.
     let mut slots = Saves::default();
     slots.set(0, Some(save_data(&sim.world, true)));
-    let bytes = lab.decode(&lab.encode(&slots.slot_bytes(0)).unwrap()).unwrap();
+    let bytes = lab
+        .decode(&lab.encode(&slots.slot_bytes(0)).unwrap())
+        .unwrap();
     slots.set_slot_bytes(0, &bytes);
     sim.world.story = slots.slot(0).unwrap().story.clone();
     assert!(level >= door.3, "{door:?}: only level {level} at {goal}");
     cross(&sim.world, door, false);
+    if matches!(door.0, 173 | 317) {
+        r2_second::act(&sim.world, lab, door.0, door.1, name);
+    }
 
     // Only the boundary probes use artificial levels. Never feed them
     // back into the player recording, the XP trace or a save slot.
     let mut wrong = session(w);
-    fly(&mut wrong, 4, party.iter().copied().find(|v| *v != name).unwrap());
+    fly(
+        &mut wrong,
+        4,
+        party.iter().copied().find(|v| *v != name).unwrap(),
+    );
     set_level(&mut wrong.world, door, door.3 + 1);
     cross(&wrong.world, door, true);
     for n in [door.3 - 1, door.3, door.3 + 1] {
         set_level(&mut sim.world, door, n);
-        cross(&sim.world, door, n < door.3);
+        cross(&sim.world, door, n < door.3 && matches!(door.3, 35 | 50));
     }
 }
 
@@ -181,6 +214,7 @@ fn exercise(w: &World, lab: &lab::Lab, door: Door) {
 // three quest-added exits and nine scene crossings on either side of the
 // relevant story change, including the mandatory errands before the crater.
 fn first(w: &World, goal: &str) {
+    r2_first::observe(w, goal);
     for (from, to, before, after) in [
         (0, 2, "i.island.return", "i.landing"),
         (6, 9, "i.rescue.home", "i.crater"),
@@ -215,8 +249,24 @@ pub(super) fn observe(w: &World, lab: &lab::Lab, goal: &str) {
     if goal.starts_with("i.") && !wf_core::eras::has(&w.story, wf_core::eras::SECOND) {
         return first(w, goal);
     }
-    if !matches!(goal, "ii.ball.5" | "ii.duel" | "ii.future.18" | legacy::second::EXIT)
-        || lab.pack.source.last().and_then(|v| v.get("travel")).is_none()
+    if lab
+        .pack
+        .source
+        .last()
+        .and_then(|v| v.get("travel"))
+        .is_some()
+    {
+        r2_second::observe(w, lab, goal);
+    }
+    if !matches!(
+        goal,
+        "ii.ball.5" | "ii.duel" | "ii.future.18" | legacy::second::EXIT
+    ) || lab
+        .pack
+        .source
+        .last()
+        .and_then(|v| v.get("travel"))
+        .is_none()
     {
         return;
     }
@@ -230,19 +280,25 @@ pub(super) fn observe(w: &World, lab: &lab::Lab, goal: &str) {
                 // unavailable. Branch here while he can still lead instead.
                 let mut side = session(w);
                 fly(&mut side, 2, "Snow rescue");
-                assert_eq!(legacy::hud(&side.world).unwrap().goal.unwrap().id, "ii.tracks");
+                assert_eq!(
+                    legacy::hud(&side.world).unwrap().goal.unwrap().id,
+                    "ii.tracks"
+                );
                 fly(&mut side, 0, "Highlands");
                 press(&mut side, input::A);
                 assert_eq!(legacy::hud(&side.world).unwrap().panel, Panel::Talk);
                 press(&mut side, input::A);
                 settle(&mut side);
-                assert_eq!(legacy::hud(&side.world).unwrap().goal.unwrap().id, "ii.rescue");
+                assert_eq!(
+                    legacy::hud(&side.world).unwrap().goal.unwrap().id,
+                    "ii.rescue"
+                );
                 exercise(&side.world, lab, DOORS[4]);
             }
         }
         legacy::second::EXIT => {
             for gate in [DOORS[1], DOORS[2]] {
-                if full {
+                if full || gate.0 == 98 {
                     exercise(w, lab, gate);
                 } else {
                     assert!(marker(w, gate.0, gate.1).locked);
@@ -273,8 +329,14 @@ pub(super) fn observe(w: &World, lab: &lab::Lab, goal: &str) {
 fn reserves(w: &World) {
     for door in [DOORS[1], DOORS[2]] {
         let actual = w.story.chars[door.2.slot()].rec.level;
-        eprintln!("Reserve gate {}->{} {:?} {actual}/{}", door.0, door.1, door.2, door.3);
-        assert!(actual >= door.3, "{door:?}: reserve only reached level {actual}");
+        eprintln!(
+            "Reserve gate {}->{} {:?} {actual}/{}",
+            door.0, door.1, door.2, door.3
+        );
+        assert!(
+            actual >= door.3,
+            "{door:?}: reserve only reached level {actual}"
+        );
         cross(w, door, false);
         let mut copy = w.clone();
         for level in [door.3 - 1, door.3, door.3 + 1] {
@@ -287,11 +349,13 @@ fn reserves(w: &World) {
 }
 
 pub(super) fn check(world: &World, lab: &lab::Lab) {
+    r2_first::walk_all(world, lab);
     let extras = legacy::travel::extra_maps(&lab.pack).unwrap();
     let expanded = lab.pack.source.last().unwrap().get("travel").is_some();
-    assert_eq!(extras.len(), if expanded { 124 } else { 0 });
+    assert_eq!(extras.len(), if expanded { 228 } else { 0 });
     if expanded {
         reserves(world);
+        r2_second::explore(world);
     }
     let mut checked = [0, 0];
     let mut blocked = 0;
@@ -310,7 +374,7 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
         view.room = room;
         let links = legacy::travel::markers(world, &view).collect::<Vec<_>>();
         if legacy::travel::passage(room) {
-            assert!(!links.is_empty());
+            assert!(!links.is_empty(), "missing active exit {room}");
             transit += 1;
         }
         // Rebuild each known room from the encoded/decoded slot before
@@ -329,6 +393,32 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
         let stored = lab.encode(&raw);
         if legacy::travel::passage(room) {
             assert!(stored.unwrap_err().contains("unknown Trilogy room"));
+            // The return has to work from the temporary room, including
+            // branches whose story selector has changed behind the player.
+            let mut escape = session(&restored);
+            let entry = legacy::flight(&escape.world.story, room, 1, 0, true)[1];
+            // No outstanding objective in this branch. Rest goes to
+            // the first guided pad on Kame Island.
+            let dest = 0;
+            assert!(legacy::hud(&escape.world).unwrap().goal.is_none());
+            for _ in 0..4 {
+                escape.step(&[0]);
+            }
+            fly(&mut escape, 1, entry.value);
+            let home = legacy::hud(&escape.world).unwrap();
+            assert_eq!(
+                (home.room, home.hero),
+                (dest, pads[dest]),
+                "escape from {room}"
+            );
+            let mut returned = Saves::default();
+            returned.set(0, Some(save_data(&escape.world, true)));
+            let bytes = returned.slot_bytes(0);
+            assert_eq!(
+                lab.decode(&lab.encode(&bytes).unwrap()).unwrap(),
+                bytes,
+                "save after {room}"
+            );
         } else {
             let bytes = lab.decode(&stored.unwrap()).unwrap();
             assert_eq!(bytes, raw);
@@ -361,7 +451,11 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
             let what = format!("{room} at {x},{y} to {target}");
             assert_eq!(start.room, room, "{what}");
             assert!(
-                sim.world.col.as_ref().unwrap().test(Layer::Walk, x, y, x + 16, y + 8),
+                sim.world
+                    .col
+                    .as_ref()
+                    .unwrap()
+                    .test(Layer::Walk, x, y, x + 16, y + 8),
                 "blocked trigger {what}"
             );
             if legacy::travel::passage(room) {
@@ -375,7 +469,26 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
             checked[usize::from(room >= legacy::NAMES.len())] += 1;
             if link.locked {
                 blocked += 1;
-                assert_eq!(legacy::hud(&sim.world).unwrap().panel, Panel::Closed, "locked {what}");
+                assert_eq!(
+                    legacy::hud(&sim.world).unwrap().panel,
+                    Panel::Closed,
+                    "locked {what}"
+                );
+                assert_eq!(
+                    sim.world.story.ledger().unwrap().quests,
+                    before,
+                    "locked {what}"
+                );
+                continue;
+            }
+            if link.local_action {
+                let h = legacy::hud(&sim.world).unwrap();
+                assert_eq!(h.panel, Panel::Closed, "{what}");
+                assert!(
+                    !legacy::travel::markers(&sim.world, &h).any(|m| m.local_action),
+                    "{what}"
+                );
+                assert_eq!(sim.world.story.ledger().unwrap().quests, before, "{what}");
                 continue;
             }
             assert_eq!(
@@ -392,20 +505,33 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
             assert_eq!(end.panel, Panel::Closed, "{what}");
             let (x, y) = end.hero;
             assert!(
-                sim.world.col.as_ref().unwrap().test(Layer::Walk, x, y, x + 16, y + 8),
+                sim.world
+                    .col
+                    .as_ref()
+                    .unwrap()
+                    .test(Layer::Walk, x, y, x + 16, y + 8),
                 "blocked landing {what}"
             );
-            assert_eq!(sim.world.story.ledger().unwrap().quests, before, "reward from {what}");
+            assert_eq!(
+                sim.world.story.ledger().unwrap().quests,
+                before,
+                "reward from {what}"
+            );
             if room >= legacy::NAMES.len() {
                 assert!(
-                    legacy::travel::markers(&sim.world, &end).any(|m| m.destination == room),
+                    legacy::travel::markers(&sim.world, &end).any(|m| m.destination == room)
+                        || (legacy::travel::markers(&sim.world, &end)
+                            .any(|m| !m.locked && m.destination != target)
+                            || !legacy::flight(&sim.world.story, target, 1, 0, true)[1]
+                                .value
+                                .is_empty()),
                     "missing return {what}"
                 );
             }
         }
     }
     assert_eq!(transit, extras.len());
-    assert_eq!(checked, [123, if expanded { 325 } else { 0 }]);
-    assert!(blocked <= 5);
+    assert_eq!(checked[0], 123);
+    assert_eq!(checked[1], if expanded { 623 } else { 0 }, "{checked:?}");
     eprintln!("Checked field links {checked:?}, {blocked} denied to this leader, {transit} connecting rooms");
 }

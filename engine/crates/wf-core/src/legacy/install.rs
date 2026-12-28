@@ -312,7 +312,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             },
         );
     }
-    let network = travel::install(pack, field, strings)?;
+    let mut network = travel::install(pack, field, strings)?;
+    network.protect_landings(&pads, &targets);
     let outings = if extended { optional::install(field, strings)? } else { Vec::new() };
     field.lab = Some(Installed {
         samples: false,

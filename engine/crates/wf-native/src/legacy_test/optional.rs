@@ -181,6 +181,13 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
                 404 => blocked(sim, 3, 9),
                 _ => {}
             }
+            let prior = if id==228 && !post && sim.world().story.current!=1 {
+                blocked(sim,page,index);
+                let old = [1,10,4,9].iter().position(|&slot|slot==sim.world().story.current).unwrap();
+                sim.fly(4,0);
+                Some(old)
+            } else {None};
+            if id==196 { travel::guest(sim.world(),lab); }
             if page == 3 && index < 4 {
                 // The Party order differs from the Journal's trophy order.
                 let (choice, slot) = [(0, 1usize), (1, 10), (3, 9), (2, 4)][index];
@@ -239,6 +246,7 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
                 reload(sim, lab);
             }
             blocked(sim, page, index);
+            if let Some(old)=prior {sim.fly(4,old);}
             count += 1;
         }
     }

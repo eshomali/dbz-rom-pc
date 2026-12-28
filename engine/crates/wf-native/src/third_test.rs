@@ -382,6 +382,7 @@ fn play_third() {
         run.session.world.saves.pending = Some(Boot::Continue { slot: 0, chosen });
         advance(run, 0, 155);
         assert!(third::at_gate(run.world()));
+        gates::paths(run, "return");
         exhibits::check(run, &mut packs, lab);
         press(run, SELECT);
         advance(run, 0, 150);

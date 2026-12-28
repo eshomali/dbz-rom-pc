@@ -1,49 +1,49 @@
-Key,Era,Location,Fighter,Reference level,Current evidence,Repair or test focus,Result,Evidence link
-II01,II,8,Gohan,2,Unconnected,Check the dream actor and level before using a threshold below the normal recruitment level,Open,
-II02,II,184,Gohan,15,Local door,Walk to 196 before and during the hunt and measure whether the lead alone matters,Open,
-II03,II,205,Gohan,25,Unconnected,Find the earliest visit and check both coastal paths before setting a target,Open,
-II04,II,272,Gohan,50,Unconnected,Restore the route through 289 to the trophy in 292 and check the return,Open,
-II05,II,288,Gohan,50,Unconnected,Compare flag 282 clear and set and check the return through 272,Open,
-II06,II,97,Piccolo,10,Unconnected,Compare earliest recruited and eligible levels and ensure an available return path,Open,
-II07,II,173,Piccolo,50,Local door,Walk to 174 before departure and revisit with the registered reserve,Open,
-II08,II,211,Piccolo,30,Unconnected,Repair 211 to 212 terrain and check both directions before tuning,Open,
-II09,II,268,Piccolo,25,Unconnected,Compare flag 136 clear and set and check Piccolo availability,Open,
-II10,II,13,Vegeta,30,Unconnected,Prove which timeline can legally reach this area with Vegeta,Open,
-II11,II,230,Vegeta,50,Unconnected,Connect walkable ground to the 232 trophy and test a historical reserve,Open,
-II12,II,310,Vegeta,30,Unconnected,Compare both flag 151 states and prevent two claims across the 308 variant,Open,
-II13,II,98,Future Trunks,50,Local door,Walk through 107 and 108 to 110 and reject Kid Trunks as a substitute,Open,
-II14,II,250,Future Trunks,30,Unconnected,Distinguish the normal hero slot from the alternate label and test both timelines,Open,
-II15,II,28,Goku,35,Unconnected,Check first legal visit after return and during illness and absence,Open,
-II16,II,55,Goku,35,Local door,Walk to 56 and check all approaches from 50 and alternate edges,Open,
-II17,II,217,Goku,40,Unconnected,Verify a pre-sacrifice window and a safe postgame return,Open,
-II18,II,317,Goku,40,Local door,Walk to 318 on Snow Rescue before the Games and retry after credits,Open,
-II19,II,323,Goku,40,Unconnected,Restore the 324 threshold with flag 195 clear and require the story and radar chain,Open,
-II20,II,67,Hercule,50,Guest circuit,Check actor slot 5 and level 49 versus 50 and route through the physical opening to the finale,Open,
-Label1,II,8,Gohan,,Label only,Display 1 may be character only. Trace the first object without inventing a level,Open,
-Label2,II,250,Alternate,,Label only,Display 30 with slot 255. Trace activation and variant before assigning a fighter,Open,
-III01,III,1-15.2,Goku,65,Staged,Measure XP from Snake Way including missed enemies and a legal recovery loop,Open,
-III02,III,2-33.0,Gohan,140,Staged,Test temporary access and reclosure with no cross-door state leak,Open,
-III03,III,2-90.0,Gohan,65,Staged,Check Gohan after the time jump and confirm persistence,Open,
-III04,III,8-2.0,Goku,70,Staged,Check the first wall independently before later stages,Open,
-III05,III,8-2.1,Goku,100,Staged,Require the earlier opening and later chapter and isolate flag 163 from 20-4,Open,
-III06,III,8-2.2,Gotenks,125,Staged,Check fusion availability after credits and expiry on return,Open,
-III07,III,8-7.0,Vegeta,120,Staged,Test temporary access during absence and after rejoining,Open,
-III08,III,9-1.2,Kid Trunks,80,Staged,Require the correct child and trace his own growth,Open,
-III09,III,10-1.2,Kid Trunks,80,Staged,Verify that the previous location did not unlock this one,Open,
-III10,III,10-1.3,Goten,120,Staged,Test the second layer at the same site and after reload,Open,
-III11,III,10-1.4,Goten,145,Staged,Test postgame access following both earlier layers,Open,
-III12,III,11-1.1,Goten,80,Staged,Verify earned child levels after recruitment,Open,
-III13,III,11-1.2,Gohan,100,Staged,Swap after the first wall and recheck story eligibility,Open,
-III14,III,11-1.3,Kid Trunks,135,Staged,Return after credits and verify both prior layers,Open,
-III15,III,13-1.2,Goten,80,Staged,First temporary stage must not unlock the later two,Open,
-III16,III,13-1.3,Kid Trunks,110,Staged,Verify the temporary middle stage across the chapter change,Open,
-III17,III,13-1.4,Goku,135,Staged,Check postgame temporary access without stale flag 187,Open,
-III18,III,14-1.1,Kid Trunks,80,Staged,Check the initial stage and keep other child doors independent,Open,
-III19,III,14-1.2,Gohan,120,Staged,Verify the second stage only with the earlier opening,Open,
-III20,III,14-1.3,Vegeta,155,Staged,Verify both previous stages after credits and a legal return,Open,
-III21,III,15-1.2,Goten,100,Staged,Compare both sides of story flag 109,Open,
-III22,III,15-1.3,Gotenks,140,Staged,Test fusion expiry before crossing and recovery after the first layer,Open,
-III23,III,15-1.4,Gohan,165,Staged,Verify legal postgame arrival XP after the fusion layer,Open,
-III24,III,18-12.0,Vegeta,100,Staged,Check access and route back after native party transitions,Open,
-III25,III,20-4.0,Gohan,140,Staged,Check flag 185 before testing the final Goku wall,Open,
-III26,III,20-4.1,Goku,175,Staged,Verify flag 186 with and without flag 163 and test postgame training access,Open,
+Key,Era,Location,Fighter,Reference level,Pre-R2 evidence,Repair or test focus,Result,Evidence link
+II01,II,8,Gohan,2,Unconnected,Check the dream actor and level before using a threshold below the normal recruitment level,Intentional adaptation / Gohan only - walk to 10,R2.md#legacy-ii-implementation
+II02,II,184,Gohan,15,Local door,Walk to 196 before and during the hunt and measure whether the lead alone matters,Intentional adaptation / Gohan only - walk to 196,R2.md#legacy-ii-implementation
+II03,II,205,Gohan,25,Unconnected,Find the earliest visit and check both coastal paths before setting a target,Intentional adaptation / Gohan wall - opened and reloaded,R2.md#legacy-ii-implementation
+II04,II,272,Gohan,50,Unconnected,Restore the route through 289 to the trophy in 292 and check the return,Open / Piccolo only during first visit - no early Gohan crossing,R2.md#legacy-ii-implementation
+II05,II,288,Gohan,50,Unconnected,Compare flag 282 clear and set and check the return through 272,Intentional adaptation / Gohan 50 - crossed to 289 and retained the shared receipt,R2.md#legacy-ii-implementation
+II06,II,97,Piccolo,10,Unconnected,Compare earliest recruited and eligible levels and ensure an available return path,Intentional adaptation / Piccolo wall - opened and reloaded,R2.md#legacy-ii-implementation
+II07,II,173,Piccolo,50,Local door,Walk to 174 before departure and revisit with the registered reserve,Intentional adaptation / Piccolo 50 - side trip and registered reserve,R2.md#legacy-ii-implementation
+II08,II,211,Piccolo,30,Unconnected,Repair 211 to 212 terrain and check both directions before tuning,Intentional adaptation / Piccolo wall - opened then walked to 212 after reload,R2.md#legacy-ii-implementation
+II09,II,268,Piccolo,25,Unconnected,Compare flag 136 clear and set and check Piccolo availability,Intentional adaptation / Piccolo wall - before the encounter,R2.md#legacy-ii-implementation
+II10,II,13,Vegeta,30,Unconnected,Prove which timeline can legally reach this area with Vegeta,Intentional adaptation / Vegeta only - present-day passage to 22,R2.md#legacy-ii-implementation
+II11,II,230,Vegeta,50,Unconnected,Connect walkable ground to the 232 trophy and test a historical reserve,Intentional adaptation / Vegeta 50 - opened then walked to 232 after reload,R2.md#legacy-ii-implementation
+II12,II,310,Vegeta,30,Unconnected,Compare both flag 151 states and prevent two claims across the 308 variant,Intentional adaptation / Vegeta wall - before the second absorption,R2.md#legacy-ii-implementation
+II13,II,98,Future Trunks,50,Local door,Walk through 107 and 108 to 110 and reject Kid Trunks as a substitute,Intentional adaptation / Future Trunks 50 - active and registered reserve,R2.md#legacy-ii-implementation
+II14,II,250,Future Trunks,30,Unconnected,Distinguish the normal hero slot from the alternate label and test both timelines,Intentional adaptation / Future Trunks only - walked to 255,R2.md#legacy-ii-implementation
+II15,II,28,Goku,35,Unconnected,Check first legal visit after return and during illness and absence,Intentional adaptation / Goku 35 - first cave variant,R2.md#legacy-ii-implementation
+II16,II,55,Goku,35,Local door,Walk to 56 and check all approaches from 50 and alternate edges,Intentional adaptation / Goku 35 - walked to 56,R2.md#legacy-ii-implementation
+II17,II,217,Goku,40,Unconnected,Verify a pre-sacrifice window and a safe postgame return,Intentional adaptation / Goku wall - opened and reloaded,R2.md#legacy-ii-implementation
+II18,II,317,Goku,40,Local door,Walk to 318 on Snow Rescue before the Games and retry after credits,Intentional adaptation / Goku only - Snow Rescue branch,R2.md#legacy-ii-implementation
+II19,II,323,Goku,40,Unconnected,Restore the 324 threshold with flag 195 clear and require the story and radar chain,Intentional adaptation / Goku wall - reload then confirm the Games hand-in to enter 324,R2.md#legacy-ii-implementation
+II20,II,67,Hercule,50,Guest circuit,Check actor slot 5 and level 49 versus 50 and route through the physical opening to the finale,Intentional adaptation / Guest circuit - rejected at 48 and opened at 50,R2.md#legacy-ii-implementation
+Label1,II,8,Gohan,,Label only,Display 1 may be character only. Trace the first object without inventing a level,Intentional adaptation / Gohan wall - no numeric predicate,R2.md#legacy-ii-implementation
+Label2,II,250,Alternate,,Label only,Display 30 with slot 255. Trace activation and variant before assigning a fighter,Intentional adaptation / Alternate display shares II14 - no independent gate,R2.md#legacy-ii-implementation
+III01,III,1-15.2,Goku,65,Staged,Measure XP from Snake Way including missed enemies and a legal recovery loop,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III02,III,2-33.0,Gohan,140,Staged,Test temporary access and reclosure with no cross-door state leak,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III03,III,2-90.0,Gohan,65,Staged,Check Gohan after the time jump and confirm persistence,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III04,III,8-2.0,Goku,70,Staged,Check the first wall independently before later stages,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III05,III,8-2.1,Goku,100,Staged,Require the earlier opening and later chapter and isolate flag 163 from 20-4,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III06,III,8-2.2,Gotenks,125,Staged,Check fusion availability after credits and expiry on return,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III07,III,8-7.0,Vegeta,120,Staged,Test temporary access during absence and after rejoining,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III08,III,9-1.2,Kid Trunks,80,Staged,Require the correct child and trace his own growth,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III09,III,10-1.2,Kid Trunks,80,Staged,Verify that the previous location did not unlock this one,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III10,III,10-1.3,Goten,120,Staged,Test the second layer at the same site and after reload,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III11,III,10-1.4,Goten,145,Staged,Test postgame access following both earlier layers,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III12,III,11-1.1,Goten,80,Staged,Verify earned child levels after recruitment,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III13,III,11-1.2,Gohan,100,Staged,Swap after the first wall and recheck story eligibility,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III14,III,11-1.3,Kid Trunks,135,Staged,Return after credits and verify both prior layers,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III15,III,13-1.2,Goten,80,Staged,First temporary stage must not unlock the later two,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III16,III,13-1.3,Kid Trunks,110,Staged,Verify the temporary middle stage across the chapter change,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III17,III,13-1.4,Goku,135,Staged,Check postgame temporary access without stale flag 187,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III18,III,14-1.1,Kid Trunks,80,Staged,Check the initial stage and keep other child doors independent,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III19,III,14-1.2,Gohan,120,Staged,Verify the second stage only with the earlier opening,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III20,III,14-1.3,Vegeta,155,Staged,Verify both previous stages after credits and a legal return,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III21,III,15-1.2,Goten,100,Staged,Compare both sides of story flag 109,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III22,III,15-1.3,Gotenks,140,Staged,Test fusion expiry before crossing and recovery after the first layer,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III23,III,15-1.4,Gohan,165,Staged,Verify legal postgame arrival XP after the fusion layer,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III24,III,18-12.0,Vegeta,100,Staged,Check access and route back after native party transitions,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III25,III,20-4.0,Gohan,140,Staged,Check flag 185 before testing the final Goku wall,Verified staged / chronological visit open,R2_III.md#wall-evidence
+III26,III,20-4.1,Goku,175,Staged,Verify flag 186 with and without flag 163 and test postgame training access,Verified staged / chronological visit open,R2_III.md#wall-evidence

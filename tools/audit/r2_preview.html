@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legacy II camera preview</title>
+<style>
+:root { color-scheme:dark; background:#141820; color:#e9eff7; font:16px/1.5 system-ui,sans-serif }
+main { max-width:720px; margin:2rem auto; padding:0 1rem }
+h1 { font-size:1.4rem; margin:0 }
+canvas { width:100%; image-rendering:pixelated; background:black }
+label { display:grid; grid-template-columns:5em auto 6em; gap:.5rem; margin:.5rem 0 }
+output { text-align:right; font-variant-numeric:tabular-nums }
+input { width:100%; accent-color:#58d2da }
+#warning { color:#ffcf78 }
+pre { color:#c0cfe2; white-space:pre-wrap }
+</style>
+<main>
+<h1 id="title"></h1>
+<p id="warning"></p>
+<canvas id="camera" width="240" height="160" aria-label="Winning tile layers at camera position"></canvas>
+<label>Camera X <input id="x" type="range" min="0" value="0"><output id="xp" for="x"></output></label>
+<label>Camera Y <input id="y" type="range" min="0" value="0"><output id="yp" for="y"></output></label>
+<p>Frame zero from the installed field layers. Actors, scripted effects and animation are omitted.</p>
+<pre id="owners"></pre>
+</main>
+<script>
+"use strict";
+const field = /*FIELD*/;
+const get = id => document.getElementById(id);
+const [width, height] = field.size;
+const [mask, eva, evb] = field.blend;
+const atlas = field.atlas;
+const pixels = Uint8Array.from(atob(atlas.pixels), c => c.charCodeAt(0));
+const palette = atlas.palette;
+const ctx = get("camera").getContext("2d");
+const frame = ctx.createImageData(240,160);
+get("title").textContent = "Legacy II  /  Area " + field.area + "  /  " + width + " × " + height;
+get("warning").textContent = [
+  field.reimport ? "Reimport the travel pack to update the training map." : "",
+  field.special.length ? "Missing special backgrounds " + field.special.map(id => "BG" + id).join(", ") + "." : "",
+  field.edited ? "Local overrides are active." : ""
+].filter(Boolean).join(" ");
+get("owners").textContent = Object.entries(field.owners).map(([path, owner]) => path + "  —  " + owner).join("\n");
+get("x").max = width - 240;
+get("y").max = height - 160;
+
+function sample(layer, x, y) {
+  const gx = x + layer.x, gy = y + layer.y;
+  if (gx < 0 || gx >= width || gy < 0 || gy >= height) return 0;
+  const gid = layer.cells[(gy >> 3) * (width >> 3) + (gx >> 3)];
+  if (!gid) return 0;
+  const tile = (gid & 0x0fffffff) - 1;
+  const col = (gx & 7) ^ (gid & 0x80000000 ? 7 : 0);
+  const row = (gy & 7) ^ (gid & 0x40000000 ? 7 : 0);
+  const columns = atlas.width >> 3;
+  return pixels[(Math.floor(tile / columns) * 8 + row) * atlas.width + tile % columns * 8 + col];
+}
+
+function draw() {
+  const cx = Number(get("x").value), cy = Number(get("y").value);
+  get("xp").value = cx + " / " + get("x").max;
+  get("yp").value = cy + " / " + get("y").max;
+  for (const layer of field.layers) {
+    const [rx, ry, ox, oy] = layer.scroll;
+    layer.x = (cx * rx + ox) >> 10;
+    layer.y = (cy * ry + oy) >> 10;
+  }
+  for (let y=0, p=0; y<160; y++) for (let x=0; x<240; x++) {
+    let a=0, b=0, top=5, below=5;
+    for (const layer of field.layers) {
+      const colour = sample(layer, x, y);
+      if (!colour) continue;
+      if (!a) {
+        a = colour;
+        top = layer.bg;
+      } else {
+        b = colour;
+        below = layer.bg;
+        break;
+      }
+    }
+    const alpha = (mask & 192) === 64 && (mask & (1 << top)) && (mask & (256 << below));
+    for (let c=0; c<3; c++) {
+      const v = palette[a * 3 + c];
+      frame.data[p++] = alpha ? (v * eva + palette[b * 3 + c] * evb) >> 4 : v;
+    }
+    frame.data[p++] = 255;
+  }
+  ctx.putImageData(frame, 0, 0);
+}
+get("x").oninput = get("y").oninput = draw;
+draw();
+</script>
+</html>

@@ -1,6 +1,6 @@
 # Before Phase 8H · Repair and verification plan
 
-**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. [R1](R1.md) verified the tournament route and produced the [inventory and trace list](R1_INVENTORY.md). **R2 is next.** Keep a working Windows build available throughout.
+**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. [R1](R1.md) verified the tournament route and produced the [inventory and trace list](R1_INVENTORY.md). [R2 field repairs](R2.md) are in progress. Keep a working Windows build available throughout.
 
 **Goal.** A player can follow the story, explore, earn upgrades, save and return in one campaign. The right people, skills, costumes, opponents, exits and consequences appear at the right time. All eras share the native Buu’s Fury combat and visual language. Keep Classic independently playable.
 
@@ -20,7 +20,7 @@ This review reconciles earlier player-facing reports with the phase guides, inst
 
 ## Completion standard
 
-R1 is **verified** for the specified slice and inventory. R2 through R9 remain **open**. Split by region or actor family. Commit and push each verified change to `main`. Record the tested commit, pack versions, save generation, route, flags, level, expected behavior, result and regression test. Keep inputs, derived artwork, captures and saves private. Publish synthetic tests and button scripts. Preserve the first failing input and compare the previous good build before changing a test.
+R1 is **verified** for the specified slice and inventory. R2 has verified field tests and [open evidence](R2.md#open-evidence). R3 through R9 remain **open**. Split by region or actor family. Commit and push each verified change to `main`. Record the tested commit, pack versions, save generation, route, flags, level, expected behavior, result and regression test. Keep inputs, derived artwork, captures and saves private. Publish synthetic tests and button scripts. Preserve the first failing input and compare the previous good build before changing a test.
 
 Use **blocked**, **implemented**, **verified** or **intentional adaptation** per issue. An intentional change needs a source comparison, a gameplay reason, a test for equivalent consequences and a note in the guide. An unexplained omission stays open. Require human visual review for artwork and controls.
 

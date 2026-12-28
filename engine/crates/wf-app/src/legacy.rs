@@ -214,7 +214,20 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
         return;
     }
-    let mut door = None;
+    let mut door = legacy::travel::field_hint(world, &info).map(|s| (s.to_owned(), PAPER));
+    for ((u, v), kind) in legacy::travel::scenery(world, info.room) {
+        let (x, y) = (u - vx, v - vy);
+        if x < -16 || x >= width || y < -16 || y >= height { continue; }
+        let shade = [0xff8f6449, 0xff50677e, 0xff805331, 0xff55724d][kind as usize];
+        let top = [0xffd59e69, 0xff909eb2, 0xffc08749, 0xff92b053][kind as usize];
+        block(fb, x + 1, y + 4, 14, 11, INK);
+        block(fb, x + 4, y + 1, 8, 5, INK);
+        block(fb, x + 2, y + 5, 12, 8, shade);
+        block(fb, x + 5, y + 2, 6, 4, top);
+        block(fb, x + 3, y + 5, 4, 3, top);
+        block(fb, x + 9, y + 8, 2, 4, INK);
+        block(fb, x + 8, y + 7, 2, 2, INK);
+    }
     for marker in legacy::travel::markers(world, &info) {
         let (x, y) = (marker.at.0 + 8 - vx, marker.at.1 + 4 - vy);
         let color = if marker.locked { GOLD } else { ICE };

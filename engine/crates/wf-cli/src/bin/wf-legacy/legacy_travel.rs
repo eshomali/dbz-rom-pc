@@ -19,7 +19,11 @@ pub(super) fn install(two: &Path, dir: &Path) -> Result<()> {
         json!([TWO]),
         |stage| {
             fs::create_dir_all(stage).map_err(|e| e.to_string())?;
-            write_maps(&d, stage)?;
+            // Training uses a save-compatible name from the older I pack.
+            // An existing edit there sits below travel in the pack order.
+            let custom = dir.join("legacy-one-overrides/maps/legacy_training/map.json");
+            let edited_training = custom.try_exists().map_err(|e| e.to_string())?;
+            write_maps(&d, stage, edited_training)?;
             put(stage, "travel.json", &Value::Array(links))
         },
     )
@@ -77,7 +81,11 @@ fn blends(control: usize, layers: usize) -> bool {
 
 // A map-only overlay shares the existing atlas, collision, placements and
 // animations. It neither rewrites the II pack nor touches user overrides.
-fn write_maps(d: &[u8], stage: &Path) -> Result<()> {
+fn destinations(id: &str, edited_training: bool) -> impl Iterator<Item = &str> {
+    std::iter::once(id).chain((id == "l2_000" && !edited_training).then_some("legacy_training"))
+}
+
+fn write_maps(d: &[u8], stage: &Path, edited_training: bool) -> Result<()> {
     for i in (0..COUNT).filter(|&i| i != FLIGHT) {
         let m = layout(d, AREAS + i * 56);
         let mut layers = 0;
@@ -111,9 +119,11 @@ fn write_maps(d: &[u8], stage: &Path) -> Result<()> {
                 .unwrap()
                 .extend(values.as_array().unwrap().iter().cloned());
         }
-        let dir = stage.join("maps").join(room.id);
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        put(&dir, "map.json", &map)?;
+        for name in destinations(&room.id, edited_training) {
+            let dir = stage.join("maps").join(name);
+            fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            put(&dir, "map.json", &map)?;
+        }
     }
     Ok(())
 }
@@ -295,6 +305,13 @@ fn index(d: &[u8]) -> Result<Vec<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn training_alias_preserves_prior_map_edits_and_the_numbered_layout() {
+        assert_eq!(destinations("l2_000", false).collect::<Vec<_>>(), ["l2_000", "legacy_training"]);
+        assert_eq!(destinations("l2_000", true).collect::<Vec<_>>(), ["l2_000"]);
+        assert_eq!(destinations("l2_001", false).collect::<Vec<_>>(), ["l2_001"]);
+    }
 
     #[test]
     fn background_scroll_preserves_whole_tiles_and_subtile_pixels() {

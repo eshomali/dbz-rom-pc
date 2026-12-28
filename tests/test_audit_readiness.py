@@ -82,6 +82,20 @@ class Inventory(unittest.TestCase):
 
 
 class Travel(unittest.TestCase):
+    def test_parallel_approaches_and_directional_arrivals(self):
+        original = [216, 0, 273, 17]
+        first = edge(32, 36, rect=original, at=[140, 308])
+        other = edge(32, 36, rect=original, at=[148, 308])
+        shore = edge(101, 98, kind="edge", rect=[432, 0, 529, 17], at=[320, 488])
+        entries, _ = layers.passages([first, other, edge(36, 32), shore, edge(98, 101),
+                                      edge(188, 191), edge(289, 272), edge(272, 289)], [32, 98, 191, 272])
+        self.assertEqual(entries[0]["threshold"], [216, 0, 244, 17])
+        self.assertEqual(entries[1]["threshold"], [244, 0, 273, 17])
+        self.assertEqual(original, [216, 0, 273, 17])
+        self.assertEqual(entries[3]["landing"], [368, 496])
+        self.assertEqual(entries[5]["landing"], [456, 568])
+        self.assertEqual(entries[6]["additional"][0]["to"], 288)
+
     def test_require_reciprocal_present_day_and_closest_story_roots(self):
         rows = [edge(u, v) for u, v in [(10, 20), (20, 10), (20, 30), (30, 20), (20, 40),
                                          (50, 51), (51, 50), (20, 1), (1, 20)]]
@@ -91,10 +105,9 @@ class Travel(unittest.TestCase):
 
     def test_all_exclusions_and_reverse_dependency(self):
         for pair in [(55, 58), (66, 96), (117, 118), (186, 187), (211, 212), (230, 232)]:
-            self.assertTrue(layers.excluded(edge(*pair)))
-            self.assertTrue(layers.excluded(edge(*reversed(pair))))
-        for first in [edge(55, 50, rect=[0, 392, 10, 400]), edge(101, 98, rect=[400, 0, 450, 12]),
-                      edge(55, 56, condition=0), edge(30, 35, gate={"matched": True, "clear": 0}),
+            self.assertFalse(layers.excluded(edge(*pair)))
+            self.assertFalse(layers.excluded(edge(*reversed(pair))))
+        for first in [edge(55, 56, condition=0), edge(30, 35, gate={"matched": True, "clear": 0}),
                       edge(30, 35, gate={"matched": False}), edge(30, 35, review=True)]:
             links, roots = layers.passages([first, edge(first["to"], first["from"])], [first["from"]])
             self.assertFalse(roots)
@@ -105,6 +118,7 @@ class Travel(unittest.TestCase):
         links, _ = layers.passages([raw, edge(55, 50)], [50])
         self.assertEqual(links[0]["threshold"], [0, 300, 17, 321])
         self.assertEqual(links[0]["landing"], [18, 30])
+        self.assertEqual(links[0]["additional"][0]["landing"], [448, 416])
         self.assertEqual(raw["rect"][3], 350)
         self.assertEqual(raw["at"], [10, 20])
 

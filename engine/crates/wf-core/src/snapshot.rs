@@ -77,7 +77,14 @@ pub fn to_bytes(w: &World) -> Vec<u8> {
         let slots: Vec<_> = s.saves.slots.iter()
             .map(|slot| slot.as_ref().and_then(|d| d.story.ledger())).collect();
         let payload = (&s, s.story.ledger(), slots);
-        let Ok(bytes) = postcard::to_allocvec(&payload) else { return Vec::new() };
+        let Ok(mut bytes) = postcard::to_allocvec(&payload) else { return Vec::new() };
+        // Keep existing TL3 bytes unchanged except during an active health
+        // contact. Resuming while standing still must not apply the effect twice.
+        if let Some(f) = s.field.as_ref().filter(|f| !f.legacy_contact.clear()) {
+            let Ok(contact) = postcard::to_allocvec(&f.legacy_contact) else { return Vec::new() };
+            bytes.extend_from_slice(b"IHP");
+            bytes.extend_from_slice(&contact);
+        }
         return [b"TL3".as_slice(), &bytes].concat();
     }
     postcard::to_allocvec(&s).unwrap_or_default()
@@ -86,8 +93,13 @@ pub fn to_bytes(w: &World) -> Vec<u8> {
 pub fn from_bytes(data: &Arc<GameData>, bytes: &[u8]) -> Option<World> {
     let s: WorldSer = if data.curve().is_trilogy() {
         type Progress = Option<Box<crate::campaign::Ledger>>;
-        let (mut state, active, slots): (WorldSer, Progress, Vec<Progress>) =
-            postcard::from_bytes(bytes.strip_prefix(b"TL3")?).ok()?;
+        let ((mut state, active, slots), tail) =
+            postcard::take_from_bytes::<(WorldSer, Progress, Vec<Progress>)>(bytes.strip_prefix(b"TL3")?).ok()?;
+        if !tail.is_empty() {
+            let (contact, rest) = postcard::take_from_bytes(tail.strip_prefix(b"IHP")?).ok()?;
+            if !rest.is_empty() { return None }
+            state.field.as_mut()?.legacy_contact = contact;
+        }
         if slots.len() != state.saves.slots.len() { return None }
         state.story.progress.0 = active;
         for (slot, ledger) in state.saves.slots.iter_mut().zip(slots) {

@@ -733,6 +733,7 @@ pub(crate) fn tick(w: &mut World) {
     if optional::tick(w) {
         return;
     }
+    travel::touch(w);
     let k = w.input[0].pressed;
     if k == 0 && w.field.as_ref().is_some_and(|f| f.journey == Panel::Closed) {
         return;
