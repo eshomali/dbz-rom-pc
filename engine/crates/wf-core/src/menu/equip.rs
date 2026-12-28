@@ -929,8 +929,8 @@ impl Action2 {
             unequip_opt,
             last: equip_opt as i32 + unequip_opt as i32,
             mark,
-            form,
-            wearer_form,
+            form: super::party_art::menu_form(w, form),
+            wearer_form: super::party_art::menu_form(w, wearer_form),
         }
     }
 

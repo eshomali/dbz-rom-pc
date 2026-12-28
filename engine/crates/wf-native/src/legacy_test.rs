@@ -10,6 +10,8 @@ use wf_core::{
 };
 use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 
+mod art;
+
 struct Run {
     app: App,
     buttons: Vec<u16>,
@@ -98,6 +100,7 @@ impl Run {
         }
         assert!(self.hud().near, "Unreachable {}", goal.id);
         self.hold(0, 6);
+        art::approach(self.world(), goal);
         self.press(A);
         assert_eq!(self.hud().panel, Panel::Talk);
         self.press(A);
@@ -108,6 +111,7 @@ impl Run {
         self.ready();
         if goal.level > 0 {
             assert!(self.hud().combat);
+            art::fight(self.world(), goal);
             self.fight();
             self.press(A);
             self.ready();

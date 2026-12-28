@@ -128,9 +128,12 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     if steps.len() > 200 {
         return Err("Legacy condition flag range exceeded".into());
     }
+    let artwork = data.sprite(art::FIRST_PLAYER).is_some();
+    let icon = |goal: &Step| if artwork { art::icon(goal) } else { goal.icon };
     for (i, goal) in steps.iter().enumerate() {
-        if goal.icon != 0 && data.sprite(goal.icon).is_none() {
-            return Err(format!("Missing fighter {} for {}", goal.icon, goal.id));
+        let graphic = icon(goal);
+        if graphic != 0 && data.sprite(graphic).is_none() {
+            return Err(format!("Missing fighter {} for {}", graphic, goal.id));
         }
         if goal.level == 0 {
             continue;
@@ -142,8 +145,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         }
         foe.name = goal.label.into();
         foe.anim_as = Some(base.ty);
-        foe.sprite = Some(goal.icon);
-        foe.gfx = Some(goal.icon + crate::scene::SPRITE_BASE);
+        foe.sprite = Some(graphic);
+        foe.gfx = Some(graphic + crate::scene::SPRITE_BASE);
         let scale = match goal.id {
             "ii.second.chamber" | "ii.first.chamber" => 18,
             _ if goal.room >= 42 => (goal.level - 16).min(30),
@@ -205,7 +208,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 at: (x, y),
                 landing: (x - stride, y),
             };
-            let sprite = goal.icon + crate::scene::SPRITE_BASE;
+            let sprite = icon(goal) + crate::scene::SPRITE_BASE;
             if goal.icon != 0 {
                 objects.push(object(
                     i as u16 + 1,

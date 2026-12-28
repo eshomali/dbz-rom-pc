@@ -1,5 +1,6 @@
 //! Guided Legacy I and II adventure. The persistent ledger owns the story. The
 //! temporary panel holds only input focus and a proposed fade transition.
+pub mod art;
 mod install;
 mod journey;
 mod route;

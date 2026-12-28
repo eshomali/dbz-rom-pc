@@ -530,8 +530,10 @@ impl GameList {
                     ..Default::default()
                 });
             }
+            let look = super::party_art::saved(w, self, f.draw);
+            let (sheet, st) = super::party_art::figure(w, look, raw, dir, k).unwrap_or((&sp.id, st));
             out.push(wf_view::MenuObj {
-                sheet: format!("sprites/{}", sp.id),
+                sheet: format!("sprites/{sheet}"),
                 frame: st.frame,
                 hflip: st.flip,
                 x: f.x,

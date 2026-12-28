@@ -9,6 +9,7 @@ use wf_core::lab::{self, Campaign, WORLD};
 use wf_core::{era_test, eras, legacy, samples};
 use wf_core::menu::{save::{SaveData, Saves}, title::Boot};
 
+pub(super) mod art;
 mod fields;
 const SCHEMA: u64 = 3;
 

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trilogy • Sprite review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0e1219;color:#faf9f7;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}
+main{max-width:1200px;margin:auto;padding:clamp(16px,4vw,52px)}
+header,.controls,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;margin-bottom:32px;border-bottom:1px solid #384050;padding-bottom:20px}
+h1{margin:4px 0 0;font-size:clamp(26px,4vw,42px);line-height:1.12;letter-spacing:-1px}
+small,b,figcaption,output{font:600 13px/1.4 ui-monospace,monospace;letter-spacing:.06em}
+small,b{color:#ffc261}
+#info{color:#b6c5d8}
+label{display:grid;gap:6px;font-weight:600;color:#b6c5d8;font-size:14px}
+select,button{padding:10px 14px;background:#1d2632;border:1px solid #435165;border-radius:7px;font:inherit;font-size:16px;color:#fff;cursor:pointer}
+button:hover,select:hover{border-color:#f9c269}
+select{width:100%}
+label:first-of-type{flex:2;min-width:min(100%,270px)}
+label:nth-child(2){flex:1;min-width:154px}
+#stage{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:24px 0;gap:8px}
+figure{margin:0;border:1px solid #424f61;border-radius:8px;background:#233042;overflow:hidden;text-align:center}
+canvas{display:block;width:100%;image-rendering:pixelated}
+figcaption{background:#17212e;padding:10px 2px;color:#bfcede;text-transform:uppercase}
+.bar{background:#18212e;border-radius:9px;padding:14px}
+#play{color:#0e1219;background:#ffc261;min-width:90px;font-weight:bold}
+input{accent-color:#ffc261}
+input[type=range]{flex:1;min-width:100px}
+#boxes{width:18px;height:18px}
+#toggle{display:flex;align-items:center;flex:none;min-width:0;gap:6px}
+p{font-size:14px;color:#acbace}
+#note{color:white;margin-bottom:5px}
+em{font-style:normal;color:#75ebcc}
+i{font-style:normal;color:#ff99ad}
+@media(max-width:760px){#stage{grid-template-columns:repeat(2,minmax(0,1fr))}header{margin-bottom:16px}}
+</style>
+<main>
+<header><div><small>TRILOGY / ART REVIEW</small><h1>Directional poses</h1></div><span id="info"></span></header>
+<div class="controls">
+<label>Sheet<select id="sheet"></select></label>
+<label>Action<select id="action"></select></label>
+<label>Speed<select id="speed"><option value=".25">¼ speed</option><option value=".5" selected>½ speed</option><option value="1">Full speed</option></select></label>
+</div>
+<section id="stage" aria-label="Directional comparison"></section>
+<div class="bar">
+<button id="play">Play</button><button id="prev" aria-label="Previous frame">◀</button>
+<button id="next" aria-label="Next frame">▶</button>
+<input id="scrub" aria-label="Animation frame" type="range" min="0" value="0">
+<output id="count"></output>
+<label id="toggle"><input id="boxes" type="checkbox" checked>Boxes</label>
+</div>
+<p id="note" role="status"></p>
+<p><em>Teal shows the foot collision area.</em> <i>Pink shows the body hit region.</i>
+The line marks the ground. Player boxes follow the Buu’s Fury form. Actor boxes show the opponent setup.
+Playback repeats the imported steps for comparison. Actual combat uses the engine’s timing.</p>
+</main>
+<script>
+const data=/*ART*/;
+const el=id=>document.getElementById(id);
+const dirs=['down','up','left','right'];
+const contexts=dirs.map(dir=>{
+  const f=document.createElement('figure'),label=document.createElement('figcaption'),c=document.createElement('canvas');
+  c.width=c.height=88;
+  label.textContent=dir;
+  f.append(c,label);
+  el('stage').append(f);
+  return c.getContext('2d');
+});
+for(const item of data)el('sheet').add(new Option(item.index+' · '+item.label,item.index));
+let item,track,image,frame=0,start=0,playing=false;
+function play(on){
+  playing=on;
+  el('play').textContent=on?'Pause':'Play';
+  start=performance.now();
+}
+function show(n){
+  frame=(n+track.down.length)%track.down.length;
+  el('count').textContent=(frame+1)+' / '+track.down.length;
+  el('scrub').value=frame;
+  const notes=new Set();
+  contexts.forEach((ctx,i)=>{
+    const dir=dirs[i],id=track[dir][frame][0];
+    const [x,y,w,h,ax,ay,adaptation]=item.frames[id];
+    if(adaptation) notes.add(adaptation);
+    ctx.clearRect(0,0,88,88);
+    ctx.fillStyle='#5f7792';
+    ctx.fillRect(0,68,88,1);
+    if(image.naturalWidth)ctx.drawImage(image,x,y,w,h,36-ax,60-ay,w,h);
+    if(el('boxes').checked){
+      const [l,t,r,b]=item.box[dir]||item.box.down;
+      ctx.strokeStyle='#ff99adc0';
+      ctx.strokeRect(36.5+l,60.5+t,r-l-1,b-t-1);
+      ctx.strokeStyle='#75ebcce0';
+      ctx.strokeRect(36.5,60.5,15,7);
+    }
+  });
+  const note=notes.size?'Adapted motion · '+Array.from(notes).join(', '):'Source pose';
+  el('note').textContent=note+'   /   '+track.down[frame][1]+(track.down[frame][1]===1?' tick':' ticks')+'   /   '+(item.custom?'Local override':'Generated sheet');
+}
+function action(){
+  play(false);
+  track=item.actions[el('action').value];
+  el('scrub').max=track.down.length-1;
+  show(0);
+}
+function load(){
+  item=data.find(s=>s.index===Number(el('sheet').value));
+  const previous=el('action').value||'attack1';
+  el('action').replaceChildren();
+  for(const name of Object.keys(item.actions))el('action').add(new Option(name.replaceAll('_',' '),name));
+  el('action').value=previous in item.actions?previous:'idle';
+  el('info').textContent='Legacy '+item.game+'   /   '+(item.player?'Player':'Actor')+'   /   '+item.frames.length+' frames';
+  image=new Image();
+  image.onload=()=>show(frame);
+  image.onerror=()=>{play(false);el('note').textContent='Could not load the local sheet. Regenerate this page after moving the pack.'};
+  image.src=item.image;
+  action();
+}
+el('sheet').onchange=()=>{location.hash=el('sheet').value;load()};
+window.onhashchange=()=>{
+  const index=Number(location.hash.slice(1));
+  if(item.index!==index&&data.some(s=>s.index===index)){el('sheet').value=index;load()}
+};
+el('action').onchange=action;
+el('play').onclick=()=>play(!playing);
+el('prev').onclick=()=>{play(false);show(frame-1)};
+el('next').onclick=()=>{play(false);show(frame+1)};
+el('scrub').oninput=()=>{play(false);show(Number(el('scrub').value))};
+el('boxes').onchange=()=>show(frame);
+function tick(now){
+  if(playing&&now-start>=track.down[frame][1]*1000/60/Number(el('speed').value)){
+    show(frame+1);
+    start=now;
+  }
+  requestAnimationFrame(tick);
+}
+const requested=Number(location.hash.slice(1));
+el('sheet').value=data.some(s=>s.index===requested)?requested:918;
+load();
+requestAnimationFrame(tick);
+</script>
+</html>

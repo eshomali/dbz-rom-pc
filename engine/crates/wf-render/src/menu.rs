@@ -131,6 +131,8 @@ pub struct MenuRenderer {
     sheets: HashMap<String, Option<std::sync::Arc<wf_content::sprite::Sheet>>>,
     /// colour -> the in-game OBJ palette's first index with it (`maps/palette.json`)
     obj_rev: Option<HashMap<u32, u8>>,
+    /// Separate from the stock reverse map so approximations cannot leak into Classic.
+    legacy_colors: HashMap<u32, u8>,
     fonts: Vec<Option<ColFont>>,
     images: HashMap<String, Option<Indexed>>,
     /// UI palette, 0xRRGGBB
@@ -157,7 +159,14 @@ impl MenuRenderer {
             .ok()
             .and_then(|v| v["colors"].as_array().map(|a| a.iter().map(|c| u32::from_str_radix(c.as_str().unwrap_or("#000000").trim_start_matches('#'), 16).unwrap_or(0)).collect()))
             .unwrap_or_else(|| vec![0; 256]);
-        MenuRenderer { sheets: HashMap::new(), obj_rev: None, fonts, images: HashMap::new(), pal }
+        MenuRenderer { sheets: HashMap::new(), obj_rev: None, legacy_colors: HashMap::new(), fonts, images: HashMap::new(), pal }
+    }
+
+    // Legacy portraits and figures have their own colours. Menu surfaces store
+    // indices in the Buu UI palette, where 0 means transparent. Cache once per
+    // opaque source colour so the animated save figures need only a lookup.
+    fn legacy_index(&mut self, rgb: u32) -> u8 {
+        *self.legacy_colors.entry(rgb).or_insert_with(|| super::legacy_palette::nearest_opaque(&self.pal, rgb))
     }
 
     /// an indexed picture with the game's raw indices: pictures exported with their own compact palette
@@ -198,6 +207,9 @@ impl MenuRenderer {
                                 return 0;
                             }
                             let rgb = c & 0xFF_FFFF;
+                            if path.starts_with("portraits/legacy_") {
+                                return self.legacy_index(rgb);
+                            }
                             (1..256).find(|&k| self.pal[k] == rgb).unwrap_or(0) as u8
                         })
                         .collect();
@@ -544,6 +556,7 @@ impl MenuRenderer {
                     let Some(sh) = self.sheet(packs, &o.sheet) else { continue };
                     let Some(f) = sh.def.frames.get(o.frame as usize) else { continue };
                     let img = &sh.image;
+                    let legacy = super::legacy_palette::era_sheet(&sh.def.id);
                     for j in 0..f.h as i32 {
                         let py = o.y - f.anchor.y + j;
                         if !(0..160).contains(&py) {
@@ -558,7 +571,8 @@ impl MenuRenderer {
                             if c >> 24 == 0 {
                                 continue;
                             }
-                            let mut ci = self.obj_index(packs, c & 0xFF_FFFF) as usize;
+                            let rgb = c & 0xFF_FFFF;
+                            let mut ci = if legacy { self.legacy_index(rgb) } else { self.obj_index(packs, rgb) } as usize;
                             if let Some(&r) = o.remap.get(ci) {
                                 ci = r as usize;
                             }
@@ -657,4 +671,17 @@ fn bldy_black(c: u32, y: u32) -> u32 {
         out |= ((r << 3) | (r >> 2)) << sh;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::legacy_palette::nearest_opaque;
+
+    #[test]
+    fn legacy_menu_colors_keep_black_opaque_and_preserve_near_matches() {
+        let palette = [0, 0, 0x3366cc, 0xffaa11];
+        assert_eq!(nearest_opaque(&palette, 0), 1);
+        assert_eq!(nearest_opaque(&palette, 0x3366cc), 2);
+        assert_eq!(nearest_opaque(&palette, 0xf8a810), 3);
+    }
 }

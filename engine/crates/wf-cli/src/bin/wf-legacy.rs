@@ -11,6 +11,9 @@ use wf_rom::{
     lz, sha1_hex,
 };
 
+#[path = "legacy_art/mod.rs"]
+mod art;
+
 type Result<T> = std::result::Result<T, String>;
 const ONE: &str = "a3c8c76742f11fc6a3f6e3fcca20992458cac0b5";
 const TWO: &str = "18e0715dec419f3501c301511530d2edcd590f8b";
@@ -909,9 +912,10 @@ fn main() {
     let args: Vec<PathBuf> = env::args_os().skip(1).map(PathBuf::from).collect();
     let result = match args.as_slice() {
         [flag,two,dir] if flag.as_os_str()=="--campaign-two"=>install_two(two,dir),
+        [flag, one, two, dir] if flag.as_os_str() == "--campaign-art" => art::install(one, two, dir),
         [one, two, dir] => install(one, two, dir, false),
         [flag, one, two, dir] if flag.as_os_str() == "--campaign-one" => install(one, two, dir, true),
-        _ => Err("Usage: wf-legacy [--campaign-one] <Legacy I.gba> <Legacy II.gba> <content folder> or wf-legacy --campaign-two <Legacy II.gba> <content folder>".into()),
+        _ => Err("Usage: wf-legacy [--campaign-one|--campaign-art] <Legacy I.gba> <Legacy II.gba> <content folder> or wf-legacy --campaign-two <Legacy II.gba> <content folder>".into()),
     };
     if let Err(error) = result {
         eprintln!("{error}");

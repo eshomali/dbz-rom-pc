@@ -25,6 +25,7 @@ pub mod link;
 pub mod mapscreen;
 pub mod minigame;
 pub mod options;
+mod party_art;
 pub mod save;
 pub mod scouter;
 pub mod shop;

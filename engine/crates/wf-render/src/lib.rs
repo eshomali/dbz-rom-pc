@@ -12,6 +12,7 @@
 
 pub mod banner;
 pub mod font;
+mod legacy_palette;
 pub mod menu;
 pub mod mode7;
 pub mod mode7_draw;
@@ -192,6 +193,7 @@ pub struct Renderer {
     menu: Option<menu::MenuRenderer>,
     /// the hit flash's colour maps (`ui/hit_flash.json`): colour -> colour per map; `Some(None)` = content missing
     flash: Option<Option<Vec<HashMap<u32, u32>>>>,
+    legacy_flash: legacy_palette::Flash,
     /// the last picture's world rectangle origin and camera (`view_origin_in`: vx, vy, camera x, y) - for drawing on
     /// top of it in world coordinates (tool overlays)
     pub origin: (i32, i32, i32, i32),
@@ -330,6 +332,7 @@ impl Renderer {
             ui: None,
             orig_pal: None,
             flash: None,
+            legacy_flash: Default::default(),
             banner: None,
             blend_math: BlendMath::default(),
             mode7: HashMap::new(),
@@ -345,6 +348,7 @@ impl Renderer {
     /// Drop cached assets (content / mods changed).
     pub fn clear_cache(&mut self) {
         self.menu = None;
+        self.legacy_flash = Default::default();
         self.sheets.clear();
         self.maps.clear();
     }
@@ -1097,6 +1101,7 @@ impl Renderer {
             SpriteEffect::Flash(k) => self.flash.as_ref().and_then(|f| f.as_ref()).and_then(|f| f.get(k as usize)).cloned(),
             _ => None,
         };
+        let legacy = fmap.is_some() && legacy_palette::era_sheet(&sheet.def.id);
         let (w, h) = (self.w as i32, self.h as i32);
         if let SpriteEffect::Affine { pa, pd } = eff {
             // the frame's box (mirrored about the anchor when flipped), sampled through the matrix around its centre
@@ -1151,6 +1156,7 @@ impl Renderer {
                 // sheets are RGBA (palette swaps applied): the palette index is unknown (alpha 0, see `put`)
                 let c = if white { 0x00FF_FFFF } else { c & 0xFF_FFFF };
                 let c = match &fmap {
+                    Some(m) if legacy => self.legacy_flash.apply(m, c),
                     Some(m) => m.get(&c).copied().unwrap_or(c),
                     None => c,
                 };

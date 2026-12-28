@@ -1025,8 +1025,14 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
                 if let Some(k) = p.defuse.and_then(|d| crate::player::defuse_tint(d.0 + 1)).filter(|_| p.a.flash_map < 0) {
                     a.to_mut().flash_map = (3 + k) as i8;
                 }
-                let step = actor_cel(w, i);
+                let mut step = actor_cel(w, i);
                 if p.a.alpha > 0 && !p.gone {
+                    if let Some((_, _, attach)) = step {
+                        if let Some((sheet, frame, flip)) = crate::legacy::art::body(w, p) {
+                            a.to_mut().sprite = Some(sheet.index);
+                            step = Some((frame, flip, attach));
+                        }
+                    }
                     // the energy shield (block + B: object 0x0801DFE0, made after the player - in front of it): record
                     // power >> 3 of run 0x087202E8 (0 .. 2 fading in, 3 .. 6 the loop) on the body box centre (base
                     // draw 0x08019C44; reference player.ts SHIELD_FX)

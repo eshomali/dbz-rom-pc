@@ -430,7 +430,7 @@ impl Status {
         let lv = level(w, r);
         let form = d
             .forms
-            .get(cs.form.max(0) as usize)
+            .get(super::party_art::menu_form(w, cs.form).max(0) as usize)
             .cloned()
             .unwrap_or_default();
         let mut p = Pen::new(MenuFont::Bold, 0x10, 0x37, 0, 5, Some(1));
@@ -508,7 +508,9 @@ impl Status {
         cv.textf(t, &mut p, &pct_d(), &[Arg::I(eff[3])]);
         // portrait (form portrait byte 0, table 0x086F393C; content index = byte - 8) at (16, 64)
         let pb = form.portraits[0] as i32;
-        if pb >= 8 {
+        if let Some(path) = super::party_art::portrait(w, cs.form) {
+            cv.image(&path, 0, 64, 64, 0x10, 0x40);
+        } else if pb >= 8 {
             if let Some(path) = d.portraits.get((pb - 8) as usize).filter(|s| !s.is_empty()) {
                 cv.image(path, 0, 64, 64, 0x10, 0x40);
             }

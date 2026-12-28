@@ -24,6 +24,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8A** — [Audit campaign content](docs/PHASE_8A.md) against the three original inputs. The private offline report links source placements to guided objectives, checks fight graphics and distinguishes original level requirements from unverified labels. World travel, art, story and full playthrough checks remain open.
 
+**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. The offline viewer shows all 71 sheets and their hit regions. Some poses are adaptations.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.
@@ -102,6 +104,8 @@ Run the [Phase 5 checks](docs/PHASE_5.md#verify-on-windows) to compare Other Wor
 The [Phase 6 playthrough](docs/PHASE_6.md#verify-on-windows) checks the adventure from a new save through Frieza and the handoff to Future Trunks.
 
 [Phase 7](docs/PHASE_7.md#verification) checks Legacy II, the Cell Games and the Snake Way handoff. [Phase 8](docs/PHASE_8.md#verification-on-windows) checks native story events, the ending and postgame travel.
+
+[Phase 8B](docs/PHASE_8B.md#what-the-tests-establish) checks frames, in-game sprite selection, attack contact and recovery.
 
 ## Source and attribution
 

@@ -4,6 +4,8 @@
 
 This comparison covers the guided build at [7436be0](https://github.com/eshomali/dbz-rom-pc/commit/7436be08d61e7066c329379bb6dd238d75c5d2b6), three standalone US revision 0 inputs and the original installed packs. The audit reads existing files. It makes no changes to the game, packs or saves. The [Phase 8 test limits](PHASE_8.md#verification-on-windows) still apply.
 
+[Phase 8B](PHASE_8B.md) adds optional artwork and live encounter checks. This inventory continues to report the original pack graphics for comparison.
+
 ## Run the audit
 
 Use Python 3.10 or newer with Pillow for the frame comparisons. Install [Classic](../README.md#build-on-windows-x64), [Legacy I](PHASE_6.md#install-once) and [Legacy II](PHASE_7.md#local-installation) first. Run these commands from the project root with the paths to your three original inputs.

@@ -303,8 +303,11 @@ impl Page for CharSelect {
                     ..Default::default()
                 });
             }
+            let look = super::party_art::current(w, f.ch);
+            let (sheet, st) = super::party_art::figure(w, look, raw, dir, frame.max(0) as usize)
+                .unwrap_or((&sp.id, st));
             out.push(MenuObj {
-                sheet: format!("sprites/{}", sp.id),
+                sheet: format!("sprites/{sheet}"),
                 frame: st.frame,
                 hflip: st.flip,
                 x: f.x,

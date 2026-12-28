@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from campaign import CONTINUE, QUICK, ROOT, SAVE, SELECT, TITLE, check, run
+from campaign import CONTENT, CONTINUE, QUICK, ROOT, SAVE, SELECT, TITLE, check, run
 from eras import checksum
 
 ARGS = ("--campaign", "legacy-one")
@@ -90,11 +90,15 @@ def main():
         check(all(20 not in r["players"][0]["skills"] for r in rows
                   if r["field"] and r["players"] and r["field"]["area"] < "i.area.40"),
               "Super Saiyan learned too early")
-        check({0, 2, 3, 21} <= {r["players"][0]["form"] for r in rows if r["players"]}, "Forms")
+        # The original I slot always records 21. With II installed the
+        # live game reserves 21 for Kid Trunks and renders Future Trunks as 55.
+        future = 55 if (CONTENT / "legacy-two/pack.json").is_file() else 21
+        check(doc["story"]["chars"][9]["form"] == 21, "Changed original I form encoding")
+        check({0, 2, 3, future} <= {r["players"][0]["form"] for r in rows if r["players"]}, "Forms")
         check(all(r["field"] for r in rows), "Unexpected title screen")
         saved = final.read_bytes()
         last = play(long_profile, "trunks", CONTINUE, "N280")[-1]
-        check(last["story"]["current"] == 9 and last["players"][0]["form"] == 21, "Lost Trunks")
+        check(last["story"]["current"] == 9 and last["players"][0]["form"] == future, "Lost Trunks")
         check(final.read_bytes() == saved, "Continue changed the handoff")
     print("PASS", out)
 

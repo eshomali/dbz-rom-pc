@@ -532,6 +532,12 @@ fn mod_list(a: &Args) -> Vec<PathBuf> {
         if lab::has_second(&a.content) {
             packs.extend([a.content.join("legacy-two"), a.content.join("legacy-two-overrides")]);
         }
+        if a.content.join("legacy-art").is_dir() {
+            packs.push(a.content.join("legacy-art"));
+            if a.content.join("legacy-art-overrides").is_dir() {
+                packs.push(a.content.join("legacy-art-overrides"));
+            }
+        }
         return packs;
     }
     if matches!(a.campaign.as_str(), wf_core::samples::ID | wf_core::era_test::ID) {
@@ -598,6 +604,7 @@ fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
             }
             overlay.src = Box::new(files);
         }
+        lab::art::validate(&packs, &a.content).map_err(wf_app::wf_content::Error)?;
     }
     if packs.packs.len() > 1 {
         eprintln!("content: {}", wf_app::mods::describe(&packs).join(", "));

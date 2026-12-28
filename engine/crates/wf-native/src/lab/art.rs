@@ -1,0 +1,96 @@
+//! Only known art files may live outside the campaign save fingerprints.
+//! The optional overrides layer accepts replacement pixels, never rules.
+use serde_json::Value;
+use std::{collections::BTreeSet, path::Path};
+use wf_app::wf_content::{Pack, Packs};
+
+fn json(pack: &Pack, path: &str) -> Result<Value, String> {
+    let bytes = pack
+        .src
+        .read(path)
+        .ok_or_else(|| format!("Missing {} / {path}", pack.info.id))?;
+    serde_json::from_slice(&bytes).map_err(|_| format!("Invalid {} / {path}", pack.info.id))
+}
+
+fn sheets() -> impl Iterator<Item = (i32, String)> {
+    let players = (0..=5).chain(12..=18).map(|id| (900 + id, format!("player_{id:03}")));
+    let one = [
+        4, 9, 10, 12, 14, 15, 34, 35, 36, 37, 41, 42, 44, 46, 47, 53, 54, 56, 57, 60, 68, 70, 71, 73, 78, 84, 85,
+        86, 87, 88, 91, 92, 93, 94, 103, 104,
+    ];
+    let two = [
+        9, 11, 12, 14, 28, 29, 30, 31, 34, 46, 48, 50, 53, 72, 76, 103, 121, 127, 128, 137, 146, 156,
+    ];
+    let actors = |offset, id| (offset + id, format!("actor_{id:03}"));
+    players
+        .chain(one.into_iter().map(move |id| actors(1000, id)))
+        .chain(two.into_iter().map(move |id| actors(1200, id)))
+        .map(|(index, name)| (index, format!("{index}_era_{name}")))
+}
+
+fn pack<'a>(packs: &'a Packs, key: &str) -> Result<&'a Pack, String> {
+    packs
+        .packs
+        .iter()
+        .find(|p| p.info.id == key)
+        .ok_or_else(|| format!("Missing or invalid {key} manifest"))
+}
+
+pub(crate) fn validate(packs: &Packs, root: &Path) -> Result<(), String> {
+    if !root.join("legacy-art").is_dir() {
+        return Ok(());
+    }
+    let art = pack(packs, "legacy-art")?;
+    let header = json(art, "pack.json")?;
+    let legacy = json(pack(packs, "legacy-one")?, "pack.json")?;
+    if header["revision"] != 1
+        || header["inputs"] != legacy["inputs"]
+        || header["inputs"].as_array().is_none_or(|a| a.len() != 2)
+    {
+        return Err("Incompatible era artwork. Run wf-legacy --campaign-art again.".into());
+    }
+    let mut expected = BTreeSet::from(["pack.json".to_owned()]);
+    for (index, name) in sheets() {
+        let file = format!("sprites/{name}/sprite.json");
+        let info = json(art, &file)?;
+        if info["id"] != name || info["sprite_index"] != index || info["sheet"] != "sheet.png" {
+            return Err(format!("Invalid artwork index in {file}"));
+        }
+        expected.insert(file);
+        expected.insert(format!("sprites/{name}/sheet.png"));
+    }
+    for id in [48, 50, 51, 52, 54, 56, 91, 92, 93, 94] {
+        expected.insert(format!("portraits/legacy_{id:03}.png"));
+    }
+    let files: BTreeSet<_> = art.src.list().into_iter().collect();
+    if let Some(path) = expected.symmetric_difference(&files).next() {
+        return Err(format!(
+            "Missing or unexpected legacy-art file {path}. Run wf-legacy --campaign-art again."
+        ));
+    }
+    if root.join("legacy-art-overrides").is_dir() {
+        let custom = pack(packs, "legacy-art-overrides")?;
+        for path in custom.src.list() {
+            if path != "pack.json" && (!path.ends_with(".png") || !expected.contains(&path)) {
+                return Err(format!(
+                    "Only matching PNGs belong in legacy-art-overrides, found {path}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinct_era_sheets() {
+        let keys: BTreeSet<_> = sheets().map(|(index, _)| index).collect();
+        assert_eq!(keys.len(), 71);
+        for index in [900, 912, 918, 1046, 1053, 1211, 1246, 1276, 1327, 1346] {
+            assert!(keys.contains(&index));
+        }
+    }
+}
