@@ -82,6 +82,59 @@ def campaign(out, one, two):
     check(marker.read_bytes() == b"{}" and original == hashes(folder), "Reimport changed pack or overrides")
 
 
+def second(out, one, two):
+    args = [EXE, "--campaign-two", two, out]
+    subprocess.run(args, check=True, timeout=120)
+    folder = out / "legacy-two"
+    index = json.loads((folder / "journey.json").read_bytes())
+    check([a["index"] for a in index["areas"]] == list(range(327)), "Area index")
+    check([a["index"] for a in index["areas"] if not a["field"]] == [176], "Flight layout")
+    check(Counter(q["category"] for q in index["journal"]) == {0: 29, 1: 5, 2: 9}, "Journal groups")
+    counts = Counter()
+    for a in index["areas"]:
+        i = a["index"]
+        where = folder / "maps" / f"l2_{i:03}"
+        if not a["field"]:
+            check(not where.exists(), "Flight must not become a walkable field")
+            continue
+        scene, tiles, masks, source = [json.loads((where / f).read_bytes()) for f in
+                                       ("map.json", "tiles.tsj", "collision.json", "source.json")]
+        check(all(source[k] == a[k] for k in ("index", "area", "zone")), f"Identity {i}")
+        w, h = scene["width"], scene["height"]
+        check((w, h) == (masks["width"], masks["height"]), f"Size {i}")
+        check(bool(scene["layers"]) == (i != 6), f"Staging area {i}")
+        for layer in scene["layers"]:
+            check(len(layer["data"]) == w*h and max(v & 0xfffffff for v in layer["data"])
+                  <= tiles["tilecount"], f"Atlas {i}")
+        for name in ("walk", "shot"):
+            cells = shift = 0
+            for byte in b64decode(masks[name], validate=True):
+                cells += (byte & 127) << shift
+                shift = shift + 7 if byte >= 128 else 0
+            check(not shift and cells == w*h, f"Collision {i}")
+        counts.update(act["kind"] for act in source["actors"])
+        counts["conditional"] += source["conditional_count"]
+        if i == 1:
+            check(source["actors"][0]["sprite"] == 54, "Walker sprite")
+        if i == 324:
+            check(any(e.get("class") == 21 and e["sprite"] == 30 for e in source["actors"]), "Arena")
+    check(counts == dict(enemy=666, npc=245, walker=197, conditional=420), str(counts))
+    check(len(set(index["actors"])) == 19, "Actor count")
+    for actor in index["actors"]:
+        key = f"{700 + actor}_legacy_{actor:03}"
+        path = folder / "sprites" / key
+        meta = json.loads((path / "sprite.json").read_bytes())
+        check(meta["sprite_index"] == 700 + actor and len(meta["frames"]) == 24, key)
+        check((path / meta["sheet"]).is_file(), key)
+    wrong = subprocess.run([EXE, "--campaign-two", one, out], capture_output=True, timeout=60)
+    check(wrong.returncode and b"USA revision" in wrong.stderr, "Wrong Legacy II cartridge accepted")
+    marker = out / "legacy-two-overrides" / "personal.json"
+    marker.write_text("{}", encoding="utf8")
+    original = hashes(folder)
+    subprocess.run(args, check=True, timeout=120)
+    check(marker.read_bytes() == b"{}" and original == hashes(folder), "Changed Legacy II on reimport")
+
+
 def main(one, two):
     out = ROOT / "checks" / ("conversion-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     pack = out / "legacy-samples"
@@ -120,6 +173,7 @@ def main(one, two):
     invalid = subprocess.run([EXE, two, one, out], capture_output=True, timeout=60)
     check(invalid.returncode and b"USA revision" in invalid.stderr, "Wrong input order was accepted")
     campaign(out, one, two)
+    second(out, one, two)
     check(first == hashes(pack) and prior == hashes(custom), "Changed output or lost overrides")
     check(before == [sha256(p.read_bytes()).digest() for p in paths], "Source file changed")
     print("PASS", out)

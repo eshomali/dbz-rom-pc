@@ -411,7 +411,11 @@ fn legacy_room(d: &[u8], index: usize, full: bool) -> Result<Room> {
 }
 
 fn training(d: &[u8]) -> Result<Room> {
-    let area = 0x409368;
+    second_room(d, 0, true)
+}
+
+fn second_room(d: &[u8], index: usize, training: bool) -> Result<Room> {
+    let area = 0x409368 + 56 * index;
     let m = ptr(d, ptr(d, area + 44)) - 4;
     let get = |p| lz::decompress(d, p).map(|r| r.0).map_err(|e| e.to_string());
     let ids = get(ptr(d, m + 76))?;
@@ -428,15 +432,48 @@ fn training(d: &[u8]) -> Result<Room> {
         let start = id % 256 * 64;
         tiles.extend_from_slice(&pages[&pg][start..start + 64]);
     }
-    let npc = ptr(d, ptr(d, area + 20));
-    let scene = ptr(d, ptr(d, area + 16) + 4);
-    let [width, height] = xy(d, scene + 12);
-    if [width, height] != [384, 768] || word(d, npc) != 0x0800b711 {
-        return Err("unexpected training layout".into());
+    // Map header limits are inclusive camera positions. Map 176 has a
+    // dedicated flight renderer and no normal field collision.
+    let [cx, cy] = xy(d, m + 12);
+    if !(1..=1809).contains(&cx) || !(1..=1889).contains(&cy) || cx % 8 != 1 || cy % 8 != 1 {
+        return Err("unsupported camera range".into());
     }
-    let (w, h) = (width / 8, height / 8);
+    let (w, h) = ((cx + 239) / 8, (cy + 159) / 8);
+    let source = if training {
+        let npc = ptr(d, ptr(d, area + 20));
+        let scene = ptr(d, ptr(d, area + 16) + 4);
+        if xy(d, scene + 12) != [384, 768] || (w, h) != (48, 96) || word(d, npc) != 0x0800b711 {
+            return Err("unexpected training layout".into());
+        }
+        json!({"game":2,"index":0,"zone":d[area],"area":d[area+1],"spawn":xy(d,m+52),
+          "actors":[{"at":xy(d,npc+8),"sprite":word(d,npc+16)}],
+          "entry_event":ptr(d,scene+16),"talk_event":ptr(d,npc+12)})
+    } else {
+        let mut actors = vec![];
+        for i in 0..d[area + 4] as usize {
+            let obj = ptr(d, ptr(d, area + 20) + 4 * i);
+            let kind = match ptr(d, obj) {
+                0xe77f => "enemy",
+                0xb711 => "npc",
+                0xd6df => "walker",
+                _ => return Err("unknown actor".into()),
+            };
+            let mut record =
+                json!({"kind":kind,"at":xy(d,obj+if kind=="enemy"{12}else{8}),"sprite":word(d,obj+if kind=="walker"{12}else{16})});
+            if kind == "enemy" {
+                record["class"] = json!(word(d, obj + 8))
+            }
+            actors.push(record);
+        }
+        json!({"game":2,"index":index,"zone":d[area],"area":d[area+1],"spawn":xy(d,m+52),
+              "actors":actors,"conditional_count":d[area+3]})
+    };
     let mut room = Room {
-        id: "legacy_training".into(),
+        id: if training {
+            "legacy_training".into()
+        } else {
+            format!("l2_{index:03}")
+        },
         w,
         h,
         layers: vec![],
@@ -449,9 +486,7 @@ fn training(d: &[u8]) -> Result<Room> {
             .collect(),
         masks: json!({"width":w,"height":h,"walk":rle(&grid(&get(ptr(d,m+56))?,256,w,h)),
                      "shot":rle(&grid(&get(ptr(d,m+60))?,256,w,h))}),
-        source: json!({"game":2,"index":0,"zone":d[area],"area":d[area+1],"spawn":xy(d,m+52),
-                      "actors":[{"at":xy(d,npc+8),"sprite":word(d,npc+16)}],
-                      "entry_event":ptr(d,scene+16),"talk_event":ptr(d,npc+12)}),
+        source,
     };
     // High VRAM slots come from the animation table. Each frame is a
     // headerless WFZ stream following a 60 Hz duration and padding.
@@ -489,6 +524,13 @@ fn training(d: &[u8]) -> Result<Room> {
     }
     for bg in (0..4).rev() {
         let l = ptr(d, m + 24 + 4 * bg);
+        // Only chunked backgrounds contain a tile pointer grid. The other
+        // factory is a scrolling effect with unrelated data at +20.
+        match ptr(d, l) {
+            0x4fcd => continue,
+            0x56a1 => {}
+            _ => return Err("unknown background".into()),
+        }
         let mut layer = vec![0; w * h];
         let cols = d[l + 20] as usize;
         for chunk in 0..cols * d[l + 21] as usize {
@@ -628,6 +670,18 @@ fn actor_sheet(d: &[u8], base: &Path, actor: usize) -> Result<()> {
         geometry.push(json!([x, y, w, h]));
         frames.push(json!({"x":left,"y":top,"w":w,"h":h,"anchor":{"x":-x,"y":-y}}));
     }
+    save_sheet(base, actor, false, pixels, palette, frames, geometry)
+}
+
+fn save_sheet(
+    base: &Path,
+    actor: usize,
+    two: bool,
+    pixels: Vec<u8>,
+    palette: Vec<Rgb>,
+    frames: Vec<Value>,
+    geometry: Vec<Value>,
+) -> Result<()> {
     let mut animations = json!({});
     for (key, num, repeats, rows) in [
         ("idle", 1, true, &[(0, 120), (0, 15)][..]),
@@ -649,7 +703,8 @@ fn actor_sheet(d: &[u8], base: &Path, actor: usize) -> Result<()> {
         }
         animations[key] = json!({"raw_index":num,"loop":repeats,"directions":directions});
     }
-    let id = format!("{}_legacy_{actor:03}", 400 + actor);
+    let number = if two { 700 + actor } else { 400 + actor };
+    let id = format!("{number}_legacy_{actor:03}");
     let dir = base.join("sprites").join(&id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::write(
@@ -660,9 +715,106 @@ fn actor_sheet(d: &[u8], base: &Path, actor: usize) -> Result<()> {
     put(
         &dir,
         "sprite.json",
-        &json!({"id":id,"sprite_index":400+actor,"category":"enemy","sheet":"sheet.png",
+        &json!({"id":id,"sprite_index":number,"category":"enemy","sheet":"sheet.png",
         "frames":frames,"animations":animations,"footprint":[16,8],"shadow":"shadow_10x4",
         "body_box":{"down":[0,-22,16,8]},"header":{"nanims":11,"flags3":4,"shadow":[16,8,10,4]}}),
+    )
+}
+
+// The second game's actor table points to four directional frame lists
+// per animation. Frame data is 8bpp OBJ tile order, sometimes WFZ-compressed.
+fn second_sheet(d: &[u8], base: &Path, actor: usize) -> Result<()> {
+    let meta = ptr(d, 0x3b4e74 + 4 * actor);
+    let palette = d[0x3ecea4..0x3ecea4 + 768]
+        .chunks_exact(3)
+        .map(|p| [p[0], p[1], p[2]])
+        .collect();
+    let mut pixels = vec![0; 256 * 384];
+    let mut frames = vec![];
+    let mut boxes = vec![];
+    for (row, (anim, n)) in [(0, 0), (1, 1), (2, 0), (5, 0), (5, 1), (5, 2)].into_iter().enumerate() {
+        for col in 0..4 {
+            let key = meta + 76 + 4 * (anim * 4 + col);
+            let rec = if anim < d[meta + 2] as usize && word(d, key) != 0 {
+                ptr(d, key) + n * 12
+            } else {
+                ptr(d, meta + 76 + 4 * col)
+            };
+            let x = d[rec] as i8 as i32;
+            let y = d[rec + 1] as i8 as i32;
+            let width = d[rec + 2] as usize;
+            let height = d[rec + 3] as usize;
+            if width == 0
+                || height == 0
+                || width > 64
+                || height > 64
+                || width % 8 != 0
+                || height % 8 != 0
+                || u16_at(d, rec + 4) & 0x2000 == 0
+            {
+                return Err(format!(
+                    "Unexpected Legacy II graphics {actor}, row {row}, direction {col}"
+                ));
+            }
+            let src = ptr(d, rec + 8);
+            let len = width * height;
+            let raw = if word(d, src) == 1 && word(d, src + 4) == len {
+                lz::decompress(d, src).map_err(|e| e.to_string())?.0
+            } else {
+                d[src..src + len].to_vec()
+            };
+            if raw.len() != len {
+                return Err("invalid actor block".into());
+            }
+            let (left, top) = (col * 64, row * 64);
+            for v in 0..height {
+                for u in 0..width {
+                    let a = if d[rec + 7] & 16 == 0 { u } else { width - u - 1 };
+                    let b = if d[rec + 7] & 32 == 0 { v } else { height - v - 1 };
+                    pixels[(top + v) * 256 + left + u] = raw[(b / 8 * width / 8 + a / 8) * 64 + b % 8 * 8 + a % 8];
+                }
+            }
+            boxes.push(json!([x, y, width, height]));
+            frames.push(json!({"x":left,"y":top,"w":width,"h":height,"anchor":{"x":-x,"y":-y}}));
+        }
+    }
+    save_sheet(base, actor, true, pixels, palette, frames, boxes)
+}
+fn install_two(path: &Path, dir: &Path) -> Result<()> {
+    let d = cartridge(path, TWO)?;
+    install_pack(
+        dir,
+        "legacy-two",
+        "legacy-two-overrides",
+        "Legacy II campaign",
+        json!([TWO]),
+        |stage| {
+            let skins = [
+                9, 12, 14, 28, 29, 30, 31, 34, 48, 50, 103, 121, 127, 146, 156, 128, 137, 53, 72,
+            ];
+            for actor in skins {
+                second_sheet(&d, stage, actor)?
+            }
+            let mut areas = vec![];
+            for i in 0..327 {
+                let a = 0x409368 + i * 56;
+                let field = i != 176;
+                areas.push(json!({"index":i,"zone":d[a],"area":d[a+1],"field":field}));
+                if field {
+                    second_room(&d, i, false)
+                        .and_then(|r| r.write(stage))
+                        .map_err(|e| format!("Legacy II area {i}: {e}"))?;
+                }
+            }
+            let journal: Vec<_> = (0..43)
+                .map(|i| json!({"id":i,"category":word(&d,0x6d68dc+i*16)}))
+                .collect();
+            put(
+                stage,
+                "journey.json",
+                &json!({"actors":skins,"areas":areas,"journal":journal}),
+            )
+        },
     )
 }
 
@@ -674,6 +826,37 @@ fn install(one: &Path, two: &Path, dir: &Path, full: bool) -> Result<()> {
     } else {
         ("legacy-samples", "legacy-overrides", "Legacy field samples")
     };
+    install_pack(dir, id, overrides, name, json!([ONE, TWO]), |stage| {
+        for n in 0..if full { 42 } else { 2 } {
+            legacy_room(&a, n, full)
+                .and_then(|room| room.write(stage))
+                .map_err(|e| format!("Legacy I area {n}: {e}"))?;
+        }
+        training(&b)?.write(stage)?;
+        if full {
+            let mut objectives = quest_index(&a)?;
+            let skins = [
+                84, 91, 73, 85, 12, 56, 46, 34, 35, 36, 37, 86, 87, 88, 47, 60, 9, 92, 93, 94, 68, 70, 71, 15, 14,
+                4, 57, 78, 103, 104, 10, 54,
+            ];
+            for actor in skins {
+                actor_sheet(&a, stage, actor)?
+            }
+            objectives["actors"] = json!(skins);
+            put(stage, "objectives.json", &objectives)?;
+        }
+        Ok(())
+    })
+}
+
+fn install_pack(
+    dir: &Path,
+    id: &str,
+    overrides: &str,
+    name: &str,
+    inputs: Value,
+    generate: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
     let pack = dir.join(id);
     let custom = dir.join(overrides);
     fs::create_dir_all(&custom).map_err(|e| e.to_string())?;
@@ -691,29 +874,12 @@ fn install(one: &Path, two: &Path, dir: &Path, full: bool) -> Result<()> {
         .as_nanos();
     let stage = dir.join(format!(".legacy-import-{serial}"));
     let prior = dir.join(format!(".legacy-previous-{serial}"));
-    for n in 0..if full { 42 } else { 2 } {
-        legacy_room(&a, n, full)
-            .and_then(|room| room.write(&stage))
-            .map_err(|e| format!("Legacy I area {n}: {e}"))?;
-    }
-    training(&b)?.write(&stage)?;
-    if full {
-        let mut objectives = quest_index(&a)?;
-        let skins = [
-            84, 91, 73, 85, 12, 56, 46, 34, 35, 36, 37, 86, 87, 88, 47, 60, 9, 92, 93, 94, 68, 70, 71, 15, 14, 4,
-            57, 78, 103, 104, 10, 54,
-        ];
-        for actor in skins {
-            actor_sheet(&a, &stage, actor)?;
-        }
-        objectives["actors"] = json!(skins);
-        put(&stage, "objectives.json", &objectives)?;
-    }
+    generate(&stage)?;
     put(
         &stage,
         "pack.json",
         &json!({"id":id,"format_version":1,
-        "name":name,"depends":["base"],"revision":1,"inputs":[ONE,TWO]}),
+        "name":name,"depends":["base"],"revision":1,"inputs":inputs}),
     )?;
     let replacing = pack.exists();
     if replacing {
@@ -742,9 +908,10 @@ fn install(one: &Path, two: &Path, dir: &Path, full: bool) -> Result<()> {
 fn main() {
     let args: Vec<PathBuf> = env::args_os().skip(1).map(PathBuf::from).collect();
     let result = match args.as_slice() {
+        [flag,two,dir] if flag.as_os_str()=="--campaign-two"=>install_two(two,dir),
         [one, two, dir] => install(one, two, dir, false),
         [flag, one, two, dir] if flag.as_os_str() == "--campaign-one" => install(one, two, dir, true),
-        _ => Err("Usage: wf-legacy [--campaign-one] <Legacy I.gba> <Legacy II.gba> <content folder>".into()),
+        _ => Err("Usage: wf-legacy [--campaign-one] <Legacy I.gba> <Legacy II.gba> <content folder> or wf-legacy --campaign-two <Legacy II.gba> <content folder>".into()),
     };
     if let Err(error) = result {
         eprintln!("{error}");
