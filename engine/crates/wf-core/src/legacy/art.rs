@@ -19,6 +19,7 @@ pub fn look(s: &Story, form: i32) -> Option<i32> {
         2 if done(s, "i.bubbles") && !done(s, "i.gregory") => 1053,
         0 if done(s, "i.ginyu") && !done(s, "i.restore") => 1046,
         10 if active(s, "ii.dream") => 903,
+        10 if done(s, "ii.dream") && !done(s, "ii.training.end") => 901,
         10 if active(s, "ii.second.chamber") || active(s, "ii.mastery") => 902,
         10 => 900,
         16 => 905,
@@ -52,8 +53,21 @@ pub fn look(s: &Story, form: i32) -> Option<i32> {
 
 /// Map both the field marker and the spawned enemy to the same sheet. In
 /// particular the melee AI must find an actual raw 5 before starting a swing.
-pub fn icon(goal: &Step, mentor: bool) -> i32 {
+pub fn icon(goal: &Step, mentor: bool, cameos: bool) -> i32 {
     match goal.id {
+        "i.battle.road" if cameos => 1000,
+        "i.detour.sail" if cameos => 1007,
+        "i.detour.sue" if cameos => 1008,
+        "i.detour.lab" if cameos => 1013,
+        "i.rescue.home" if cameos => 1033,
+        "i.ship" if cameos => 1051,
+        "i.rage" if cameos => 1063,
+        "i.city.home" if cameos => 1065,
+        "i.detour.west" if cameos => 1069,
+        "i.detour.east" | "i.detour.north" if cameos => 1072,
+        "i.detour.nest" if cameos => 1082,
+        "i.detour.pet" if cameos => 1106,
+        "i.spirit.guide" if cameos => 1004,
         "i.bubbles" => 1010,
         "i.gregory" => 1054,
         "i.ship.road" => 1044,

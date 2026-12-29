@@ -26,9 +26,11 @@ LOOKS = {
 }
 
 
-def exceptional_icons(code, expanded):
+def exceptional_icons(code, expanded, cameos=False):
     table = code.split("pub fn icon(", 1)[1].split("_ => match goal.icon", 1)[0]
-    table = table.replace(" if mentor", "")
+    if not cameos:
+        table = "\n".join(line for line in table.splitlines() if " if cameos" not in line)
+    table = table.replace(" if mentor", "").replace(" if cameos", "")
     overrides = {}
     for arm, value in re.findall(r'((?:"i{1,2}\.[\w.]+"\s*\|?\s*)+)=>\s*(\d+),', table):
         for key in re.findall(r'"([^"]+)"', arm):
@@ -73,8 +75,9 @@ def sheet(meta, pixels, expanded=False):
     index = meta["sprite_index"]
     animations = meta["animations"]
     raw = {a["raw_index"] for a in animations.values()}
-    expected = set(range(1, 23)) if index < 1000 else {1, 2, 5, 8, 10}
-    if expanded and index >= 1000:
+    cameo = meta.get("source", {}).get("role") == "cameo"
+    expected = {1} if cameo else set(range(1, 23)) if index < 1000 else {1, 2, 5, 8, 10}
+    if expanded and index >= 1000 and not cameo:
         expected.update((23, 24, 25))
     require(raw == expected and len(animations) == len(expected), "era track mismatch")
     tracks, total, used = 0, 0, set()
@@ -92,14 +95,16 @@ def sheet(meta, pixels, expanded=False):
     source = meta.get("source") or dict(game="ALFE", form=meta["source_form"], actor=meta["source_actor"])
     style = "gesture" if tags["gesture"] else "lunge" if tags["lunge"] else "source strike"
     return dict(id=index, source=source, frames=len(frames), adapted=dict(tags), tracks=tracks, steps=total,
-                style="player" if index < 1000 else style,
+                style="cameo" if cameo else "player" if index < 1000 else style,
                 state=LOOKS.get(index, "actor"), owner="R4",
                 trace=f"Inspect sheet {index} at native scale in all directions. Check foot contact, guard and strike.")
 
 
 def audit(layers, routes):
     active = "legacy-art" in layers.files
-    expanded = any(p["name"] == "legacy-art" and p["revision"] == 2 for p in layers.packs)
+    revision = next((p["revision"] for p in layers.packs if p["name"] == "legacy-art"), 0)
+    expanded = revision >= 2
+    cameos = revision >= 3
     sheets, portraits = {}, {}
     if active:
         from PIL import Image
@@ -119,12 +124,13 @@ def audit(layers, routes):
         faces = {48, 50, 51, 52, 54, 56, 91, 92, 93, 94}
         if expanded:
             faces.update((53, 90, 95))
-        require(len(sheets) == 71 + expanded and set(LOOKS) <= sheets.keys()
+        require(len(sheets) == 71 + expanded + 12*cameos and set(LOOKS) <= sheets.keys()
+                and sum(s["style"] == "cameo" for s in sheets.values()) == 12*cameos
                 and (1254 in sheets) == expanded and set(portraits) == {f"portraits/legacy_{i:03}.png" for i in faces}
                 and len(files) == 2*len(sheets) + len(faces), "incomplete era art pack")
     source = (route.SOURCE / "art.rs").read_text(encoding="utf8")
-    special = exceptional_icons(source, expanded)
-    require(len(special) == (11 if expanded else 9), "review actor substitutions")
+    special = exceptional_icons(source, expanded, cameos)
+    require(len(special) == (25 if cameos else 11 if expanded else 9), "review actor substitutions")
     uses = defaultdict(list)
     goals, fights = {}, defaultdict(list)
     for steps in routes.values():

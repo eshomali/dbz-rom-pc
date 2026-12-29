@@ -9,6 +9,8 @@ use std::{
 };
 use wf_app::story::StorySim;
 use wf_core::{content::GRID, legacy};
+mod atlas;
+mod pixels;
 
 // Keep the original frame stream byte-for-byte comparable. The small
 // change log preserves the persistent party even during temporary removals.
@@ -191,16 +193,25 @@ fn trace_story() {
     let mut a = default_args(dir.clone());
     a.no_mods = true;
     a.content = root.join("userdata/content");
+    let mut pixels = std::env::var_os("WF_R4_PIXELS").map(|_| pixels::Sample::new(&dir));
     if std::env::var_os("WF_CLASSIC").is_some() {
         a.profile.root = dir.join("saves");
         fs::create_dir_all(&a.profile.root).unwrap();
         a.title_launch = true;
     } else {
         a.campaign = legacy::ID.into();
-        a.story_launch = Some(Some(0));
+        let cold_start = pixels.is_some() && !dir.join("start.sav").exists();
+        a.story_launch = Some((!cold_start).then_some(0));
+        if pixels.is_some() {
+            if let Some(content) = std::env::var_os("WF_LEGACY_TEST_CONTENT") {
+                a.content = content.into();
+            }
+        }
         lab::configure(&mut a).unwrap();
         fs::create_dir_all(&a.profile.root).unwrap();
-        fs::copy(dir.join("start.sav"), a.profile.root.join("slot1.sav")).unwrap();
+        if !cold_start {
+            fs::copy(dir.join("start.sav"), a.profile.root.join("slot1.sav")).unwrap();
+        }
     }
     let mut app = make_app(&a, load_packs(&a).unwrap()).unwrap();
     let mut writer = storage::Writer::new(&app);
@@ -236,6 +247,9 @@ fn trace_story() {
                     app.sim.step(&[mask], &mut Vec::new());
                     frame += 1;
                     writer.flush(&a.profile, &app).unwrap();
+                    if let Some(sample) = pixels.as_mut() {
+                        sample.observe(&mut app, frame);
+                    }
                     row = observe(&app, frame, mask, prev);
                     carry.record(&app, frame, &mut history);
                     writeln!(log, "{row}").unwrap();

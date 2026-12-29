@@ -135,7 +135,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     }
     let artwork = data.sprite(art::FIRST_PLAYER).is_some();
     let mentor = data.sprite(1254).is_some();
-    let icon = |goal: &Step| if artwork { art::icon(goal, mentor) } else { goal.icon };
+    let cameos = data.sprite(1000).is_some();
+    let icon = |goal: &Step| if artwork { art::icon(goal, mentor, cameos) } else { goal.icon };
     combat::install(data)?;
     let mut placements = vec![];
     for (i, base_goal) in steps.iter().enumerate() {
@@ -270,7 +271,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 targets[i] = target;
             }
             let sprite = icon(goal) + crate::scene::SPRITE_BASE;
-            if stage == 0 && goal.icon != 0 {
+            if stage == 0 && icon(goal) != 0 {
                 objects.push(object(
                     i as u16 + 1,
                     Cond::FlagSet(shown(i)),

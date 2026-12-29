@@ -8,7 +8,7 @@ python -B -m tests.r4_players $legacyII
 
 Use `--content` for an alternate content root. To compare a separate staged art pack with the installed base and Legacy II sprites, pass `--art` pointing to that staged `legacy-art` directory. Keep generated content, overrides and diagnostic sheets private.
 
-Add `--opening` to run the [cold Legacy II route](../tests/source_two.py) with the local mGBA core. The 43,815-frame route observes the original active form at 11 checkpoints. The training flight uses form 18. Gohan uses form 3 in the bedroom, duel, awakening and return through the mountain gate. The hill and wilderness checks use form 1. These measurements are from ordinary button input without staging. The guided Windows campaign condenses the intervening travel. Its separate outfit assignments do not recreate every costume change in that original opening.
+Add `--opening` to run the [cold Legacy II route](../tests/source_two.py) with the local mGBA core. The 43,815-frame route observes the original active form at 11 checkpoints. The training flight uses form 18. Gohan uses form 3 in the bedroom, duel, awakening and return through the mountain gate. The hill and wilderness checks use form 1. These measurements are from ordinary button input without staging. The guided Windows campaign condenses the intervening travel. It uses 903 in the dream, 901 after waking through training and 900 afterward, with separate advanced story looks. This preserves the training outfit in the condensed route. See the [source comparison](R4_TWO.md).
 
 ## Identity and status
 
@@ -17,7 +17,7 @@ The [importer](../engine/crates/wf-cli/src/bin/legacy_art/portraits.rs) reads ea
 | Sheet | Local source form | Face | Appearance |
 | --- | --- | --- | --- |
 | 900 | 0 | 48 | Gohan in a scarf |
-| 901 | 1 | 50 | Alternate Gohan armor, available for inspection |
+| 901 | 1 | 50 | Gohan after the dream until training ends |
 | 902 | 2 | 51 | Gohan in combat armor |
 | 903 | 3 | 52 | Gohan in green |
 | 904 | 4 | 53 | Gohan's second transformation |

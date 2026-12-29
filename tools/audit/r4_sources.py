@@ -5,7 +5,7 @@ import re
 
 from tools.inventory import legacy2
 from tools.inventory.rom import require
-from . import encounters, r3_events, readiness_art, route, second, story_first, third
+from . import encounters, r3_events, r4_scripts, readiness_art, route, second, story_first, third
 
 
 def first(image, layers):
@@ -81,7 +81,7 @@ def native_form(index, data, portraits):
                 gfx=gfx, sheet=gfx-9 if gfx else None, portraits=ids, scripts=[])
 
 
-def native(base):
+def native(base, lines=()):
     rows = {r["sprite_index"]: dict(sheet=r["sprite_index"], name=r["name"], category=r["category"],
             key=third.token(r["id"]), placements=[], scripts=[], forms=[]) for r in third.read(base, "sprites/index.json")}
     portraits = {p["portrait_index"]: "portraits/" + p["png"] for p in third.read(base, "portraits/index.json")}
@@ -142,8 +142,10 @@ def native(base):
                     pending.append(dict(link, gfx=value))
                     continue
             target["scripts"].append(link)
-    return dict(sheets=rows, portraits=portraits, forms=forms, dynamic=dynamic, props=props,
-                character_scripts=slots, unresolved=pending)
+    result = dict(sheets=rows, portraits=portraits, forms=forms, dynamic=dynamic, props=props,
+                  character_scripts=slots, unresolved=pending)
+    r4_scripts.audit(base, result, lines)
+    return result
 
 
 def faces(code, expanded):
@@ -157,8 +159,8 @@ def faces(code, expanded):
     return result
 
 
-def routes(expanded):
-    special = readiness_art.exceptional_icons((route.SOURCE / "art.rs").read_text(encoding="utf8"), expanded)
+def routes(expanded, cameos=False):
+    special = readiness_art.exceptional_icons((route.SOURCE / "art.rs").read_text(encoding="utf8"), expanded, cameos)
     rows = []
     for game, steps in route.read_routes().items():
         for step in steps + list(encounters.rounds(steps)):

@@ -266,7 +266,7 @@ def _anchors(rom, stops):
     require(book["flag"] == 4 and stops[4] == dict(area=book["area"], xy=book["xy"]), "wrong book")
     found[4] = dict(kind="pickup", item=37, **book)
     enemy = optional._single((o for _, o, k in _objects(rom, optional._area(155))
-                              if k == "enemy" and rom.word(o + 8) == 74), "spy robot")
+                              if k == "enemy" and rom.word(o + 8) == 74), "Newman's wolf")
     require(stops[210] == dict(area=155, xy=[rom.half(enemy + 12), rom.half(enemy + 14)])
             and rom.pointer(rom.pointer(enemy + 20) + 4) == FLAGS[210][0], "wrong spy")
     found[210] = dict(kind="enemy", area=155, enemy_class=74, item=41)

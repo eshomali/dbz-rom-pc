@@ -4,9 +4,57 @@ use serde_json::json;
 use wf_core::{
     battle::{self, BattleConfig, FighterSetup, Phase},
     content::GFX_OFFSET,
-    enemy, legacy, session::Session, view, world::World,
+    enemy, legacy,
+    session::Session,
+    view,
+    world::World,
 };
 use wf_view::{FrameSel, RenderView};
+
+/// Isolated fault injection. The caller restores the pre-event snapshot before
+/// comparing the regular Classic and Trilogy routes. Both pairs are normally
+/// on stage, so normal play skips the missing-partner branches entirely.
+pub(super) fn missing_partners(sim: &mut super::StorySim) {
+    use wf_core::{field, fieldcontent::Callback, world::Body};
+    use wf_view::buttons::A;
+
+    fn npc(w: &World, sprite: i32) -> Option<usize> {
+        w.ents
+            .iter()
+            .position(|e| !e.removed && matches!(&e.body, Body::Npc(n) if n.sprite_id == sprite))
+    }
+    field::queue_run(
+        &mut sim.session.world,
+        Callback::Event("s218".into()),
+        field::Cause::Menu,
+    );
+    for (node, event, sprite) in [(15, 502, 269), (69, 501, 123)] {
+        let mut absent = None;
+        let mut replacement = None;
+        for t in 0..20000 {
+            super::advance(sim, if t % 4 == 1 { A } else { 0 }, 1);
+            let nodes = sim.host().trace_nodes();
+            let w = &mut sim.session.world;
+            if absent.is_none() && nodes.contains(&(218, node)) && npc(w, 123).is_some() {
+                let i = npc(w, sprite).expect("missing original s218 partner");
+                absent = Some(w.ents[i].id);
+                w.ents[i].removed = true;
+                assert!(npc(w, sprite).is_none());
+            } else if absent.is_some() && nodes.iter().any(|&(id, _)| id == event) {
+                if let Some(i) = npc(w, sprite) {
+                    replacement = Some(w.ents[i].id);
+                    break;
+                }
+            }
+        }
+        assert!(
+            absent.is_some() && replacement.is_some(),
+            "s{event} did not restore partner {sprite}"
+        );
+        assert_ne!(replacement, absent);
+        eprintln!("R4 staged s{event} restored absent NPC {sprite}: {absent:?} -> {replacement:?}");
+    }
+}
 
 fn record(w: &World, i: usize, goal: String, role: &str, sheet: i32, form: Option<i32>) -> Option<u16> {
     let mut screen = RenderView::default();

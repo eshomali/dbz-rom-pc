@@ -24,7 +24,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8A** — [Audit campaign content](docs/PHASE_8A.md) against the three original inputs. The private offline report links source placements to guided objectives, checks fight graphics and distinguishes original level requirements from unverified labels. World travel, art, story and full playthrough checks remain open.
 
-**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. The offline viewer shows all 72 revision 2 sheets and their hit regions. Some poses are adaptations.
+**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. The offline viewer shows all 84 revision 3 sheets, including 12 restored Legacy I characters. Some poses are adaptations.
 
 **Phase 8C** — [Walk through Legacy doors and interiors](docs/PHASE_8C.md). Use **X** at a door, or **S+X** where a save point or objective overlaps it. Install the optional Legacy II connections with `wf-legacy --campaign-travel`. Flight remains available throughout the guided campaign.
 
@@ -42,7 +42,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R3** — [Follow the story changes and verification](docs/R3.md). Before Raditz, open Flight with **Backspace** and choose **Meet**. Hold **A** and tap **Backspace** to use Solar Flare once learned. [Install the optional conversations](docs/R3_I.md#import-and-check) to read with **A** at supported Legacy I prompts. Use the arrow keys at a group hand-in to deliver one item at a time. Legacy II now has 84 Journal outings, including 32 memories. Completing Roshi’s lessons unlocks charged attacks during II.
 
-**R4** — [Review the character and combat changes](docs/R4.md). Reimport the optional artwork to get the training mentor, corrected portraits and directional cues. Existing saves and revision 1 artwork still load. [Inspect the local inventory](docs/R4_INVENTORY.md) or play the [private gameplay clips](docs/R4.md#private-playback). Full visual approval is still open.
+**R4** — [Review the character and combat changes](docs/R4.md). Reimport the optional artwork for the [restored actors](docs/R4_ONE.md), training mentor, corrected portraits and directional cues. Existing saves and both older artwork revisions still load. [Inspect the local inventory](docs/R4_INVENTORY.md) or play the [private gameplay clips](docs/R4.md#private-playback). Full visual approval is still open.
 
 ## Build on Windows x64
 

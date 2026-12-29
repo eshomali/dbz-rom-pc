@@ -92,7 +92,7 @@ different lists.
 | **38** | 211 | 298 | Seven separate rescues and a send-off. |
 | **39** | 69 | 215 + 216 + 217 | Roshi's three fighter-specific charged attacks. |
 | 40 | 55 | 221 | The captive's award counts toward the 25. |
-| **41** | 208 | 210 | Scouter detection and the spy robot. |
+| **41** | 208 | 210 | Scouter detection, Newman's wolf and the stolen research. |
 | **42** | 134 | 219 | Obtain bait and trade it to the angler for one of the 25. |
 
 ## Why the changes are separate from main progression

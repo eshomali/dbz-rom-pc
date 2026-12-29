@@ -64,6 +64,7 @@ Animation timing uses the mounted tracks. Check the actual controller in play.</
 <label>Scale <select id=scale><option value=1>1×</option><option value=2 selected>2×</option><option value=3>3×</option></select></label>
 <output id=tick></output></div>
 <div id=viewer></div>
+<div id=scene hidden></div>
 <div id=review hidden><p class=dim id=scope></p>
 <div class=line><button id=approve>Approve</button><button id=flag>Needs work</button><button id=clear>Clear mark</button>
 <input id=notes type=text maxlength=500 aria-label="Note for this action" placeholder="Direction, cel, issue or reference"></div></div>
@@ -138,7 +139,8 @@ function detail(node,title,obj,open=false){
 }
 for(const [name,item] of Object.entries({'Coverage and gaps':S,'Windows runs':D.runs,'Objective bindings':D.bindings,
  'II fighter and form records':[D.fighters_ii,D.forms_ii],'III forms':D.native.forms,
- 'III character slots and props':[D.native.dynamic,D.native.character_scripts,D.native.props],'Unresolved script calls':D.native.unresolved}))detail($('other'),name,item)
+ 'III character slots and props':[D.native.dynamic,D.native.character_scripts,D.native.props],
+ 'III scripted characters':[D.native.script_summary,D.native.resolved_scripts],'Unresolved script calls':D.native.unresolved}))detail($('other'),name,item)
 const list=[]
 function add(t,label,row,ref){
  const tags=[t], present=row.draws||[]
@@ -164,7 +166,29 @@ function filter(){
  text('count',p.length+' results');p.selectedIndex=0;show()
 }
 function pause(){clearInterval(timer);timer=0;text('play','Play')}
+function scene(){
+ const panel=$('scene'),row=record.row,action=$('action').value||'*'
+ panel.replaceChildren()
+ if(!D.pixels||!row.image)return
+ panel.hidden=false
+ const match=D.pixels.samples[row.image]?.[action],caption=document.createElement('p')
+ panel.append(caption)
+ if(!match){
+  caption.textContent=row.frames&&action==='*'?'Select a motion for gameplay evidence.':
+   'Isolated render passed. No matching gameplay sample in these routes.'
+  return
+ }
+ const r=match.shot, img=new Image()
+ img.src=r.src;img.width=480;img.alt='Game at controller frame '+r.tick
+ caption.textContent=(r.kind==='dialog'?'Dialog layout with portrait':
+   match.seen+' of '+match.total+' distinct directional cels seen · cels may be shared between motions')+
+   ' · frame '+r.tick+' · area '+(r.area||[]).join(' / ')+' · '+r.pixels+' changed pixels'
+ panel.append(img)
+}
+if(D.pixels)detail($('other'),'Framebuffer checks',D.pixels.summary)
+if(D.register)detail($('other'),'R4 readiness items · '+D.register.total,D.register)
 function show(){
+ $('scene').hidden=true
  $('review').hidden=true
  pause();$('viewer').replaceChildren();$('info').replaceChildren();$('action').replaceChildren()
  record=list[$('pick').value];$('plate').hidden=!record;image=null
@@ -184,11 +208,12 @@ function show(){
  for(const [key,track] of Object.entries(r.animations||{}))$('action').add(new Option(track.raw_index+' · '+key,key))
  if(r.frames)$('action').add(new Option('All cels','*'))
  const img=new Image();image=img
- img.onload=()=>{if(img===image){if(r.frames)prepare();else{$('viewer').append(img);review()}}}
+ img.onload=()=>{if(img===image){if(r.frames)prepare();else{$('viewer').append(img);review();scene()}}}
  img.onerror=()=>{if(img===image)text('status','PNG unavailable. Regenerate from the mounted content folder.')}
  img.src=D.root+'/'+r.image.split('/').map(encodeURIComponent).join('/')
 }
 function prepare(){
+ scene()
  review()
  pause();clock=0;period=1;panes=[];$('viewer').replaceChildren()
  const r=record.row, a=r.animations[$('action').value], z=Number($('scale').value)

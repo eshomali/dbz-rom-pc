@@ -23,20 +23,26 @@ OPAQUE = (0, 16, 0)
 
 def screen(image, p):
     """Decode one 2 KiB Webfoot screen independently of the Rust converter."""
+    return wfz(image, p, 2048)
+
+
+def wfz(image, p, expected):
+    """Bounded Webfoot map and sprite blocks (short-distance length rules only)."""
+    require(0 < expected <= 4096, "unsupported WFZ block size")
     width = image.word(p)
-    require(width in (0, 1, 2) and image.word(p + 4) == 2048, "expected one WFZ screen")
+    require(width in (0, 1, 2) and image.word(p + 4) == expected, "unexpected WFZ length or format")
     p += 8
     if not width:
-        image.span(p, 2048)
-        return image.data[p:p + 2048]
+        image.span(p, expected)
+        return image.data[p:p + expected]
     # Each little-endian word is consumed from its most significant bit.
-    stop = p + 8192
+    stop = p + max(8192, 4 * expected)
     buf = available = 0
 
     def bits(n=1):
         nonlocal p, buf, available
         while available < n:
-            require(p < stop, "overlong screen stream")
+            require(p < stop, "overlong WFZ block stream")
             buf = (buf << 32) | image.word(p)
             available += 32
             p += 4
@@ -49,13 +55,13 @@ def screen(image, p):
         n = 1
         while True:
             n = 2 * n + bits()
-            require(n <= 2051, "excessive screen distance or count")
+            require(n <= expected + 3, "excessive WFZ block distance or count")
             if not bits():
                 return n
 
     out = bytearray()
     last, index, offset = 1, 8, 0
-    while len(out) <= 2048:
+    while len(out) <= expected:
         if bits():
             out.append((bits(width) + offset) & 255)
             continue
@@ -72,10 +78,10 @@ def screen(image, p):
             if distance == 0:
                 mode = bits(2)
                 if not mode:
-                    require(len(out) == 2048, "short screen")
+                    require(len(out) == expected, "short WFZ block")
                     return bytes(out)
                 index = bits(mode + 3)
-                require(index < 32, "bad screen index width")
+                require(index < 32, "bad WFZ block index width")
                 continue
             last, length = distance, bits(2) + 2
         else:
@@ -86,7 +92,7 @@ def screen(image, p):
             if distance < 0:
                 if bits():
                     while True:
-                        require(len(out) <= 1792, "literal screen block overflow")
+                        require(len(out) <= expected - 256, "literal WFZ block overflow")
                         out.extend(bits(8) for _ in range(256))
                         if not bits():
                             break
@@ -94,10 +100,10 @@ def screen(image, p):
                     width = 7 + bits()
                     offset = bits(8) if width == 7 else 0
                 continue
-        require(0 < distance <= len(out) and length <= 2048 - len(out), "invalid screen copy")
+        require(0 < distance <= len(out) and length <= expected - len(out), "invalid WFZ block copy")
         for _ in range(length):
             out.append(out[-distance])
-    raise Invalid("oversized screen")
+    raise Invalid("oversized WFZ block")
 
 
 def tile_gid(tile):

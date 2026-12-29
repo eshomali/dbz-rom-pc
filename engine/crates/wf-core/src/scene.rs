@@ -36,6 +36,10 @@ use serde::{Deserialize, Serialize};
 /// script sprite id = content sprite index + 9 (the game's gfx id; `0x08000158`)
 pub const SPRITE_BASE: i32 = 9;
 
+/// Native script observers use the same test-only switch as the field route recorder.
+/// No environment reads, logging or changes to deterministic state in the normal game.
+pub const TRACE_SCRIPT_ART: bool = cfg!(feature = "travel-trace");
+
 // ---------------------------------------------------------------------------------------------------------------
 // actor animation state machine (state objects 0x0807273C; script anim id -> state id table 0x08072670)
 //

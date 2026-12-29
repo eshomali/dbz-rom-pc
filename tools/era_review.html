@@ -96,7 +96,7 @@ function show(n){
       ctx.strokeRect(36.5+l,60.5+t,r-l-1,b-t-1);
       ctx.strokeStyle='#75ebcce0';
       ctx.strokeRect(36.5,60.5,15,7);
-      if(!item.player){
+      if(!item.player && item.actions.attack1){
         const cx=(l+r)>>1,cy=(t+b)>>1;
         const [x0,y0,x1,y1]=[[0,t,16,b-6],[0,t,16,0],[l-4,cy,cx,b+3],[cx,cy,r+3,b+3]][i];
         const [hx,hy]=[[cx,0],[cx,cy],[l,cy],[r,cy]][i];

@@ -46,7 +46,7 @@ def sheets():
 
 def main():
     items = list(sheets())
-    if len(items) not in (71, 72):
+    if len(items) not in (71, 72, 84):
         raise SystemExit("Run wf-legacy --campaign-art and verify the generated pack first.")
     template = Path(__file__).with_name("era_review.html").read_text(encoding="utf8")
     out = ROOT / "checks/era-review.html"

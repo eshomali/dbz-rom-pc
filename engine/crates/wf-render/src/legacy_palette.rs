@@ -13,7 +13,7 @@ pub(super) fn era_sheet(id: &str) -> bool {
     };
     match number.parse::<u16>() {
         Ok(900..=905 | 912..=918) => role.starts_with("player_"),
-        Ok(1000..=1104 | 1200..=1356) => role.starts_with("actor_"),
+        Ok(1000..=1106 | 1200..=1356) => role.starts_with("actor_"),
         _ => false,
     }
 }
@@ -79,7 +79,7 @@ mod tests {
         }
         assert!(!era_sheet("828_mod_128"));
         assert!(era_sheet("913_era_player_013"));
-        for (base, end) in [(1000, 1104), (1200, 1356)] {
+        for (base, end) in [(1000, 1106), (1200, 1356)] {
             for sheet in base..=end {
                 assert!(era_sheet(&format!("{sheet}_era_actor_{:03}", sheet - base)));
             }

@@ -262,7 +262,20 @@ def summarize(cast, native, sheets, portraits, rows):
     return summary
 
 
-def inventory(one, two, content, logs=()):
+def script_lines(paths):
+    seen = set()
+    for path in paths:
+        sources = sorted(path.rglob("stderr.log")) if path.is_dir() else [path]
+        require(sources, f"No script dispatch logs in {path}")
+        for file in sources:
+            require(file.resolve() not in seen, "Duplicate script log")
+            seen.add(file.resolve())
+            text = windows_log(file.read_bytes())
+            require("panicked at" not in text and "test result: FAILED" not in text, "Failed script replay")
+            yield from text.splitlines()
+
+
+def inventory(one, two, content, logs=(), dispatch=()):
     name1, digest1, image1 = read_image(one)
     name2, digest2, image2 = read_image(two)
     require((name1, name2) == ("legacy1", "legacy2"), "Expected Legacy I and II in that order")
@@ -280,10 +293,10 @@ def inventory(one, two, content, logs=()):
     for refs in cast.values():
         for actor in refs.values():
             actor["sheets"] = []
-    native = source.native(content/"base")
+    native = source.native(content/"base", script_lines(dispatch))
     faces = source.faces((route.SOURCE.parent/"menu/party_art.rs").read_text(encoding="utf8"), expanded)
     sheets, portraits = catalog(layers, art, native, cast, forms, faces)
-    rows = source.routes(expanded)
+    rows = source.routes(expanded, cameos=1000 in art["sheets"])
     anchored(rows, cast, sheets)
     keys = attach(rows, sheets)
     evidence = [read_draws(path, mode, keys, sheets, portraits) for mode, path in logs]
@@ -310,11 +323,25 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT/"checks/r4/inventory")
     parser.add_argument("--log", type=Path, action="append", default=[])
     parser.add_argument("--fallback-log", type=Path, action="append", default=[])
+    parser.add_argument("--atlas", type=Path, help="Native isolated render report")
+    parser.add_argument("--readiness", type=Path, help="Cross-reference R4 readiness items")
+    parser.add_argument("--pixels", type=Path, action="append", default=[],
+                        help="Private folder of verified framebuffer replays (repeatable)")
+    parser.add_argument("--script-log", type=Path, action="append", default=[],
+                        help="Native dispatch log or directory containing per-run stderr.log files")
     args = parser.parse_args()
     try:
         out = private(args.out)
         logs = [("installed", p) for p in args.log] + [("fallback", p) for p in args.fallback_log]
-        data = inventory(args.one, args.two, args.content, logs)
+        data = inventory(args.one, args.two, args.content, logs, args.script_log)
+        require(bool(args.pixels) == bool(args.atlas), "Use --pixels and --atlas together")
+        if args.pixels:
+            from . import r4_pixels
+            r4_pixels.attach(data, out, args.pixels, args.atlas, private)
+        if args.readiness:
+            from . import r4_register
+            require(args.pixels and args.require_routes, "Readiness needs framebuffer and route evidence")
+            data["register"] = r4_register.review(data, json.loads(args.readiness.read_bytes()))
         out.mkdir(exist_ok=True, parents=True)
         (out/"shots.json").write_text(json.dumps(data, ensure_ascii=True, separators=(",", ":")), encoding="utf8")
         from .r4_view import write

@@ -8,6 +8,8 @@ use wf_core::scene::{self, BeamKind, Cmd, FadeKind, MenuKind, Owner, ShootKind, 
 use wf_core::world::{Body, Event, World};
 use wf_script::vm::{Call, ExtCall, NativeResult, NodeCall, ScriptKey};
 
+mod art_trace;
+
 type R = Result<NativeResult, String>;
 
 fn arg(c: &[i32], i: usize) -> i32 {
@@ -283,7 +285,8 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         }
         0x35 => {
             let sprite = sprite_of(h.w, arg(a, 0));
-            scene::spawn_npc(h.w, sprite, arg(a, 1), arg(a, 2), 0);
+            let entity = scene::spawn_npc(h.w, sprite, arg(a, 1), arg(a, 2), 0);
+            art_trace::record(h, c, sprite, || entity as i64);
             unit()
         }
         0x36 | 0x8a | 0xa9 | 0xaa => {
@@ -363,6 +366,7 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         0x4d => enqueue(h, arg(a, 0), Cmd::Remove),
         0x4e => {
             let sprite = sprite_of(h.w, arg(a, 1));
+            art_trace::record(h, c, sprite, || entity_of(h, arg(a, 0)).map_or(-1, i64::from));
             enqueue(h, arg(a, 0), Cmd::ChangeSprite { sprite })
         }
         0x4f => enqueue(h, arg(a, 0), Cmd::BecomeMapObject { index: arg(a, 1) }),
@@ -703,9 +707,12 @@ pub fn call(h: &mut CoreHost, c: &Call) -> R {
         }
         0x9c => done(char_sprite(h.w, arg(a, 0)).unwrap_or(0)),
         0x9d => {
+            let call = c;
             let (c, sprite) = (arg(a, 0), arg(a, 1));
             wf_core::legacy::third::prepare(h.w, c);
-            let Some(form) = h.w.data.forms.iter().find(|f| f.char_ == c && f.gfx == sprite).map(|f| f.id) else { return unit() };
+            let found = h.w.data.forms.iter().find(|f| f.char_ == c && f.gfx == sprite).map(|f| f.id);
+            art_trace::record(h, call, sprite, || found.map_or(-1, i64::from));
+            let Some(form) = found else { return unit() };
             if let Some(cs) = h.w.story.chars.get_mut(c as usize) {
                 cs.form = form;
             }

@@ -211,7 +211,7 @@ pub const STORY: &[Step] = &[
         10,
         Actor(0),
         457,
-        "Check in with Yemma",
+        "Check in with Kami",
         "Gohan is safe. You gave your\nlife to stop your brother.",
     ),
     step(

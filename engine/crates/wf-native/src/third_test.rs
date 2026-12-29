@@ -327,6 +327,10 @@ fn play_third() {
                 assert_eq!(s.current, 2);
                 let saved = sim.save_mem();
                 let other = reference.save_mem();
+                if std::env::var("WF_R4_SCRIPTS").as_deref() == Ok("probes") {
+                    identity::missing_partners(&mut sim);
+                    sim.load_mem(&saved);
+                }
                 event(&mut sim, 218);
                 event(&mut reference, 218);
                 compare(&sim, &reference, 218);

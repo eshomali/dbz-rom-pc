@@ -48,15 +48,22 @@ pub(super) fn actors(w: &World, render: bool) -> i32 {
             wf_core::world::Body::Npc(n) if !e.removed => Some((i, n)),
             _ => None,
         });
-    if let Some(q) = h
-        .goal
-        .filter(|q| q.room == h.room && !h.combat && !h.won && q.icon != 0)
-    {
-        let sheet = if w.data.sprite(legacy::art::FIRST_PLAYER).is_some() {
-            legacy::art::icon(q, w.data.sprite(1254).is_some())
+    let marker = |q: &legacy::Step| {
+        if w.data.sprite(legacy::art::FIRST_PLAYER).is_some() {
+            legacy::art::icon(
+                q,
+                w.data.sprite(1254).is_some(),
+                w.data.sprite(1000).is_some(),
+            )
         } else {
             q.icon
-        };
+        }
+    };
+    if let Some(q) = h
+        .goal
+        .filter(|q| q.room == h.room && !h.combat && !h.won && marker(q) != 0)
+    {
+        let sheet = marker(q);
         let (i, n) = actual
             .next()
             .unwrap_or_else(|| panic!("missing marker {}", q.id));
@@ -111,6 +118,7 @@ pub(super) fn approach(w: &World, goal: &legacy::Step) {
         "ii.training" | "ii.spar" | "ii.pepper" => assert_eq!(sheet, 918),
         "ii.scout" => assert!(matches!(sheet, 912 | 917)),
         "ii.dream" => assert_eq!(sheet, 903),
+        "ii.road" | "ii.parts" if player.form == 10 => assert_eq!(sheet, 901),
         "ii.perfect" => assert!(matches!(sheet, 913 | 914)),
         "ii.second.chamber" => assert_eq!(sheet, 902),
         "ii.juniors" => assert!(matches!(sheet, 900 | 905)),

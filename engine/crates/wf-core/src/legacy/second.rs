@@ -239,8 +239,8 @@ pub const MAIN: &[Step] = &[
         "ii.gravity",
         155,
         846,
-        "Stop the spy robot",
-        "A spy is after the drive!\nVegeta, take out that robot.",
+        "Stop the spy",
+        "Newman let a wolf loose!\nVegeta, stop it!",
     )
     .enemy(74)
     .fight(35),
@@ -772,7 +772,7 @@ pub const SIDES: &[Path] = &[
             beat(
                 "ii.tracks",
                 315,
-                146,
+                846,
                 "Follow the wolf",
                 "It keeps looking back. There's\nsomething up on the pass.",
             ),

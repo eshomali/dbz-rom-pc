@@ -32,7 +32,7 @@ class Layers:
             if name in ("legacy-travel", "legacy-art"):
                 source = "legacy-two" if name == "legacy-travel" else "legacy-one"
                 inputs = json.loads((root / source / "pack.json").read_bytes())["inputs"]
-                revisions = (1, 2) if name == "legacy-art" else (1,)
+                revisions = (1, 2, 3) if name == "legacy-art" else (1,)
                 require(meta["revision"] in revisions and meta["inputs"] == inputs, f"incompatible {name}")
             files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")
                            if p.name != "pack.json" and p.is_file())
