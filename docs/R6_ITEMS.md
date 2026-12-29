@@ -13,9 +13,26 @@ The [private audit](../tools/audit/r6_items.py) compares a supported US Buu’s 
 | Accessories | 48 | 1 | 1 |
 | Total | 237 | 4 | 4 |
 
-Each linked record has a placed pickup, a mapped shop, a script reachable in the reference graph from a placed object or an enemy drop source. Conditions, story timing and random rolls still apply. The graph starts at map object callbacks and placed enemies, follows script calls, and accounts for indirect grants. It excludes the four unequipped slot markers. Supplies 22 and 38 and equipment 66 and 135 have no linked acquisition in this search. Keep those definitions available to custom packs. There is insufficient evidence to label them obtainable through ordinary play.
+Each linked record has a placed pickup, a mapped shop, a script reachable in the reference graph or an enemy drop source. Conditions, story timing and random rolls still apply. The graph starts at area entry and exit hooks, object conditions, callbacks and placed enemies, follows script calls, and accounts for indirect grants. It excludes the four unequipped slot markers.
 
 For all 71 equipment branches in event 496, the audit enumerated the possible integer rolls in source order at the loot levels of placed enemies. Every branch can be the first match with an empty bag. Six placed enemy types also pass special gear IDs to event 497. The script includes chance and ownership checks even for these IDs. Neither result guarantees a drop. This is a source audit, separate from collecting each item in a campaign.
+
+### Four stock exclusions
+
+The tested US campaign has three records used only as definitions and one offer in a disconnected store. All four stay available for saved data and custom packs. Exclude them from natural collection targets. No drop, door requirement or shop was added.
+
+| Record | Stock classification | Evidence |
+| --- | --- | --- |
+| Supply 22, Capsule | Definition only | No item grant, shop, map pickup, inventory check or use handler. The drop of ID 22 in event 496 is equipment. |
+| Supply 38, Grandpa’s Key | Definition only | No source, use handler or script checking or consuming this key. The ownership check and drop of ID 38 in event 496 are for equipment. |
+| Hand gear 66, Brute Gloves | Disconnected offer | Event 36 lists it for 6,950 Z. Its header address occurs exactly once in the cartridge, in the event table. There is no map link, jump or script call to the store. The mapped sale and curator checks for ID 66 concern a supply. |
+| Accessory 135, Garlic Necklace | Definition only | No grant, sale, equipment check or drop. The apparent 135 in a call to event 497 is the loot level. The final argument is −1, so that call specifies no special gear. |
+
+The audit independently reads each event header and all 2,540 cataloged bytecode units against the cartridge, including 437 compressed units. The 522 events and 774 inline scripts include disconnected code. Decoding at instruction boundaries matches 736 inventory operations and 309 event or script calls against the installed source. This includes 249 offers across all shops, 200 direct grants or drops and five indirect grants or drops. The audit reads all 452 physical area lists, their 13 pickups, all 150 enemy drop pointers and the nine character defaults. No stock item has additional shop metadata.
+
+Event 497 has 86 callers. Its only positive special equipment arguments are 116, 123, 132, 137, 155 and 157. Of the 12 calls to container event 510, six request supply 23. Six request level-based food. Events 499 and 505 restrict the fallback to the current food or drink band, IDs 0–19. Each threshold is replaced by the corresponding ID before fallback. There is no equipment request to event 510.
+
+The [new game initializer](../engine/crates/wf-core/src/story.rs) starts with an empty bag and all four empty slot markers. [Link prizes](../engine/crates/wf-core/src/player.rs) use only food and drink IDs 0–19. [Trading](../engine/crates/wf-app/src/trade.rs) transfers existing stock. The [early shop](../engine/crates/wf-core/src/legacy/journey.rs), starter outfit and [training gear](../engine/crates/wf-core/src/legacy/gear.rs) introduce none of these four records. This classification covers stock acquisition from a new game. A custom pack or imported inventory can carry an excluded ID. The checks do not establish the original designers’ intent.
 
 ## Balance and prices
 
@@ -61,4 +78,4 @@ cargo test --manifest-path engine/Cargo.toml -p wf-app story::economy::tests
 cargo test --manifest-path engine/Cargo.toml -p wf-native --release third_test::economy:: -- --ignored --nocapture --test-threads 1
 ```
 
-Six synthetic item checks cover discount arithmetic, unreviewed expressions, a profitable loop, signed resale, impossible first rolls, incorrect gear stats and levels, altered consumption and the effect conversions. Six repair tests cover target restrictions, unknown or modified input, backups, rollback, repeat runs and restoration. The four core shop tests additionally exercise full bags, changed stock, malformed orders, duplicate worn gear, storage recovery and the extreme signed and unsigned amounts. The application test compares Classic, Trilogy and overridden script behavior.
+Eleven synthetic item checks cover compressed events, operand boundaries, call arguments, false category matches, new acquisition paths, food fallbacks, discount arithmetic, profitable loops, signed resale, impossible first rolls, gear stats and levels, consumption and effect conversions. Six repair tests cover target restrictions, unknown or modified input, backups, rollback, repeat runs and restoration. The four core shop tests additionally exercise full bags, changed stock, malformed orders, duplicate worn gear, storage recovery and the extreme signed and unsigned amounts. The application test compares Classic, Trilogy and overridden script behavior.

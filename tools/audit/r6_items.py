@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import struct
 
-from tools.inventory.rom import BUS, read_image, require
+from tools.inventory.rom import BUS, Invalid, read_image, require
 from . import third
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -144,6 +144,7 @@ def records(base, rom, scripts):
         rows = list(third.catalog(base, folder, "item", field))
         require(sorted(i for i, _ in rows) == list(range(count)), "missing or repeated definition")
         for item, row in rows:
+            require(not row.get("sold_at"), "stock definition has additional shop links")
             pos = start + item * width
             data = rom.data[rom.span(pos, width):pos + width]
             price = struct.unpack_from("<i", data, width - (12 if k else 8))[0]
@@ -165,12 +166,265 @@ def records(base, rom, scripts):
     return result
 
 
+def inflate_event(rom, offset):
+    """The event-specific headerless Webfoot stream uses type 1 and a 2 KiB buffer."""
+    bits_left = word = 0
+
+    def read(n=1):
+        nonlocal bits_left, word, offset
+        value = 0
+        for _ in range(n):
+            if not bits_left:
+                word, bits_left = rom.word(offset), 32
+                offset += 4
+            bits_left -= 1
+            value = (value << 1) | ((word >> bits_left) & 1)
+        return value
+
+    def gamma():
+        value = 1
+        while True:
+            value = value * 2 + read()
+            require(value <= 2048, "invalid event code length")
+            if not read():
+                return value
+
+    out = bytearray()
+    width, start, index_bits, distance = 1, 0, 8, 1
+    while len(out) <= 2048:
+        if read():
+            out.append((start + read(width)) & 255)
+            continue
+        if read():
+            group = gamma()
+            if group == 2:
+                length = gamma()
+            else:
+                distance = ((group - 3) << index_bits) + read(index_bits)
+                length = gamma() + (4 if distance <= 127 else int(distance >= 639))
+            back = distance
+        elif not read():
+            back = read(7)
+            if not back:
+                size = read(2)
+                if not size:
+                    return bytes(out)
+                index_bits = read(size + 3)
+                continue
+            distance, length = back, read(2) + 2
+        else:
+            back, length = read(4) - 1, 1
+            if not back:
+                out.append(0)
+                continue
+            if back < 0:
+                if read():
+                    while True:
+                        require(len(out) <= 2048 - 256, "event literal overflow")
+                        out.extend(read(8) for _ in range(256))
+                        if not read():
+                            break
+                else:
+                    width = 7 + read()
+                    start = 0 if width == 8 else read(8)
+                continue
+        require(0 < back <= len(out), "invalid event back-reference")
+        for _ in range(length):
+            out.append(out[-back])
+    raise Invalid("event code overflow")
+
+
+def raw_units(base, rom):
+    table = third.read(base, "scripts/bytecode.json")
+    require(len(table["events"]) == 522 and len(table["inline"]) == 774, "script coverage drift")
+    for number in range(522):
+        key = f"s{number:03}"
+        event = table["events"][key]
+        header = rom.pointer(0x79B704 + number * 4)
+        require(int(event["header"], 16) == BUS + header, "wrong event header")
+        if number == 36:
+            require(rom.data.count(struct.pack("<I", BUS + header)) == 1, "another shop header reference")
+        for node in event["nodes"]:
+            if "kind" not in node:
+                continue
+            addr = rom.pointer(header + 4 * node["node"])
+            kind = rom.byte(addr + 2)
+            require(kind == node["kind"] and addr + BUS == int(node["addr"], 16), "wrong event node")
+            if kind not in (0, 4, 6):
+                require("code" not in node, "unexpected event code")
+                continue
+            code = bytes.fromhex(node["code"]["code"])
+            offset = addr + {0: 3, 4: 4, 6: 8}[kind]
+            raw = inflate_event(rom, offset) if kind == 4 else rom.data[offset:offset + len(code)]
+            require(code and raw == code, "event differs from cartridge")
+            yield key, code
+    for key, value in table["inline"].items():
+        code = bytes.fromhex(value["code"])
+        start = int(value["code_addr"], 16) - BUS
+        require(code and rom.data[rom.span(start, len(code)):start + len(code)] == code, "wrong inline code")
+        yield key, code
+
+
+def calls(code):
+    """Read complete instruction boundaries, retaining only straight-line literal arguments."""
+    i = 0
+    pending = []
+    while i < len(code):
+        op = code[i]
+        i += 1
+        require(op <= 0x1E, "unknown event opcode")
+        if op in (0, 2, 3, 0x1D) or 0x15 <= op <= 0x1A:
+            require(i < len(code), "truncated bytecode operand")
+            operand = code[i]
+            i += 1
+        if op == 0:
+            pending.append(operand)
+        elif op in (1, 0x1D):
+            for _ in range(operand if op == 0x1D else 1):
+                value = 0
+                while True:
+                    require(i < len(code), "truncated varint")
+                    b = code[i]
+                    i += 1
+                    value = ((value << 7) + (b & 127)) & 0xFFFFFFFF
+                    if b < 128:
+                        break
+                if value >= 2**31:
+                    value -= 2**32
+                pending.append(-(value >> 1) if value & 1 else value >> 1)
+        elif op == 2 and (operand < 8 or operand == 0xC8):
+            pending.append(f"g({operand})" if operand < 4 else "level" if operand == 0xC8 else f"p({operand-4})")
+        elif op == 2 and operand == 0x9C and pending:
+            pending[-1] = "sprite"
+        elif op in (9, 10) and len(pending) >= 2:
+            pending[-2:] = ["formula"]
+        else:
+            if op == 2:
+                yield operand, tuple(pending)
+            if op in (0x12, 0x13, 0x1C):
+                i += 2
+                require(i <= len(code), "truncated branch")
+            pending.clear()
+
+
+# Native operands are category-sensitive. Equipment 22 and supply 22 are unrelated.
+EXCLUDED = {(0, 22): "definition_only", (0, 38): "definition_only",
+            (1, 66): "unlinked_shop", (1, 135): "definition_only"}
+INVENTORY = {
+    0x7F: "item_count", 0x80: "give_item", 0x82: "take_item", 0x85: "drop_item",
+    0x86: "drop_equipment", 0x92: "equipment_count", 0x93: "give_equipment",
+    0x94: "take_equipment", 0xD5: "is_equipped",
+}
+
+
+def inventory_refs(units):
+    refs, targets, forced, containers = Counter(), Counter(), Counter(), Counter()
+    for key, code in units:
+        for native, args in calls(code):
+            require(native not in (0x81, 0x83), "unexpected bulk item change")
+            if native in INVENTORY:
+                require(len(args) == 1, "unreviewed inventory expression")
+                refs[key, INVENTORY[native], args[0]] += 1
+            elif native == 0xCD:
+                require(len(args) == 4 and args[0] in (0, 1) and isinstance(args[1], int),
+                        "unreviewed shop operands")
+                if args[:2] == (1, 66):
+                    require(key == "s036" and args[2:] == (6950, 0), "unlinked glove offer changed")
+                refs[key, "sell_gear" if args[0] else "sell_supply", args[1]] += 1
+            elif 0xB5 <= native <= 0xB9 or 0xD6 <= native <= 0xD8:
+                arity = native - (0xB4 if native <= 0xB9 else 0xD5)
+                require(len(args) == arity and isinstance(args[0], int), "unresolved call target")
+                target = args[0]
+                require(target != 36, "unlinked store is now called")
+                targets[key, target] += 1
+                if target == 497:
+                    require(arity == 3 and isinstance(args[2], int), "unresolved enemy drop")
+                    forced[args[2]] += 1
+                if target == 510:
+                    require(arity == 5, "unresolved container")
+                    containers[args[3:]] += 1
+    return refs, targets, forced, containers
+
+
+def exclusions(base, rom, scripts, roots):
+    """Check the four remaining records against all script units, including unlinked scripts."""
+    units = list(raw_units(base, rom))
+    require(len(units) == 2540, "unexpected script count")
+    refs, targets, forced, containers = inventory_refs(units)
+    known, links = Counter(), Counter()
+    expression = re.compile(r"\b(" + "|".join(INVENTORY.values()) + r")\((\d+|[gp]\(\d\))\)")
+    for key, code in scripts.items():
+        for name, item in expression.findall(code):
+            known[key, name, int(item) if item.isdigit() else item] += 1
+        for kind, item in third.SHOP.findall(code):
+            known[key, "sell_gear" if int(kind) else "sell_supply", int(item)] += 1
+        for target in re.findall(r"run_(?:event|script)\((\d+)\b", code):
+            links[key, int(target)] += 1
+    require(known == refs and targets == links and targets.total() == 309, "inventory or calls differ from cartridge")
+    require(forced == {-1: 77, -2: 2, 116: 2, 123: 1, 132: 1, 137: 1, 155: 1, 157: 1},
+            "unreviewed forced equipment argument")
+    require(containers == {(-1, 23): 6, (-3, "level"): 6}, "unreviewed container argument")
+    require("s036" not in roots and not any("36" in third.TARGET.findall(s) for s in scripts.values()),
+            "shop reference found")
+    require(re.findall(r"if p\(2\) == \(-([12])\) \{\s+give_(item|equipment)\(p\(3\)\);", scripts["s510"])
+            == [("1", "item"), ("2", "equipment")] and "run_script(505, p(3));" in scripts["s510"],
+            "container dispatch changed")
+    for key, action in (("s499", "drop_item"), ("s505", "give_item")):
+        fallback(scripts[key], action)
+    verify_exclusions(refs)
+    # List 3 is the physical map pickup table. A negative ID represents equipment.
+    pickups = []
+    areas = third.read(base, "world/areas.json")["areas"]
+    for area in areas:
+        offset = int(area["rom"], 16) - BUS
+        for i in range(rom.byte(offset + 6)):
+            obj = rom.pointer(rom.pointer(offset + 0x1C) + i * 4)
+            pickups.append(rom.word(obj + 4))
+    require(len(areas) == 452 and sorted(pickups) == [25, 28, 30, 31, 32, 37, 37, 37, 39, 41, 77, 79, 82],
+            "map pickup changes exclusions")
+    for i in range(150):
+        addr = rom.word(0x711274 + 28 * i + 24)
+        require(not addr or f"inline_0x{addr:08X}" in scripts, "unchecked enemy drop")
+    starts = list(third.catalog(base, "characters", "index"))
+    require(len(starts) == 9 and all(not c["new_game"].get("equip") for _, c in starts), "new starting gear")
+    return dict(script_units=len(units), event_calls=targets.total(), inventory_calls=refs.total(),
+                loot_calls=forced.total(), containers=containers.total(), physical_pickups=len(pickups))
+
+
+def verify_exclusions(refs):
+    indirect = {key: count for key, count in refs.items() if not isinstance(key[2], int)}
+    require(indirect == {
+        ("s497", "equipment_count", "p(1)"): 1, ("s497", "drop_equipment", "p(1)"): 1,
+        ("s510", "give_equipment", "p(3)"): 1, ("s510", "give_item", "p(3)"): 1,
+        ("s499", "drop_item", "g(3)"): 1, ("s505", "give_item", "g(3)"): 1},
+        "unreviewed indirect reference")
+    exceptions = {(key, name, item): count for (key, name, item), count in refs.items()
+                  if (int("equip" in name or name == "sell_gear"), item) in EXCLUDED}
+    require(exceptions == {("s036", "sell_gear", 66): 1}, "excluded item acquired or consulted")
+
+
+def fallback(code, action):
+    """Each numeric threshold is consumed immediately, then replaced with the band's item ID."""
+    branch = re.compile(
+        r"set_g\(3, g\(1\) / \d+\);\s+if g\(2\) <= g\(3\) \{\s+"
+        + action + r"\((\d+)\);\s+return;\s+\}\s+set_g\(3, (\d+)\);")
+    rows = branch.findall(code)
+    require(len(rows) == 19 and sorted(int(a) for a, _ in rows) == list(range(1, 20))
+            and all(a == b for a, b in rows), "unreviewed food band")
+    tail = branch.sub("", code).split("set_g(3, -1);")
+    require(len(tail) == 2 and "set_g(3," not in tail[1] and f"{action}(g(3));" in tail[1],
+            "unreviewed dynamic food fallback")
+
+
 def sources(base, scripts, ledger):
     areas = third.read(base, "world/areas.json")["areas"]
     layouts = {m["id"] for m in third.read(base, "maps/index.json")["maps"]}
     shops, types, roots, levels = {}, set(), set(), set()
     for area in areas:
+        roots.update(hook["script"] for hook in (area["on_enter"], area["on_leave"]) if hook)
         for obj in third.objects(base, area, layouts):
+            if obj.get("condition", {}).get("script"):
+                roots.add(obj["condition"]["script"])
             roots.update(third.actions(obj))
             if obj["type"] == "enemy":
                 types.add(obj["enemy_type"])
@@ -205,15 +459,6 @@ def sources(base, scripts, ledger):
                 ledger[int(category == "equipment"), int(item)]["sources"].append([action, key])
     windows = loot_windows(scripts["s496"], levels)
     require(len(windows) == 71 and {"s496", "s497", "s499", "s505", "s510"} <= roots, "missing loot paths")
-    dynamic = {(key, expr) for key in roots
-               for expr in re.findall(r"(?:give|drop)_(?:item|equipment)\([gp]\(\d+\)\)", scripts[key])}
-    require(dynamic == {("s510", "give_item(p(3))"), ("s510", "give_equipment(p(3))"),
-                        ("s497", "drop_equipment(p(1))"), ("s499", "drop_item(g(3))"),
-                        ("s505", "give_item(g(3))")}, "dynamic grant changed")
-    for key in ("s499", "s505"):
-        # The fallback register only selects one of the same food and drink IDs.
-        require({int(n) for n in re.findall(r"set_g\(3, (\d+)\);", scripts[key])} <= set(range(20)),
-                "unreviewed dynamic fallback")
     for key in roots:
         for kind, item in re.findall(r"run_event\(510, \d+, \d+, -([12]), (\d+)\);", scripts[key]):
             ledger[int(kind) - 1, int(item)]["sources"].append(["container", key])
@@ -262,11 +507,12 @@ def audit(base, rom):
     shops, roots, windows = sources(base, scripts, ledger)
     orphan = merchants(scripts, shops, roots, ledger)
     missing = {k for k, r in ledger.items() if not r["sources"]}
-    require(missing == {(1, i) for i in EMPTY} | {(0, 22), (0, 38), (1, 66), (1, 135)},
+    evidence = exclusions(base, rom, scripts, roots)
+    require(missing == {(1, i) for i in EMPTY} | set(EXCLUDED),
             "unreviewed native acquisition gap")
     for pair, row in ledger.items():
-        row["availability"] = ("slot" if pair[0] and pair[1] in EMPTY else
-                               "no_link" if pair in missing else "source_link")
+        row["availability"] = EXCLUDED.get(pair, "slot" if pair in missing else "source_link")
+    ledger[1, 66]["unlinked_shop"] = dict(event="s036", price=6950)
     for item, price in ((1, 125), (3, 350), (7, 1550)):
         add_sale(ledger[0, item], "II", [price])
     for item, slot in ((1, "body"), (48, "hands"), (82, "feet")):
@@ -286,7 +532,7 @@ def audit(base, rom):
                    unlinked_profitable=len(orphan), first_copy_loot=len(windows))
     require(set(summary["missing_icons"]) in (set(), {(0, 9), (0, 35), (0, 36)}),
             "unreviewed missing icon")
-    return dict(summary=summary, items=[ledger[k] for k in sorted(ledger)],
+    return dict(summary=summary, exclusion_checks=evidence, items=[ledger[k] for k in sorted(ledger)],
                 first_copy_levels=windows, unlinked_profitable=orphan)
 
 

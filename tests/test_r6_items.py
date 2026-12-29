@@ -3,10 +3,60 @@ import struct
 import unittest
 
 from tools.audit import r6_items as items
-from tools.inventory.rom import Invalid
+from tools.inventory.rom import Image, Invalid
 
 
 class ItemAudit(unittest.TestCase):
+    def test_headerless_event_literal_repeat_and_invalid_source(self):
+        # One literal, then a short overlapping copy at distance one. End on all-zero bits.
+        code = int(("11" + "000" + "0000001" + "01").ljust(32, "0"), 2)
+        self.assertEqual(items.inflate_event(Image(struct.pack("<I", code)), 0), bytes([1] * 4))
+        with self.assertRaisesRegex(Invalid, "back-reference"):
+            items.inflate_event(Image(struct.pack("<I", 1 << 22)), 0)
+
+    def test_operand_boundaries_and_distinct_category_numbers(self):
+        # Branch operand bytes that resemble an opcode and a grant are not instructions.
+        code = bytes([0x12, 2, 0x80, 0, 22, 2, 0x86, 0, 66, 2, 0x80, 0x11])
+        refs, *_ = items.inventory_refs([("test", code)])
+        self.assertEqual(refs, {("test", "drop_equipment", 22): 1, ("test", "give_item", 66): 1})
+        for malformed in ([0x12, 1], [0x1D, 2, 4], [2], [0x20], [2, 0x81], [2, 0x80]):
+            with self.subTest(malformed=malformed), self.assertRaises(Invalid):
+                items.inventory_refs([("test", bytes(malformed))])
+
+    def test_forced_item_is_the_final_argument_and_shop_is_unlinked(self):
+        def integer(n):
+            v = 2 * abs(n) + int(n < 0)
+            return [v] if v < 128 else [128 + (v >> 7), v & 127]
+
+        code = bytes([0x1D, 3, *integer(497), *integer(135), *integer(-1), 2, 0xD8, 0x11])
+        _, _, forced, _ = items.inventory_refs([("test", code)])
+        self.assertEqual(forced, {-1: 1})
+        with self.assertRaisesRegex(Invalid, "store"):
+            items.inventory_refs([("test", bytes([0, 36, 2, 0xB5]))])
+        with self.assertRaisesRegex(Invalid, "glove"):
+            items.inventory_refs([("test", bytes([0, 1, 0, 66, 0, 1, 0, 0, 2, 0xCD]))])
+
+    def test_new_grant_gate_or_indirect_source_invalidates_exclusions(self):
+        refs = {("s497", "equipment_count", "p(1)"): 1, ("s497", "drop_equipment", "p(1)"): 1,
+                ("s510", "give_equipment", "p(3)"): 1, ("s510", "give_item", "p(3)"): 1,
+                ("s499", "drop_item", "g(3)"): 1, ("s505", "give_item", "g(3)"): 1,
+                ("s036", "sell_gear", 66): 1, ("test", "drop_equipment", 22): 1}
+        items.verify_exclusions(refs)
+        for name, item in (("give_item", 22), ("item_count", 38), ("give_equipment", 66),
+                           ("sell_gear", 135), ("is_equipped", 135), ("drop_item", "g(0)")):
+            with self.subTest(name=name, item=item), self.assertRaises(Invalid):
+                items.verify_exclusions(refs | {("test", name, item): 1})
+
+    def test_food_fallback_cannot_reuse_a_threshold_or_an_excluded_item(self):
+        code = "set_g(3, -1);" + "".join(
+            f"set_g(3, g(1) / 100); if g(2) <= g(3) {{ give_item({i}); return; }} set_g(3, {i});"
+            for i in range(1, 20)) + "give_item(g(3));"
+        items.fallback(code, "give_item")
+        for wrong in (code.replace("set_g(3, 4);", ""), code.replace("set_g(3, 4);", "set_g(3, 22);"),
+                      code.replace("give_item(g(3));", "set_g(3, 38); give_item(g(3));")):
+            with self.assertRaises(Invalid):
+                items.fallback(wrong, "give_item")
+
     def test_discount_rounding_and_exploits(self):
         shop = """
         set_p(0, 100);
