@@ -10,6 +10,7 @@ use std::{
 use wf_app::story::StorySim;
 use wf_core::{content::GRID, legacy};
 mod atlas;
+mod branches;
 mod pixels;
 
 // Keep the original frame stream byte-for-byte comparable. The small

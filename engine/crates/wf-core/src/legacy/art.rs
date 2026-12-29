@@ -106,6 +106,10 @@ pub fn resolve(w: &World, story: &Story, form: i32) -> Option<i32> {
 /// The original cel supplies halo offsets. A missing pose must never put
 /// an index from one atlas on another, or change the player's physics.
 pub(crate) fn body<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, u16, bool)> {
+    body_track(w, p).map(|(sprite, _, frame, flip)| (sprite, frame, flip))
+}
+
+pub(crate) fn body_track<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, i32, u16, bool)> {
     if p.candy_def || w.field.as_ref()?.area.world != super::WORLD || !super::enabled(&w.data) {
         return None;
     }
@@ -142,10 +146,10 @@ pub(crate) fn body<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, u16, boo
         p.ap.raw
     };
     // A special action without a matching clip must keep the same character.
-    let frames = [raw, 1].into_iter().find_map(|r| {
+    let (selected, frames) = [raw, 1].into_iter().find_map(|r| {
         let steps = sprite.anim_raw(r)?.steps(p.a.facing);
-        (!steps.is_empty()).then_some(steps)
+        (!steps.is_empty()).then_some((r, steps))
     })?;
     let step = frames.get(frame).or_else(|| frames.last())?;
-    Some((sprite, step.frame, step.flip))
+    Some((sprite, selected, step.frame, step.flip))
 }

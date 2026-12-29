@@ -19,6 +19,10 @@ def digest(path):
 
 def private(path):
     path = path.resolve()
+    # On Windows realpath can return the extended spelling for a path that
+    # another worker is creating. Normalize only absolute local drive paths.
+    if os.name == "nt" and str(path).startswith("\\\\?\\") and str(path)[5:7] == ":\\":
+        path = Path(str(path)[4:]).resolve()
     check(path.is_relative_to(ROOT / "checks") and path != ROOT / "checks", f"Use a private checks subfolder, got {path}")
     return path
 

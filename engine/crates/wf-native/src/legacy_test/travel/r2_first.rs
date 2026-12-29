@@ -111,6 +111,34 @@ fn hp(w: &World) -> i32 {
 }
 
 fn effects(w: &World, lab: &lab::Lab) {
+    // Snapshot tails can accompany any contact. An older payload with
+    // neither extension must continue to decode with the panel closed.
+    let mut branch = w.clone();
+    let f = branch.field.as_mut().unwrap();
+    f.journey = legacy::Panel::Closed;
+    f.drop_held = false;
+    f.coins_moved = false;
+    let old = wf_core::snapshot::to_bytes(&branch);
+    assert_eq!(wf_core::snapshot::from_bytes(&branch.data, &old).unwrap()
+        .field.as_ref().unwrap().journey, legacy::Panel::Closed);
+    for panel in [
+        legacy::Panel::Dialogue { step: 1, page: 2, complete: false },
+        legacy::Panel::Fade(legacy::Change::Fight),
+        legacy::Panel::Journal { page: 0, index: 3 },
+    ] {
+        let f = branch.field.as_mut().unwrap();
+        f.journey = panel;
+        f.coins_moved = true;
+        f.drop_held = true;
+        let mut bytes = wf_core::snapshot::to_bytes(&branch);
+        assert!(bytes.starts_with(&old));
+        let copy = wf_core::snapshot::from_bytes(&branch.data, &bytes).unwrap();
+        assert_eq!(copy.field, branch.field);
+        bytes.push(1);
+        assert!(wf_core::snapshot::from_bytes(&branch.data, &bytes).is_none());
+        bytes.truncate(bytes.len() - 2);
+        assert!(wf_core::snapshot::from_bytes(&branch.data, &bytes).is_none());
+    }
     // Health checks use a controlled injury only in this cloned branch.
     for (room, at, amount) in [
         (3, (200, 1400), -10),

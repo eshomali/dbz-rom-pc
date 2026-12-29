@@ -19,6 +19,18 @@ fn track(sprite: &mut Sprite, raw: i32, name: &str, dirs: [Vec<AnimStep>; 4]) {
     });
 }
 
+impl Sprite {
+    /// The fallback sparring partner has a reaction but no hurt animation.
+    /// Keep raw 10 absent: installing it changes the hit state's RNG timing.
+    pub(crate) fn guided_sparring_reaction(&self) -> Option<&Anim> {
+        if self.index == 157 && self.anim_raw(10).is_none() {
+            self.anim_raw(13)
+        } else {
+            None
+        }
+    }
+}
+
 fn adapt(src: &Sprite) -> Result<Sprite, String> {
     let mut sp = src.clone();
     let idle = src.anim_raw(1).ok_or("Missing fallback idle")?;
@@ -143,6 +155,19 @@ mod tests {
                 assert!(fighter.anim_raw(2).is_some());
             }
         }
+    }
+
+    #[test]
+    fn sparring_reaction_is_private_and_preserves_the_punch() {
+        let mut src = actor(5);
+        track(&mut src, 13, "react", actor(13).anim_raw(13).unwrap().dirs.clone());
+        assert!(src.guided_sparring_reaction().is_none());
+        src.index = 157;
+        assert_eq!(src.guided_sparring_reaction().unwrap().raw, 13);
+        assert!(src.anim_raw(10).is_none());
+        assert_eq!(src.anim_raw(5).unwrap().length(0), 18);
+        track(&mut src, 10, "hurt", actor(10).anim_raw(10).unwrap().dirs.clone());
+        assert!(src.guided_sparring_reaction().is_none());
     }
 
     #[test]

@@ -78,12 +78,21 @@ pub fn to_bytes(w: &World) -> Vec<u8> {
             .map(|slot| slot.as_ref().and_then(|d| d.story.ledger())).collect();
         let payload = (&s, s.story.ledger(), slots);
         let Ok(mut bytes) = postcard::to_allocvec(&payload) else { return Vec::new() };
-        // Keep existing TL3 bytes unchanged except during an active health
-        // contact. Resuming while standing still must not apply the effect twice.
+        // Keep the old TL3 layout, including its optional contact trailer.
         if let Some(f) = s.field.as_ref().filter(|f| !f.legacy_contact.clear()) {
             let Ok(contact) = postcard::to_allocvec(&f.legacy_contact) else { return Vec::new() };
             bytes.extend_from_slice(b"IHP");
             bytes.extend_from_slice(&contact);
+        }
+        // A rewind during dialogue or a transition must resume the same
+        // controller. These fields are skipped in the classic Field layout.
+        if let Some(f) = s.field.as_ref().filter(|f| {
+            f.journey != crate::legacy::Panel::Closed || f.drop_held || f.coins_moved
+        }) {
+            let transient = (f.journey, f.drop_held, f.coins_moved);
+            let Ok(extra) = postcard::to_allocvec(&transient) else { return Vec::new() };
+            bytes.extend_from_slice(b"FL1");
+            bytes.extend_from_slice(&extra);
         }
         return [b"TL3".as_slice(), &bytes].concat();
     }
@@ -95,10 +104,18 @@ pub fn from_bytes(data: &Arc<GameData>, bytes: &[u8]) -> Option<World> {
         type Progress = Option<Box<crate::campaign::Ledger>>;
         let ((mut state, active, slots), tail) =
             postcard::take_from_bytes::<(WorldSer, Progress, Vec<Progress>)>(bytes.strip_prefix(b"TL3")?).ok()?;
-        if !tail.is_empty() {
-            let (contact, rest) = postcard::take_from_bytes(tail.strip_prefix(b"IHP")?).ok()?;
-            if !rest.is_empty() { return None }
+        let tail = if let Some(bytes) = tail.strip_prefix(b"IHP") {
+            let (contact, rest) = postcard::take_from_bytes(bytes).ok()?;
             state.field.as_mut()?.legacy_contact = contact;
+            rest
+        } else {
+            tail
+        };
+        if !tail.is_empty() {
+            let (extra, rest) = postcard::take_from_bytes(tail.strip_prefix(b"FL1")?).ok()?;
+            if !rest.is_empty() { return None }
+            let f = state.field.as_mut()?;
+            (f.journey, f.drop_held, f.coins_moved) = extra;
         }
         if slots.len() != state.saves.slots.len() { return None }
         state.story.progress.0 = active;

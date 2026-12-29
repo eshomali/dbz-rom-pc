@@ -78,7 +78,7 @@ pub struct Route {
     network: travel::Network,
     extended: bool,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Change {
     Next,
     Fight,
@@ -98,7 +98,7 @@ pub enum Change {
     FinishMeeting(usize),
     Escape,
 }
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Panel {
     #[default]
     Closed,

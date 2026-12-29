@@ -298,11 +298,41 @@ pub fn draw_key(w: &World, i: usize) -> (i32, i32, u32) {
 /// segment harness compares with the game's (animation, cel, facing) - a player / NPC by its animation state (a
 /// script's puppet first for a player), an enemy / hand by its animation index and time
 pub fn actor_cel(w: &World, i: usize) -> Option<(u16, bool, Option<(i32, i32)>)> {
+    actor_track(w, i).map(|(_, frame, flip, attach)| (frame, flip, attach))
+}
+
+/// Resolve the same track as the field renderer, including scene overrides, attack cues,
+/// borrowed poses and the guided player's replacement atlas. Read before presentation delay.
+/// Returns (sheet, selected raw index, facing, cel, horizontal reflection).
+pub fn visible_motion(w: &World, i: usize) -> Option<(i32, i32, u8, u16, bool)> {
+    let actor = w.actor(i)?;
+    let sheet = match &w.ents[i].body {
+        Body::Player(p) if p.candy_def => 45,
+        Body::Player(p) => {
+            let _ = actor_cel(w, i)?;
+            if let Some((sp, raw, frame, flip)) = crate::legacy::art::body_track(w, p) {
+                return Some((sp.index, raw, actor.facing, frame, flip));
+            }
+            actor.sprite?
+        }
+        Body::Enemy(n) if n.volleyball => {
+            let step = w.data.sprite(VOLLEYBALL_SPRITE)?.anim_raw(1)?.steps(3).first()?;
+            return Some((VOLLEYBALL_SPRITE, 1, 3, step.frame, step.flip));
+        }
+        Body::Enemy(n) => n.drawn_sprite.0.or(actor.sprite)?,
+        _ => actor.sprite?,
+    };
+    let (raw, frame, flip, _) = actor_track(w, i)?;
+    // Fallback combat copies use a private lookup key but retain the original atlas.
+    Some((w.data.sprite(sheet)?.index, raw, actor.facing, frame, flip))
+}
+
+fn actor_track(w: &World, i: usize) -> Option<(i32, u16, bool, Option<(i32, i32)>)> {
     let pick = |sp: &crate::content::Sprite, raw: i32, frame: i32, facing: u8| {
         sp.anim_raw(raw).or_else(|| sp.anim_raw(1)).and_then(|an| {
             let st = an.steps(facing);
             st.get((frame.max(0) as usize).min(st.len().saturating_sub(1)))
-                .map(|s| (s.frame, s.flip, s.attach))
+                .map(|s| (an.raw, s.frame, s.flip, s.attach))
         })
     };
     match &w.ents[i].body {
@@ -338,6 +368,16 @@ pub fn actor_cel(w: &World, i: usize) -> Option<(u16, bool, Option<(i32, i32)>)>
                 .or(n.a.sprite)
                 .and_then(|s| w.data.sprite(s))
                 .and_then(|sp| {
+                    // A missing hurt track holds the idle controller. Draw
+                    // the fallback partner's own reaction without changing it.
+                    if raw == 1 && n.ea.rule == w.data.anim.hold
+                        && crate::legacy::combat::casting(w, i)
+                        && crate::scene::scene_anim(w, i).is_none()
+                    {
+                        if let Some(react) = sp.guided_sparring_reaction() {
+                            return pick(sp, react.raw, n.ea.t >> 3, n.a.facing);
+                        }
+                    }
                     if sp.index >= 1000 && crate::legacy::combat::casting(w, i)
                         && crate::scene::scene_anim(w, i).is_none()
                     {
@@ -357,6 +397,7 @@ pub fn actor_cel(w: &World, i: usize) -> Option<(u16, bool, Option<(i32, i32)>)>
                 .and_then(|a| {
                     a.step_index_at(h.a.facing, h.a.anim_t, false).map(|k| {
                         (
+                            a.raw,
                             a.steps(h.a.facing)[k].frame,
                             a.steps(h.a.facing)[k].flip,
                             None,
