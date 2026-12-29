@@ -34,13 +34,13 @@ The audit verifies all 145 table slots and indexes calls with the [native refere
 | 29, 30 | Broadcast message 4 with payload 2n+1 or 2n | Which recipient changes a particular object |
 | 45, 78 | Palette copy to object memory, layer adjustment via 0x62C0 | Intended visual reset and priority |
 | 54, 60, 89 | Queue movement, a wait candidate or a two-actor command | Flight, hit detection and exact destination |
-| 80, 81 | Set or clear character flag mask 2 | Menu eligibility in every scene |
-| 85, 90 | Attach the same controller with default or explicit parameters | Boss behavior and completion |
+| 80, 81 | Set or clear character flag mask 2. The live party changes in areas 65, 263 and 266 are recorded below. | Menu eligibility in every scene |
+| 85, 90 | Attach the same controller with default or explicit parameters. The area 14 encounter ran through victory. | How each parameter affects other opponents |
 | 86, 88 | State bit 1 and a spawned object, or message 16 | HUD behavior and which enemies disappear |
-| 93, 94, 95 | Shared effect queue with offsets, separate actor reaction | Explosion and damage visuals |
+| 93, 94, 95 | Shared effect queue with centered and offset explosions in the area 248 sequence, separate actor reaction | Which damage responses apply to other actors |
 | 96, 99, 100 | Two-actor or coordinate commands | Projectile and impact timing |
 | 97 | Both observed endings return to the title screen | Other callers |
-| 126 | Current form descriptor bit zero | When the form must revert |
+| 126 | Reads the current form descriptor’s low bit. The area 302 sequence changes four base forms and skips the change on transformed arrivals. | Reversion in other contexts |
 
 The three previously unnamed operations have seven prefix sites and six more in the larger graph. The audit checks handlers, static arguments and multiplicity.
 
@@ -103,4 +103,24 @@ Run `python -B -m tests.test_r3_events_probes $image checks/r3ii/probes.json` to
 
 * In area 168 the Vegeta sequence at `0x3D21F0` combines operation 82 with operation 83. His mask changes from `0x41` to `0x69` and form 8 changes to 11, then returns to 8 with flag 77 set. This associates the pair with the transformation lesson. It does not isolate what mask 32 alone permits.
 * In area 287 the enemy starts with one HP instead of 5,210 for an isolated final hit. Piccolo attacks with ordinary controls. The original defeat callback at `0x3E24A0` enters step 8, operation 137 attaches a 140-tick controller, and the screen shows an energy beam from Cell through Piccolo. The probe checks every timer value and the middle frame before confirming step 9. This does not measure a full fight or the other beam call in area 325.
-* In area 246 the three deliveries are staged separately just north of the exit with flag 113, one carried part and any prior installed parts. Crossing south under controller input enters area 253. Each part installs automatically before a dialogue dismissal, and the third sets 93. A different branch picks up a part in area 252, leaves for area 246 and runs into a hit. The cargo breaks, flag 114 clears and combat state returns to 1. A continuous carry from pickup to successful delivery remains unverified.
+* In area 246 the three deliveries are staged separately just north of the exit with flag 113, one carried part and any prior installed parts. Crossing south under controller input enters area 253. Each part installs automatically before a dialogue dismissal, and the third sets 93. A different branch picks up a part in area 252, leaves for area 246 and runs into a hit. The cargo breaks, flag 114 clears and combat state returns to 1. The [continuous controller run](R3_CARRY.md) later completed all three deliveries without a reset after the initial landing.
+
+### Party and encounter controls
+
+Run `python -B -m tests.source_controls_two $image checks/r3ii/controls.json` with a fresh output path. The [test](../tests/source_controls_two.py) starts each branch at the same flight checkpoint after 12,141 frames of play. It sets a temporary field, position, character and level 50. Some branches also set prerequisite flags, roster masks or an initial form. No personal saves or installed campaign files are involved.
+
+Each row below follows an active script record and verifies the resulting field and flags. The audit separately checks that the operations occur in the script. A step can dispatch multiple calls in one frame. A matching cursor alone cannot prove every internal operation, recipient or animation.
+
+| Areas | Observations |
+| --- | --- |
+| 65 | At cursor 4 slot 1 has mask `0x40`. At cursor 5 it has `0x43`. Flag 57 is set by the end. |
+| 263 | With the first five masks staged at `0x43`, the leader changes from slot 0 to 1. Slots 0 and 3 each lose bit 1. Flag 144 is set. |
+| 266 | The transfer to area 17 changes the leader from slot 0 to 3 within cursor 18. Slot 1 loses bit 1. Slot 3 reaches `0x6F`. Flag 129 is set. |
+| 1, 12, 256, 295 | The active scenes arrive in 19, 176, 258 and 293 respectively and set flags 2, 28, 138 and 143. |
+| 10, 54, 126, 215 | The scenes finish in place with flags 8, 23, 39 and 90 respectively. |
+
+In area 14, Gohan starts in combat form 2. The opening event `0x3B959C` leads to a 125 HP opponent. The controller moves toward the enemy and punches for 1,964 frames. No combat state is edited during the fight. At zero HP the enemy starts `0x3B985C`. Dismissing dialogue returns control in area 19 with flags 9 and 10. The earlier beam probe in area 287 remains a separate last-hit check.
+
+In area 248, triggering `0x3DAE70` with flag 124 leads to area 254 and cursor 27. The test samples one effect record after 43 frames and three after 91 frames. The screen digests at offsets 89 and 121 match a centered explosion followed by offset explosions. The script reaches cursor 28 and finishes in area 249 with flags 125 and 126.
+
+The area 302 interaction at `0x3E6620` reached cursor 12 and released all five tested fighters. Slots 0 through 4 showed form changes 2 to 5, 6 to 7, 8 to 11, 18 to 18 and 19 to 20. Starting in 5, 7, 11 or 20 left the form unchanged and shortened the sampled sequence by 160 frames. Using Gohan’s bedroom outfit from the beginning of the game in this late encounter stalled at cursor 11 in a separate artificial setup. The check uses his later combat outfit. This observation does not establish a reachable stall on a normal route.

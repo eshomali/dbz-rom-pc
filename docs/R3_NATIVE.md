@@ -30,6 +30,6 @@ A partial attempt can stop at a game over during fusion. The audit lists unfinis
 
 The only change to the progress ledger is the credits event at frame 16,665. The test checks Gohan's remaining points and the full Future Trunks character record. The Windows launcher and in-game title each load Goku at the West City pad from that credited slot. Both leave the slot unchanged. This controller route complements the staged ending comparisons, which start in the lobby.
 
-The tested Windows game SHA-256 was `b8d34e8aea50f19375e95ae81556d85ad2e92c8c693b0b981591e18d5803d425`. The matching test observer SHA-256 was `f2edafd8ea387451ba7871f0af54c35962868370f10f17f391a2a9ff240d9079`.
+The tested Windows game SHA-256 was `2cd8ed50cebe48ddeb9b13645a8a21c443d60b7e41600dae79e9ba77e56a8f86`. The matching test observer SHA-256 was `fc4ea5c8cc311fa1333d323e180d1604b736536862247fa05b166f2b8516fd5c`.
 
 Recheck with `python -B -m unittest discover -s tests -p "test_r3_native.py"`. Full verification requires the private replay directory, including its input controls, frame streams, save files and carry sidecars.

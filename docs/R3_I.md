@@ -39,9 +39,9 @@ Each of the 75 quest records, 115 task bits and 160 ordered actions is checked a
 | q06 | The egg delivery gives 5 XP plus the adapted side-trip payment. Full returns it early. Direct leaves it for postgame. |
 | q25, q26 and q73 | Conversation, fight reward and escape are distinct. The fight gives 50 XP. Escaping gives no immediate XP. The alternate training catches up at the fruit event. The audit checks the saved escape flag and both XP trajectories. |
 
-The source event for q26 fires at the start of defeat. The exit checks a separate zone. The audit checks five short flights west of sprite 91 against the source collision masks and mounted field, with safe walking strips between landings. This is a geometric alternative. Cartridge input timing and flight endurance remain untested. The Windows escape has its own input and reload test.
+The source event for q26 fires at the start of defeat. The exit checks a separate zone. The audit checks five short flights west of sprite 91 against the source collision masks and mounted field, with safe walking strips between landings. The five-flight line is a geometric check. A separate cartridge test below completes the escape with two flights and no damage. The Windows escape has its own input and reload test.
 
-The earlier dependency report counted an item pickup as an earlier link even when its delivery shared the reward. Comparing the last related receipt on both journeys gives 12 earlier prerequisites and 12 shared confirmations. The shared groups are q03 with q00-02, q11 with q08-10, q19 with q18, q32 with q30-31, q44 with q42-43 and q48 with q47. Both journeys finish all three q21 prerequisites before the crater. The cartridge comparisons below cover two q03 delivery orders. The other shared groups still need equivalent original-control comparisons.
+The earlier dependency report counted an item pickup as an earlier link even when its delivery shared the reward. Comparing the last related receipt on both journeys gives 12 earlier prerequisites and 12 shared confirmations. The shared groups are q03 with q00-02, q11 with q08-10, q19 with q18, q32 with q30-31, q44 with q42-43 and q48 with q47. Both journeys finish all three q21 prerequisites before the crater. Two q03 orders have cold input checks. The staged quest checks below cover both q32 orders. The [other delivery checks](R3_DELIVERY_I.md) cover q11, q19, q44 and q48 in disposable sessions.
 
 ## Source dispatch
 
@@ -78,7 +78,33 @@ Each route begins at power-on. The test presses buttons and inspects the running
 
 In scene 00 the test follows the active scene pointer, four conversation opcodes, the two palette flashes and the three actor dismissals. Sprite 49 loses its normal interaction. Sprites 84 and 78 spawn with interaction already suppressed. All three leave the live roster before field control returns. The camera moves right eight pixels per frame for nine or ten frames depending on the route, then back one pixel per frame for eight frames. On the two forest runs, the island exit activates scene 02. Two 64-frame fades surround the still and the camera stays fixed during that sequence.
 
-These are checks of the original image and these button timings. They do not establish every possible indirect call, a continuous original playthrough or visual matching of the adapted Windows scenes. The 18 other linked scenes have separate staged checks below. Later original hand-ins still lack equivalent cold camera and speaker traces. The separate Windows audit checks all 75 NPC and 208 enemy placements and their visibility conditions. Sixteen use quest flags, 13 before completion and three after.
+These are checks of the original image and these button timings. They do not establish every possible indirect call, a continuous original playthrough or visual matching of the adapted Windows scenes. Together the two cold scenes and the 18 staged scenes below cover all 20 linked IDs. The later hand-ins have staged comparisons. Their camera and speaker traces have no equivalent cold playthrough. The separate Windows audit checks all 75 NPC and 208 enemy placements and their visibility conditions. Sixteen use quest flags, 13 before completion and three after.
+
+## Staged quests and gates
+
+See the [optional quest checks](R3_OPTIONAL_I.md) for the egg delivery, both orders of the room 5 meetings and the flight lesson.
+
+Run the [quest test](../tests/source_quests_one.py) using the same original image and core.
+
+```powershell
+python -B -m tests.source_quests_one $legacyI
+```
+
+The test stages temporary warp triggers from the house approach. The flight and escort routes keep the original task bits, quests, inventory, enemy HP and player stats. Use `--details` only for private inspection.
+
+**q24, q25, q26 and q73.** The first warp lands beside the room 10 exit. From there, only buttons advance the escape. Walking right triggers q24 and the normal entrance to room 11 at (200, 1584). The route walks west of sprite 91 and uses the right shoulder button to fly north twice. Each flight covers 56 pixels in 28 movement frames. The player lands at Y768, walks to Y752 and lands again at Y696. The exit at (376, 592) sets q73 and plays 00 at 103 and a still before arrival in room 12 at (248, 72). The player retains 105 HP and zero XP. Neither q25 nor q26 fires.
+
+A separate branch from the same approach talks to sprite 91 instead. Conversation 67 at 0 sets q25 and the actor changes to its hostile callback. No q26 flag or XP is awarded by talking. This branch stops before defeat.
+
+**Separate q26 combat control.** A fresh copy of the house snapshot uses the [delivery test](R3_DELIVERY_I.md) setup. This control alone stages the player's XP at 500,000 before an ordinary q18 delivery pays 400 XP. Another warp places the fighter beside sprite 91. The conversation again sets only q25. The next attack takes the enemy from 3,000 HP to zero. The test checks q26 on the ninth frame of the attack, before the 3,500 XP reward arrives. A staged re-entry finds the same hostile sprite back at 3,000 HP. Defeating it again leaves the total at 503,900 XP. The re-entry says nothing about whether a player could return here on the normal route.
+
+**q27 to q32.** The test stages short trips within room 12 between pickups, deliveries and the guide. The cartridge keeps the active follower across each trip. The test compares the live conversation selector, speaker, timing, task bits, quest bits, XP and follower state. It plays q27 to q29 in both directions, meeting the guide first on one run and last on the other.
+
+* Sprites 92, 93 and 94 each select a different branch of conversation 04 at the same receiver. Each hand-in pays 500 XP and advances its own selector. The third also starts 04 at 15 through q30. Total payout is 1,500 XP in both orders.
+* Conversation 26 at 0 sets q31. The guide leaves and 00 at 99 starts 66 frames after the initial exchange ends. The parent task advances at the end of the follow-up.
+* After either q30 or q31 alone, the test reloads the room on a temporary fork. Holding down for 40 frames after the zone conversation stops at X528, Y728. Once both are complete and q32 is set, the same input crosses the full barrier to Y759.
+
+These are original interactions with staged travel. They do not establish continuous access from the earlier campaign, normal encounter difficulty or exact presentation on Windows.
 
 ## Staged scene comparisons
 

@@ -53,3 +53,38 @@ class RuntimeChecks(unittest.TestCase):
             r3_runtime._second({"runs": []}, {})
         with self.assertRaises(Invalid):
             r3_runtime._first({"runs": {}}, {}, {})
+
+    def test_reject_partial_story_evidence(self):
+        with self.assertRaises(Invalid):
+            r3_runtime._quests({"runs": {}}, {})
+        with self.assertRaises(Invalid):
+            r3_runtime._optional({"staged": True, "runs": {"egg": []}})
+        with self.assertRaises(Invalid):
+            r3_runtime._controls({"scenes": []}, {})
+
+    def test_cargo_route_cannot_skip_a_crossing_or_grant_an_early_reward(self):
+        rows = []
+
+        def add(area, flags, control):
+            rows.append(dict(frame=len(rows) * 400, area=area, hp=85, leader=0, control=control,
+                             flags=sorted(flags)))
+
+        installed = [0, 1, 113]
+        add(252, installed, 1)
+        for i in range(3):
+            for area in [252, 246, 246, 253]:
+                add(area, installed + [114 + i], 0)
+            installed += [117 + i]
+            if i == 2:
+                installed += [93]
+            for area in ([253, 253, 246, 252] if i < 2 else [253, 253]):
+                add(area, installed, 1)
+        rows[-1]["frame"] = 9136
+        report = dict(mode="single-staged-landing", rows=rows, controller_frames=9136)
+        self.assertEqual(r3_runtime._carry(report), 9136)
+        for index, change in [(7, dict(area=252)), (6, dict(flags=[0, 1, 93, 113, 117])),
+                              (10, dict(frame=1)), (17, dict(hp=84)), (18, dict(control=1))]:
+            edited = list(rows)
+            edited[index] = dict(edited[index], **change)
+            with self.assertRaises(Invalid):
+                r3_runtime._carry(dict(report, rows=edited))
