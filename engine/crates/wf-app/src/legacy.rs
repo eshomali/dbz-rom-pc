@@ -12,6 +12,38 @@ const GOLD: u32 = 0xffffd158;
 const ICE: u32 = 0xff83eaff;
 const PAPER: u32 = 0xfffffcf0;
 
+// Keep the hint beside its objective. Slide it off the actor's head
+// where the same row has enough room, without covering the player.
+fn hint_left(width: i32, size: i32, y: i32, hero: (i32, i32), target: Option<(i32, i32)>) -> i32 {
+    let center = (width - size) / 2;
+    let clear = |x: i32, (u, v): (i32, i32)| {
+        y > v + 7 || y + 16 <= v - 32 || x > u + 11 || x + size + 2 <= u - 11
+    };
+    [center, 4, width - size - 6].into_iter()
+        .find(|&x| clear(x, hero) && target.is_none_or(|at| clear(x, at)))
+        .unwrap_or(center)
+}
+
+fn overlaps_actor(x: i32, y: i32, (u, v): (i32, i32)) -> bool {
+    x + 5 >= u - 11 && x - 5 <= u + 11 && y + 9 >= v - 30 && y - 2 <= v + 7
+}
+
+#[test]
+fn guided_passage_icon_yields_to_the_north_hut_child() {
+    assert!(overlaps_actor(120, 142, (119, 148)));
+    assert!(!overlaps_actor(136, 142, (119, 148)));
+    assert!(!overlaps_actor(120, 108, (119, 148)));
+}
+
+#[test]
+fn guided_passage_hint_clears_wolf() {
+    let size = text_width("S+X  Go  Passage 313") + 14;
+    let hero = (119, 131);
+    assert_eq!(hint_left(240, size, 44, hero, Some((151, 76))), 4);
+    assert_eq!(hint_left(240, size, 44, hero, None), (240 - size) / 2);
+    assert_eq!(hint_left(320, size, 44, hero, Some((112, 76))), 320 - size - 6);
+}
+
 pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf_content::Packs, vx: i32, vy: i32) {
     let (fb, w, h) = (&mut renderer.fb[..], renderer.w, renderer.h);
     let (width, height) = (w as i32, h as i32);
@@ -343,6 +375,11 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
         }
         if x < 0 || x >= width || y < 0 || y >= height { continue; }
         let y = (y - 14).max(3);
+        // Nearby travel prompts above take precedence. A distant icon can
+        // share a tile with a resident, who must stay in the foreground.
+        if info.at.is_some_and(|(tx, ty)| overlaps_actor(x, y, (tx + 7 - vx, ty + 4 - vy))) {
+            continue;
+        }
         block(fb, x - 5, y - 2, 11, 12, INK);
         block(fb, x - 4, y - 1, 9, 10, color);
         block(fb, x - 2, y + 1, 5, 8, INK);
@@ -372,7 +409,15 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
     let mut bearing = String::new();
     if let Some((tx, ty)) = info.at {
         let (x, y) = (tx + 7 - vx, ty + 4 - vy);
-        let npc = info.goal.is_some_and(|g| g.icon != 0);
+        // Some restored NPCs replace an empty base marker. Match install.rs
+        // so their bodies get an overhead pointer instead of a diamond.
+        let npc = info.goal.is_some_and(|g| {
+            if world.data.sprite(legacy::art::FIRST_PLAYER).is_some() {
+                legacy::art::icon(g, world.data.sprite(1254).is_some(), world.data.sprite(1000).is_some()) != 0
+            } else {
+                g.icon != 0
+            }
+        });
         let up = if npc { 36 } else { 12 };
         if x >= 5 && x < width - 5 && y >= up && y < height {
             let tip = y - up + ((world.frame / 16) % 2) as i32;
@@ -427,7 +472,8 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
     if let Some((hint, color)) = door {
         let y = if top == 28 { top + 16 } else { top - 16 };
         let size = (text_width(&hint) + 14).min(228);
-        let left = (width - size) / 2;
+        let target = info.at.map(|(tx, ty)| (tx + 7 - vx, ty + 4 - vy));
+        let left = hint_left(width, size, y, (hx, hy), target);
         frame(fb, left, y, size, 14, color);
         text(fb, left + 7, y + 4, &hint, color);
     }

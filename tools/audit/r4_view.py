@@ -145,12 +145,18 @@ const list=[]
 function add(t,label,row,ref){
  const tags=[t], present=row.draws||[]
  const names=row.game==='III'?(row.forms||[]).map(id=>D.native.forms[id]?.name):[]
+ if(D.pixels && row.image){
+  const evidence=D.pixels.samples[row.image]||{}
+  if(!Object.keys(evidence).length)tags.push('No gameplay sample')
+  if(Object.keys(row.animations||{}).some(a=>!evidence[a]))tags.push('Unsampled motions')
+ }
  if(row.image&&!present.length)tags.push('Unseen')
  if(row.shared?.length)tags.push('Shared')
  if(row.blanks?.length)tags.push('Invisible cels')
  if(row.adapted&&Object.keys(row.adapted).length)tags.push('Adapted')
  list.push({label,row,ref,tags,search:(label+JSON.stringify([row.uses,ref,present,row.forms,row.state,names])).toLowerCase()})
 }
+if(D.pixels)for(const label of ['No gameplay sample','Unsampled motions'])$('kind').add(new Option(label))
 for(const s of Object.values(D.sheets)){
  const ref=s.game=='III'?D.native.sheets[s.sheet]:D.cast[s.game][s.actor]
  add(s.game=='III'?'Native':s.pack=='legacy-art'?'Era art':'Fallback',s.game+' / '+s.sheet+' · '+s.name,s,ref)
@@ -163,7 +169,8 @@ function filter(){
  const q=$('query').value.trim().toLowerCase(),game=$('game').value,kind=$('kind').value,p=$('pick')
  p.replaceChildren()
  list.forEach((r,i)=>{if((!game||r.row.game==game)&&(!kind||r.tags.includes(kind))&&r.search.includes(q))p.add(new Option(r.label,i))})
- text('count',p.length+' results');p.selectedIndex=0;show()
+ const exact=[...p.options].find(o=>String(list[o.value].row.sheet)===q)
+ text('count',p.length+' results');p.selectedIndex=exact?.index??0;show()
 }
 function pause(){clearInterval(timer);timer=0;text('play','Play')}
 function scene(){
@@ -200,12 +207,30 @@ function show(){
  $('controls').hidden=!r.frames;$('controls').style.display=r.frames?'flex':'none'
  if(r.uses)detail(info,'Expected stage bindings · '+r.uses.length,r.uses.map(u=>D.bindings.find(b=>u.goal===b.goal&&u.stage===b.stage)))
  if(r.image)detail(info,'Observed draw calls · '+draws.length,draws)
+ const matches=D.pixels?.roles?.matched.filter(m=>m.shot.sheet===r.sheet)||[]
+ if(matches.length){
+  const block=document.createElement('details'),head=document.createElement('summary')
+  head.textContent='Room, body and role matches · '+matches.length
+  block.append(head)
+  for(const m of matches){
+   const a=document.createElement('a')
+   a.href=m.shot.src;a.target='_blank';a.rel='noopener';a.style.color='#8bd4c3'
+   a.textContent=m.goal+' / '+m.stage+' · '+m.mode+' · '+m.role+' · frame '+m.shot.tick
+   block.append(a,document.createElement('br'))
+  }
+  info.append(block)
+ }
  if(ref)detail(info,'Source record · '+ref.placements.length+' placements',ref,!r.image)
  if(r.frames)detail(info,'Frame provenance, borrowed poses and anchors',{adapted:r.adapted,source_form:r.source_form,portrait:r.portrait,
    blanks:r.blanks,unused:r.unused,animations:r.animations,frames:r.frames})
  if(!r.image)return
  if(!r.frames)detail(info,'Portrait assignments',r)
- for(const [key,track] of Object.entries(r.animations||{}))$('action').add(new Option(track.raw_index+' · '+key,key))
+ for(const [key,track] of Object.entries(r.animations||{})){
+  const sample=D.pixels?.samples[r.image]?.[key]
+  if($('kind').value==='Unsampled motions' && sample)continue
+  const count=D.pixels?(sample?' · '+sample.seen+'/'+sample.total+' seen':' · no sample'):''
+  $('action').add(new Option(track.raw_index+' · '+key+count,key))
+ }
  if(r.frames)$('action').add(new Option('All cels','*'))
  const img=new Image();image=img
  img.onload=()=>{if(img===image){if(r.frames)prepare();else{$('viewer').append(img);review();scene()}}}

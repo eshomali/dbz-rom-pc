@@ -40,6 +40,16 @@ class FramebufferTests(unittest.TestCase):
             with self.assertRaises(Invalid):
                 proof.check_sample(dict(self.cel, **changes), 32)
 
+    def test_roles_reject_other_rooms_modes_and_staged_poses(self):
+        draw = dict(role="marker", probe=False, era=True, room=27, sheet=5, goal="east", stage=1)
+        self.sheet["draws"] = [draw, dict(draw, room=28, goal="north"), dict(draw, era=False),
+                               dict(draw, probe=True, goal="staged")]
+        report = proof.roles(self.data, {("installed", 27, 5, "actor"): self.cel,
+                                         ("installed", 28, 5, "enemy"): self.cel})
+        self.assertEqual(len(report["matched"]), 1)
+        self.assertEqual(report["matched"][0]["goal"], "east")
+        self.assertEqual(len(report["missing"]), 2)
+
     def test_both_route_modes_required_for_combat_evidence(self):
         b = dict(goal="quest", combat=True, installed=5, observed={"installed": ["opponent"], "fallback": []})
         self.data.update(pixels={"samples": {}}, native={"props": []}, bindings=[b])

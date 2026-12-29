@@ -304,6 +304,15 @@ pub struct BannerView {
     /// The area name (string table text, e.g. "Southwest Forest").
     pub text: String,
     pub t: u32,
+    /// Guided campaign only. Keep the strip clear of both actors and the objective.
+    pub guided: Option<BannerFocus>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BannerFocus {
+    /// World positions of the player and current objective, in pixels.
+    pub hero: (i32, i32),
+    pub target: Option<(i32, i32)>,
 }
 
 /// An open dialogue box (`ui/dialog.json`): the renderer word-wraps `text` with the game's line fitter, pages it

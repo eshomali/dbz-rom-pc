@@ -319,6 +319,7 @@ def main():
     parser.add_argument("one", type=Path)
     parser.add_argument("two", type=Path)
     parser.add_argument("--require-routes", action="store_true", help="Require all guided draws in both modes")
+    parser.add_argument("--require-rooms", action="store_true", help="Require a framebuffer match by room, sheet and role in both modes")
     parser.add_argument("--content", type=Path, default=ROOT/"userdata/content")
     parser.add_argument("--out", type=Path, default=ROOT/"checks/r4/inventory")
     parser.add_argument("--log", type=Path, action="append", default=[])
@@ -334,6 +335,8 @@ def main():
         out = private(args.out)
         logs = [("installed", p) for p in args.log] + [("fallback", p) for p in args.fallback_log]
         data = inventory(args.one, args.two, args.content, logs, args.script_log)
+        require(not args.require_rooms or (args.pixels and args.require_routes),
+                "Use --require-rooms with --require-routes and --pixels")
         require(bool(args.pixels) == bool(args.atlas), "Use --pixels and --atlas together")
         if args.pixels:
             from . import r4_pixels
@@ -355,6 +358,10 @@ def main():
             print(mode, "confirmed", coverage["confirmed"], "missing", missing)
         if args.require_routes:
             require(all(not overview["coverage"][mode]["missing"] for mode in MODES), "Missing guided draws")
+        if args.require_rooms:
+            rooms = data["pixels"]["roles"]
+            require(not rooms["missing"] and all(rooms["coverage"].get(mode) == overview["coverage"][mode]["confirmed"]
+                    for mode in MODES), "Missing visual evidence for guided rooms")
     except (Invalid, KeyError, OSError, ValueError, IndexError) as ex:
         parser.error(str(ex))
 

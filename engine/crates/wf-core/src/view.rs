@@ -972,10 +972,18 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
         .filter(|b| b.1 <= 238)
         .filter(|_| !crate::vram::owner_suspended(w, crate::vram::Owner::Banner))
     {
-        out.banner = Some(wf_view::BannerView {
-            text: text.clone(),
-            t: *t,
-        });
+        // Outings draw their own footer and use the stock title placement.
+        let guided = crate::legacy::hud(w).filter(|h| !crate::legacy::optional::is_field(h.room));
+        if guided.as_ref().is_none_or(|h| {
+            matches!(h.panel, crate::legacy::Panel::Closed | crate::legacy::Panel::Fade(_))
+                && crate::legacy::travel::reading(w, h).is_none()
+        }) {
+            out.banner = Some(wf_view::BannerView {
+                text: text.clone(),
+                t: *t,
+                guided: guided.map(|h| wf_view::BannerFocus { hero: h.hero, target: h.at }),
+            });
+        }
     }
     // the draw order: the world-list objects by (layer, depth) - the actors and the field's props (each prop its own
     // object, `fieldview::prop_keys`); at an equal key a prop is behind

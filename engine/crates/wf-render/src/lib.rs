@@ -668,7 +668,9 @@ impl Renderer {
                         // (a layout's banner in the upper half anchors to the top edge instead)
                         let by = u.layout.banner_y;
                         let y = if by < GBA_H / 2 { by } else { h as i32 - (GBA_H - by) };
-                        screen.push((banner::PRIORITY, ox, y, banner::W, banner::H, px));
+                        if let Some(y) = banner::position(bv, y, ox, h as i32, vx, vy) {
+                            screen.push((banner::PRIORITY, ox, y, banner::W, banner::H, px));
+                        }
                     }
                 }
             }

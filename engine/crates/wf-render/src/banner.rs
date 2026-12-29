@@ -15,6 +15,37 @@ pub const PRIORITY: u8 = 0;
 /// Visible frames (timer 240, decremented before every draw, removed at 0).
 pub const FRAMES: u32 = 239;
 
+/// Keep the stock anchor outside guided fields. Inside them, use the same
+/// HUD, objective and travel-hint lanes as wf-app's Legacy overlay.
+pub(super) fn position(b: &wf_view::BannerView, y: i32, x: i32, h: i32, vx: i32, vy: i32) -> Option<i32> {
+    let Some(focus) = b.guided else { return Some(y) };
+    let hero = (focus.hero.0 + 7 - vx, focus.hero.1 + 3 - vy);
+    let target = focus.target.map(|(u, v)| (u + 7 - vx, v + 4 - vy));
+    let (start, end, anchor) = if hero.1 > h - 31 { (60, h, 60) } else { (28, h - 34, h - 50) };
+    let clear = |row: i32, (ax, ay): (i32, i32), above: i32| {
+        ax + 18 < x || ax - 18 >= x + W as i32 || row > ay + 7 || row + H as i32 <= ay - above
+    };
+    let safe = |&row: &i32| {
+        row >= start && row + H as i32 <= end && clear(row, hero, 32)
+            && target.is_none_or(|at| clear(row, at, 36))
+    };
+    // Keep the title stationary where possible. If no full lane is
+    // available, leave the actors visible and let the banner timer run.
+    [y, anchor, start, end - H as i32].into_iter().chain(start..end).find(safe)
+}
+
+#[test]
+fn guided_banner_avoids_actors_and_hud() {
+    let mut b = wf_view::BannerView::default();
+    assert_eq!(position(&b, Y, 0, 160, 0, 0), Some(Y));
+    b.guided = Some(wf_view::BannerFocus { hero: (160, 128), target: Some((112, 144)) });
+    assert_eq!(position(&b, Y, 0, 160, 0, 0), Some(60)); // North Hut
+    assert_eq!(position(&b, Y, 0, 160, 0, 56), Some(110)); // scrolled
+    assert_eq!(position(&b, 208, 40, 240, 0, 0), Some(190)); // wide
+    assert_eq!(position(&b, 60, 0, 160, 0, 0), Some(60)); // safe custom anchor
+    assert_eq!(position(&b, Y, 0, 64, 0, 0), None); // no room
+}
+
 pub struct Banner {
     bg: Indexed,
     font: Font,
