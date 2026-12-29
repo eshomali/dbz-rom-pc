@@ -152,6 +152,8 @@ impl TextData {
 #[derive(Clone, Debug)]
 pub enum Arg<'a> {
     I(i32),
+    /// Wallets can exceed the range of the signed script integers.
+    U(u32),
     S(&'a [u16]),
 }
 
@@ -192,12 +194,11 @@ pub fn sprintf(fmt: &[u16], args: &[Arg]) -> Vec<u16> {
         match k {
             0 => break,
             0x64 => {
-                let v = match next() {
-                    Some(Arg::I(v)) => v,
-                    _ => 0,
+                let (neg, mut u) = match next() {
+                    Some(Arg::I(v)) => (v < 0, v.unsigned_abs()),
+                    Some(Arg::U(v)) => (false, v),
+                    _ => (false, 0),
                 };
-                let neg = v < 0;
-                let mut u = v.unsigned_abs();
                 let mut digits = Vec::new();
                 loop {
                     digits.push(b'0' as u16 + (u % 10) as u16);

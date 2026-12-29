@@ -234,10 +234,10 @@ impl Story {
         if i >= self.supplies.len() {
             self.supplies.resize(i + 1, 0);
         }
-        self.supplies[i] = (self.supplies[i] as i32 + n).clamp(0, SUPPLY_MAX as i32) as u8;
+        self.supplies[i] = i32::from(self.supplies[i]).saturating_add(n).clamp(0, SUPPLY_MAX as i32) as u8;
     }
     pub fn add_zenie(&mut self, n: i64) {
-        self.zenie = (self.zenie as i64 + n).clamp(0, ZENIE_MAX as i64) as u32;
+        self.zenie = i64::from(self.zenie).saturating_add(n).clamp(0, ZENIE_MAX as i64) as u32;
     }
     /// copies owned (unequipped) + equipped by any character
     pub fn equipment_count(&self, id: i32) -> i32 {

@@ -221,6 +221,15 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     }
     let field = Arc::make_mut(data.field.as_mut().ok_or("Missing field")?);
     let menu = Arc::make_mut(data.menu.as_mut().ok_or("Missing menus")?);
+    for (id, slot) in [(gear::GLOVES, "hands"), (gear::TABI, "feet")] {
+        let item = data.equipment.iter_mut().find(|e| e.id == id && e.slot == slot)
+            .ok_or("Missing training gear")?;
+        let entry = menu.items.equipment.get_mut(id as usize).ok_or("Missing training gear menu")?;
+        // As for the starter outfit, a guided handoff may change the wearer
+        // to a new recruit. Keep the menu and the combat definition in sync.
+        item.level = 1;
+        entry.level = 1;
+    }
     let strings = &mut menu.text.strings;
     let chapter = strings.len() as i32;
     for label in CHAPTERS {

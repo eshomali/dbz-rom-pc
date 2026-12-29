@@ -1,5 +1,6 @@
 //! Private-content integration checks. Start from a real III slot, then
 //! exercise individual native events. These are not a timed longplay.
+mod economy;
 mod exhibits;
 mod gates;
 mod identity;

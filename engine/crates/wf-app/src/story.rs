@@ -21,6 +21,7 @@ use wf_core::session::Session;
 use wf_core::world::{World, MAX_PLAYERS};
 use wf_view::{Buttons, RenderView, Sim, SimEvent};
 
+mod economy;
 mod exhibits;
 
 /// the GBA's load lengths per destination area (display frames without a logic frame; measured)
@@ -217,6 +218,9 @@ impl StorySim {
         }
         if packs.packs.iter().any(|p| p.info.id == wf_core::legacy::ID) {
             exhibits::restore(packs, &mut files)?;
+        }
+        if let Some(m) = &session.data.menu {
+            economy::restore(packs, &m.inv.script, &mut files);
         }
         if packs.packs.iter().any(|p| p.info.id == wf_core::samples::ID) {
             for (id, line) in wf_core::samples::LINES {

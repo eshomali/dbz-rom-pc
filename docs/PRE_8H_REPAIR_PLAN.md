@@ -106,6 +106,8 @@ Use [encounter evidence](../tools/audit/encounters.py), [combat tactics](../engi
 
 ### R6 · Balance progression, equipment and the economy
 
+**In progress.** [Windows results and reproduction](R6.md) include opening controls, the no-rest route and optional training gear. The [Journal](R6_JOURNAL.md) and [Other World](R6_TRAINING.md) checks separate earned play from staged boundary cases. A human first attempt remains open.
+
 Re-run [balance measurements](../tools/audit/balance.py) for every tuning batch. The 8G baseline covers 332 visits and 128 rounds. It uses free rests and replays successful timings. The extra Journal branch restores its snapshot, so the existing curves exclude those bonuses.
 
 | Warning from the current runs | Change and confirmation |

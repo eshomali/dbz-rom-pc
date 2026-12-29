@@ -146,22 +146,22 @@ def training(t):
     duel(t)
 
 
+def approach_gate(r):
+    if r["running"]:
+        return "A,N4"
+    x, y = r["player"][:2]
+    if y > 137:
+        return "U"
+    if y < 128:
+        return "D"
+    if abs(x - 256) > 4:
+        return "R" if x < 256 else "L"
+    return "U" if y > 130 or r["player"][5] != 1 else "A,N4"
+
+
 def gate(t):
     check(t.state["player"][6] == 65 and 10 in t.state["flags"], "Unqualified for the gate")
-
-    def approach(r):
-        if r["running"]:
-            return "A,N4"
-        x, y = r["player"][:2]
-        if y > 137:
-            return "U"
-        if y < 128:
-            return "D"
-        if abs(x - 256) > 4:
-            return "R" if x < 256 else "L"
-        return "U" if y > 130 or r["player"][5] != 1 else "A,N4"
-
-    until(t, "open Goku's level 65 gate", lambda r: 157 in r["flags"] and free(r), 1600, approach)
+    until(t, "open Goku's level 65 gate", lambda r: 157 in r["flags"] and free(r), 1600, approach_gate)
     room(t, 16, "U")
 
 

@@ -21,6 +21,7 @@ use super::kit::{self, Button, Container, Cursor, Widget, BTN_A, BTN_B, BTN_DOWN
 use super::text::{decode_escaped, Arg, Canvas, Pen, TextData};
 use super::{Action, MenuData, Page, Transition};
 use crate::scene::ShopItem;
+use crate::story::{Story, EQUIPMENT_MAX, SUPPLY_MAX, ZENIE_MAX};
 use crate::world::World;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -388,13 +389,184 @@ fn eff_with(w: &World, cs: &crate::story::CharState, slot: Option<(usize, i32)>)
 /// unequipped copies of an equipment item (`0x080043EE`): entries without a wearer mark (the story's list holds
 /// every copy; the marks come from the characters' slots, `equip::marks`)
 pub fn owned_free(w: &World, item: i32) -> i32 {
-    let m = super::equip::marks(w);
-    w.story
-        .equipment
+    free_indices(&w.story, item).count() as i32
+}
+
+fn free_indices(story: &Story, item: i32) -> impl Iterator<Item = usize> + '_ {
+    let marks = super::equip::wearers(story);
+    story.equipment
         .iter()
         .enumerate()
-        .filter(|&(k, &e)| e == item && m.get(k).copied().unwrap_or(0) == 0)
-        .count() as i32
+        .filter_map(move |(k, &id)| (id == item && marks[k] == 0).then_some(k))
+}
+
+fn resale(price: i32, percent: i32) -> Option<i32> {
+    match price {
+        0 => None,
+        p if p < 0 => p.checked_neg(),
+        p if percent >= 0 => i32::try_from(i64::from(p) * i64::from(percent) / 100).ok(),
+        _ => None,
+    }
+}
+
+/// Recheck the whole order at confirmation. A stale menu must never grant
+/// money for a missing copy or charge for items the player cannot keep.
+fn allowed(s: &Story, items: &ItemsUi, e: &ShopItem, sell: bool, count: i32) -> bool {
+    if count <= 0 || e.price < 0 || e.item < 0 || ((sell || e.flag != 0) && count > e.flag)
+        || items.get(e.category, e.item).is_none()
+    {
+        return false;
+    }
+    let total = i64::from(e.price) * i64::from(count);
+    let funds = if sell { ZENIE_MAX - s.zenie } else { s.zenie };
+    if total > i64::from(funds) {
+        return false;
+    }
+    match e.category {
+        0 => {
+            let owned = s.supply(e.item);
+            if sell { count <= owned } else { count <= i32::from(SUPPLY_MAX) - owned }
+        }
+        1 if !super::equip::NONE_ITEM.contains(&e.item) => {
+            if sell {
+                count as usize <= free_indices(s, e.item).count()
+            } else {
+                count as usize <= EQUIPMENT_MAX.saturating_sub(s.equipment.len())
+            }
+        }
+        _ => false,
+    }
+}
+
+fn trade(s: &mut Story, items: &ItemsUi, e: &mut ShopItem, sell: bool, count: i32) -> bool {
+    if !allowed(s, items, e, sell, count) {
+        return false;
+    }
+    let total = i64::from(e.price) * i64::from(count);
+    s.add_zenie(if sell { total } else { -total });
+    if e.category == 0 {
+        s.add_supply(e.item, if sell { -count } else { count });
+    } else if sell {
+        let sold: Vec<_> = free_indices(s, e.item).take(count as usize).collect();
+        for k in sold.into_iter().rev() {
+            s.equipment.remove(k);
+        }
+        s.reclaim_gear();
+    } else {
+        for _ in 0..count {
+            s.add_equipment(e.item);
+        }
+    }
+    if e.flag != 0 {
+        e.flag -= count;
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn items() -> ItemsUi {
+        ItemsUi {
+            supplies: vec![ItemUi::default(); 2],
+            equipment: vec![ItemUi::default(); 4],
+            ..Default::default()
+        }
+    }
+
+    fn reject(s: &mut Story, e: &mut ShopItem, sell: bool, count: i32) {
+        let before = (s.clone(), e.clone());
+        assert!(!trade(s, &items(), e, sell, count));
+        assert_eq!((&*s, &*e), (&before.0, &before.1));
+    }
+
+    #[test]
+    fn whole_order_must_fit_cash_stock_and_bag() {
+        let mut s = Story::default();
+        let mut e = ShopItem { category: 0, item: 1, price: 100, flag: 2 };
+        s.zenie = 199;
+        reject(&mut s, &mut e, false, 2);
+        s.zenie = 300;
+        reject(&mut s, &mut e, false, 3);
+        s.add_supply(1, 254);
+        reject(&mut s, &mut e, false, 2);
+        assert!(trade(&mut s, &items(), &mut e, false, 1));
+        assert_eq!((s.supply(1), s.zenie, e.flag), (255, 200, 1));
+        reject(&mut s, &mut e, false, 1);
+        e.category = 1;
+        e.flag = 0;
+        s.equipment.resize(EQUIPMENT_MAX - 1, 2);
+        reject(&mut s, &mut e, false, 2);
+        assert!(trade(&mut s, &items(), &mut e, false, 1));
+        assert_eq!((s.equipment_count(1), s.zenie, e.flag), (1, 100, 0));
+        reject(&mut s, &mut e, false, 1);
+    }
+
+    #[test]
+    fn sale_protects_equipped_copies_and_recovers_stored_gear() {
+        let mut s = Story::default();
+        s.progress.0 = Some(Box::default());
+        s.chars[0].equip[0] = 1;
+        s.equipment.extend([1, 2, 1, 1]);
+        s.equipment.resize(EQUIPMENT_MAX, 2);
+        s.add_equipment(3);
+        let mut e = ShopItem { category: 1, item: 1, price: 50, flag: 3 };
+        reject(&mut s, &mut e, true, 3);
+        assert!(trade(&mut s, &items(), &mut e, true, 2));
+        assert_eq!((s.zenie, e.flag), (100, 1));
+        assert_eq!((s.equipment_count(1), s.equipment[0], s.chars[0].equip[0]), (1, 1, 1));
+        assert_eq!(s.equipment.last(), Some(&3));
+        assert!(s.ledger().unwrap().storage.is_empty());
+        reject(&mut s, &mut e, true, 1);
+    }
+
+    #[test]
+    fn sale_checks_balance_and_stock_at_confirmation() {
+        let mut s = Story::default();
+        s.zenie = ZENIE_MAX - 100;
+        s.add_supply(1, 2);
+        let mut e = ShopItem { category: 0, item: 1, price: 50, flag: 4 };
+        reject(&mut s, &mut e, true, 3);
+        s.zenie += 1;
+        reject(&mut s, &mut e, true, 2);
+        s.zenie -= 1;
+        assert!(trade(&mut s, &items(), &mut e, true, 2));
+        assert_eq!((s.zenie, s.supply(1), e.flag), (ZENIE_MAX, 0, 2));
+        s.add_supply(1, 1);
+        reject(&mut s, &mut e, true, 1);
+        s.zenie = 0;
+        reject(&mut s, &mut e, true, 2);
+    }
+
+    #[test]
+    fn malformed_orders_and_extreme_values_do_not_wrap() {
+        assert_eq!(resale(0, 50), None);
+        assert_eq!(resale(101, 50), Some(50));
+        assert_eq!(resale(-101, 50), Some(101));
+        assert_eq!(resale(i32::MIN, 50), None);
+        assert_eq!(resale(i32::MAX, 100), Some(i32::MAX));
+        assert_eq!(resale(i32::MAX, 200), None);
+        let mut s = Story::default();
+        s.add_zenie(1);
+        s.add_zenie(i64::MAX);
+        s.add_supply(1, 1);
+        s.add_supply(1, i32::MAX);
+        assert_eq!((s.zenie, s.supply(1)), (ZENIE_MAX, 255));
+        let fmt: Vec<_> = "%d %03d".encode_utf16().collect();
+        let out = super::super::text::sprintf(&fmt, &[Arg::U(s.zenie), Arg::I(-1)]);
+        assert_eq!(String::from_utf16(&out).unwrap(), "4294967295 0-1");
+        s.add_zenie(i64::MIN);
+        s.add_supply(1, i32::MIN);
+        assert_eq!((s.zenie, s.supply(1)), (0, 0));
+        for (category, item, price, count) in [
+            (1, 0, 0, 1), (0, 1, -1, 1), (2, 0, 0, 1), (0, 99, 0, 1),
+            (0, -1, 0, 1), (0, 1, 0, 0), (0, 1, 0, -1),
+        ] {
+            let mut e = ShopItem { category, item, price, flag: 0 };
+            reject(&mut s, &mut e, false, count);
+        }
+    }
 }
 
 impl Shop {
@@ -410,37 +582,29 @@ impl Shop {
                 .as_ref()
                 .map(|m| m.items.clone())
                 .unwrap_or_default();
-            let price = |p: i32| {
-                if p < 0 {
-                    -p
-                } else {
-                    p.wrapping_mul(percent) / 100
-                }
-            };
             // the game's 0x53 supply defs / 0xA2 equipment defs; a mod's new ones (higher ids) after them
             for i in 0..d.supplies.len().max(0x53) {
                 let p = d.supplies.get(i).map(|x| x.price).unwrap_or(0);
                 let n = w.story.supplies.get(i).copied().unwrap_or(0) as i32;
-                if p != 0 && n != 0 {
+                let Some(price) = resale(p, percent) else { continue };
+                if n != 0 {
                     list.push(ShopItem {
                         category: 0,
                         item: i as i32,
-                        price: price(p),
+                        price,
                         flag: n & 0xFF,
                     });
                 }
             }
             for i in 0..d.equipment.len().max(0xA2) {
                 let p = d.equipment.get(i).map(|x| x.price).unwrap_or(0);
-                if p == 0 {
-                    continue;
-                }
+                let Some(price) = resale(p, percent) else { continue };
                 let n = owned_free(w, i as i32);
                 if n != 0 {
                     list.push(ShopItem {
                         category: 1,
                         item: i as i32,
-                        price: price(p),
+                        price,
                         flag: n & 0xFF,
                     });
                 }
@@ -504,61 +668,17 @@ impl Shop {
     fn event(&mut self, w: &mut World, code: i32) -> Option<Action> {
         match code {
             0 => {
-                if self.list.is_empty() {
+                let k = self.sel as usize;
+                let Some(e) = self.list.get_mut(k) else { return None };
+                let Some(d) = &w.data.menu else { return None };
+                let limited = e.flag != 0;
+                if !trade(&mut w.story, &d.items, e, self.sell, self.count) {
+                    w.sfx(SFX_NO, 64);
                     return None;
                 }
-                let k = self.sel.max(0) as usize;
-                let e = self.list[k].clone();
-                if !self.sell {
-                    if (w.story.zenie as i64) < e.price as i64 {
-                        w.sfx(SFX_NO, 64);
-                        return None;
-                    }
-                    w.story.zenie =
-                        (w.story.zenie as i64 - (e.price as i64 * self.count as i64)) as u32;
-                    if e.category == 0 {
-                        if let Some(n) = w.story.supplies.get_mut(e.item.max(0) as usize) {
-                            *n = (*n as i32 + self.count).min(255) as u8;
-                        }
-                    } else {
-                        for _ in 0..self.count {
-                            if w.story.equipment.len() < crate::story::EQUIPMENT_MAX {
-                                w.story.equipment.push(e.item);
-                            }
-                        }
-                    }
-                    if e.flag != 0 {
-                        let left = (e.flag - self.count) & 0xFF;
-                        self.list[k].flag = left;
-                        if left == 0 {
-                            self.remove_entry(k);
-                        }
-                    }
-                } else {
-                    w.story.zenie =
-                        (w.story.zenie as i64 + e.price as i64 * self.count as i64) as u32;
-                    if e.category == 0 {
-                        if let Some(n) = w.story.supplies.get_mut(e.item.max(0) as usize) {
-                            *n = (*n as i32 - self.count) as u8;
-                        }
-                    } else {
-                        for _ in 0..self.count {
-                            // the first unequipped copy (take_equipment 0x08004468 skips marked entries)
-                            let m = super::equip::marks(w);
-                            if let Some(p) =
-                                w.story.equipment.iter().enumerate().position(|(k, &x)| {
-                                    x == e.item && m.get(k).copied().unwrap_or(0) == 0
-                                })
-                            {
-                                w.story.equipment.remove(p);
-                            }
-                        }
-                    }
-                    let left = (e.flag - self.count) & 0xFF;
-                    self.list[k].flag = left;
-                    if left == 0 {
-                        self.remove_entry(k);
-                    }
+                if limited && e.flag == 0 {
+                    self.remove_entry(k);
+                    self.update_preview(w);
                 }
                 self.count = 1;
                 self.c.drawn = false;
@@ -605,14 +725,9 @@ impl Shop {
             }
         }
         if p & crate::input::RIGHT != 0 {
-            let ok = match self.list.get(self.sel.max(0) as usize) {
-                Some(e) if self.sell => self.count < e.flag,
-                Some(e) => {
-                    (w.story.zenie as i64) >= e.price as i64 * (self.count as i64 + 1)
-                        && (e.flag == 0 || self.count < e.flag)
-                }
-                None => false,
-            };
+            let ok = self.list.get(self.sel as usize).zip(w.data.menu.as_ref()).is_some_and(|(e, d)| {
+                allowed(&w.story, &d.items, e, self.sell, self.count.saturating_add(1))
+            });
             if ok {
                 self.count += 1;
                 w.sfx(super::SFX_CURSOR, 64);
@@ -683,7 +798,8 @@ impl Shop {
                 2
             };
             if !it.icon.is_empty() {
-                cv.image(&it.icon, 0, 16, 16, 0x25 - 8, row * 16 + 0x17 - 8);
+                let (iw, ih) = if e.category == 0 { d.inv.row_size(e.item as usize) } else { (16, 16) };
+                cv.image(&it.icon, 0, iw, ih, 0x25 - i32::from(iw / 2), row * 16 + 0x17 - i32::from(ih / 2));
             }
             let y = row * 16 + 0x19;
             p.x = 0xD4;
@@ -760,7 +876,7 @@ impl Shop {
         p.align = 2;
         p.x = 0xE0;
         p.y = 0x91;
-        cv.textf(t, &mut p, t.s(153), &[Arg::I(self.zenie as i32)]);
+        cv.textf(t, &mut p, t.s(153), &[Arg::U(self.zenie)]);
         self.c.draw(t, &mut cv);
         super::surface_view(cv)
     }

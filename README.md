@@ -46,6 +46,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R5** — [Combat and retry results](docs/R5.md) cover all 64 guided rounds and 56 native combat windows. [Visible hit and guard cues](docs/R5_IMPACTS.md) help show where attacks land. Reimport the [optional artwork](docs/PHASE_8B.md#install-and-inspect) for No. 16 and [field encounters](docs/R5_FIELDS.md). Hold the left shoulder while moving to avoid starting a new encounter.
 
+**R6** — After Gregory, open Flight with **Backspace** and choose **Gear**. Gloves add strength and tabi add speed. Both improve defense. The first piece is free and the other costs 100 Z once the Legacy II city shop opens. See [balance checks](docs/R6.md), [Journal rewards](docs/R6_JOURNAL.md) and [level 65 recovery](docs/R6_TRAINING.md).
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

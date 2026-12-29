@@ -443,7 +443,7 @@ impl Status {
             (0x4F, 42, vec![Arg::I(r.ep), Arg::I(r.max_ep)]),
             (0x5B, 43, vec![Arg::I(r.xp as i32)]),
             (0x67, 44, vec![Arg::I(next_level_xp(w, r))]),
-            (0x73, 45, vec![Arg::I(w.story.zenie as i32)]),
+            (0x73, 45, vec![Arg::U(w.story.zenie)]),
             (0x7F, 46, {
                 // frames / 3600 = minutes (0x080530C8), then hours / minutes (0x080530F4)
                 let m = (self.time / 3600) as i32;

@@ -76,6 +76,16 @@ pub struct ItemEffect {
 }
 
 impl InvData {
+    /// Most compact icons are square. Preserve the full width of a tail
+    /// and center the two small fish vertically in the menu row.
+    pub(super) fn row_size(&self, item: usize) -> (u16, u16) {
+        match self.icon_size.get(item) {
+            Some((32, 16)) => (32, 16),
+            Some((16, 8)) => (16, 8),
+            _ => (16, 16),
+        }
+    }
+
     pub fn load(src: &dyn crate::content::ContentSource) -> InvData {
         let mut d = InvData::default();
         for p in src.list() {
@@ -550,7 +560,7 @@ impl Inventory {
                 let item = list[idx as usize] as usize;
                 // (the list's own 16x16 picture: menu_parity inventory_story_use, a Hercule Exhibit crate)
                 let icon = d.inv.icon_small.get(item).cloned().flatten().or_else(|| d.inv.icon.get(item).cloned()).unwrap_or_default();
-                let (iw, ih) = (16, 16);
+                let (iw, ih) = d.inv.row_size(item);
                 cv.image(
                     &icon,
                     0,

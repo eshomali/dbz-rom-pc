@@ -202,7 +202,7 @@ fn access(sim: &mut Run, id: &str, lab: &lab::Lab) {
         _ => return,
     };
     let rows = legacy::flight(&sim.world().story, h.room, 4, 0, h.extended);
-    assert_eq!(rows.get(4).map_or(0, |r| r.count), n, "{id}");
+    assert_eq!(rows.iter().find(|r| r.name == "Meet").map_or(0, |r| r.count), n, "{id}");
     if id == "i.landing" || id == "i.bridge.first" {
         reject(sim, lab, |s| { s.ledger_mut().unwrap().rewards.insert("i.solar".into()); });
     }

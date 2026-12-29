@@ -11,6 +11,7 @@ use wf_core::{
 use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 
 mod art;
+mod balance;
 mod combat;
 mod economy;
 mod gero;
@@ -96,6 +97,9 @@ impl Run {
             optional::probe(self, lab);
         }
         side_paths::before(self, goal, lab);
+        if route == "direct" {
+            balance::supplies(self, goal, lab);
+        }
         let payment = economy::before(self, goal, lab);
         let hud = self.hud();
         let row = |i| legacy::flight(&self.world().story, hud.room, 4, i, hud.extended).get(4).copied();
@@ -123,7 +127,9 @@ impl Run {
         };
         levels(self.world(), "in");
         if goal.level > 0 {
-            self.fly(1, 0);
+            if route != "direct" || std::env::var_os("WF_R6_NO_REST").is_none() {
+                self.fly(1, 0);
+            }
             if route == "full" && std::env::var_os("WF_R5_RETRY").is_some() {
                 trials::retry(self, goal, lab);
             }
@@ -182,15 +188,28 @@ impl Run {
         }
     }
     fn attempt(&mut self, ranged: usize, delay: usize) -> bool {
+        self.pilot(ranged, delay, None)
+    }
+    fn pilot(&mut self, ranged: usize, delay: usize, mut sample: Option<&mut balance::Sample>) -> bool {
         let kills = self.world().stats.kills;
-        self.hold(0, delay);
-        for frame in 0..7200 {
+        for tick in 0..7200 + delay {
             if self.world().story.chars[self.world().story.current as usize].rec.hp <= 0 {
                 return false;
             }
             if self.world().stats.kills > kills {
                 return true;
             }
+            if let Some(m) = &mut sample {
+                if m.guard(self, tick) {
+                    self.hold(wf_view::buttons::R, 1);
+                    continue;
+                }
+            }
+            if tick < delay {
+                self.hold(0, 1);
+                continue;
+            }
+            let frame = tick - delay;
             let w = self.world();
             let Some(&i) = w.live_enemies().first() else {
                 self.hold(0, 1);

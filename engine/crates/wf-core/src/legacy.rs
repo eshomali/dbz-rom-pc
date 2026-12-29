@@ -5,6 +5,7 @@ pub mod balance;
 mod chase;
 pub mod combat;
 pub mod delivery;
+mod gear;
 pub mod encounters;
 mod install;
 mod journey;
@@ -101,6 +102,7 @@ pub enum Change {
     Meet(usize),
     FinishMeeting(usize),
     Escape,
+    Gear(usize),
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Panel {
@@ -555,6 +557,7 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
         Change::Claim(index) => optional::claim(w, index, from, to),
         Change::Leader(id) => journey::choose(s, id),
         Change::Buy(item) => journey::buy(s, item),
+        Change::Gear(item) => gear::claim(s, item),
         Change::Rest => heal(s),
         Change::Resume => {
             if let Some(i) = active.filter(|&i| on_side(s, i)) {
@@ -709,6 +712,13 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
             };
         }
         rows.push(shop);
+    }
+    if let Some((options, reason)) = gear::offers(s, room) {
+        let mut kit = option(rows.len(), "Gear", &options);
+        if options.is_empty() {
+            kit.value = reason;
+        }
+        rows.push(kit);
     }
     if extended && base != 0 {
         rows.push(option(rows.len(), "Journal", &[("Collections", Change::Journal, room)]));

@@ -1646,7 +1646,17 @@ pub fn set(h: &mut CoreHost, var: u8, v: i32) -> Result<(), String> {
 /// event text / choice nodes: a dialog box in `World.scene`, blocking until it closes
 pub fn node(h: &mut CoreHost, call: NodeCall) -> R {
     match call {
-        NodeCall::Text { text, arg, args, .. } => {
+        NodeCall::Text { event, node, text, arg, args, .. } => {
+            // Only the Trilogy opening course's under-level refusal. Keep the
+            // same 51 visible characters so the typewriter and replays agree.
+            let text = if (event, node) == (Some(517), 3)
+                && area(h) == (1, 15, 1)
+                && wf_core::legacy::third::active(h.w)
+            {
+                "Goku needs level 65.\nGo left. Trainees\nalways return.".into()
+            } else {
+                text
+            };
             let raw = text::unescape(&text);
             let shown = if args.is_empty() { raw } else { text::format(h.w, &raw, &args) };
             h.s.present.push(Present::Text { text, portrait: arg, args });
@@ -1673,6 +1683,10 @@ pub fn ext(h: &mut CoreHost, c: &ExtCall) -> R {
     let a = c.args;
     let pl = |h: &CoreHost, n: i32| crate::player(h.w, n).and_then(|id| h.w.find(id));
     match c.name {
+        "adjust_zenie" => {
+            h.w.story.add_zenie(i64::from(arg(a, 0)));
+            unit()
+        }
         "player_count" => done(h.w.players.len() as i32),
         "player" => done(if (1..=h.w.players.len() as i32).contains(&arg(a, 0)) {
             if arg(a, 0) == 1 {

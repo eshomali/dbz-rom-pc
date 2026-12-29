@@ -236,6 +236,7 @@ pub enum ExtKind {
 /// The multiplayer extension API: (name, arity, kind). Players are 1-based; `player(1)` is the leader, whose
 /// actor is the original actor 0. No function exposes the *local* peer (rollback determinism).
 pub const EXTENSIONS: &[(&str, u8, ExtKind)] = &[
+    ("adjust_zenie", 1, ExtKind::Instant),   // signed change to the shared unsigned wallet
     ("player_count", 0, ExtKind::Query),
     ("player", 1, ExtKind::Query),            // actor id of player n
     ("player_of_actor", 1, ExtKind::Query),   // 1-based player index controlling actor id, 0 if none

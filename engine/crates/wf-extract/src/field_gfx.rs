@@ -6,7 +6,7 @@
 //! * `effects/coin_<size>` (size 0..3): the 4 animation cels of the coin def `[0x086FC250 + 4 size]` (+0x18, raw 8bpp
 //!   w×h, OBJ palette); anchor (w/2, h): drawn at (x, y - z) of the coin (`0x08018284`).
 //! * `effects/field_items`: frame = supply index (0..82) for supplies, `EQUIPMENT_FRAME0 + index` for equipment; the
-//!   16×16 icons (record's LZ blob, as `icons/`), anchor (0, 0) = top-left.
+//!   compact icons (record's LZ blob, as `icons/`) centered on the 16×16 pickup.
 //! * `effects/props_<map id>`: frame k = map header prop k (+0x24 count, +0x28 0x18-byte records; graphics = the
 //!   header's +0x2C LZ blob at tile offset record +0x14 low half × 32 bytes, OBJ shape from record +0x10); anchor (0, 0)
 //!   = the prop rect's top-left. `maps/<id>/objects.json` props gain `gfx`, `visible`, `priority`, `pixel_bbox` and
@@ -62,14 +62,18 @@ pub fn lower_half_bbox(im: &Image) -> Option<[i32; 4]> {
 fn icon(rom: &Rom, kind: (u32, u32, u32, u32), i: u32, pal: &[Rgb]) -> Option<(Image, u32)> {
     let (tbl, _, stride, _) = kind;
     let r = tbl + stride * i;
-    for off in (0..stride).step_by(4) {
+    for off in (12..stride).step_by(4) {
         let p = rom.u32(r + off);
-        if !(rom.isptr(p) && p & 3 == 0 && matches!(rom.u32(p), 1 | 2) && rom.u32(p + 4) == 256) {
+        if !(rom.isptr(p) && p & 3 == 0 && matches!(rom.u32(p), 1 | 2)) {
+            continue;
+        }
+        let (w, h) = (rom.u32(r + off - 12), rom.u32(r + off - 8));
+        if !matches!((w, h), (16, 8 | 16) | (32, 16)) || rom.u32(p + 4) != w * h {
             continue;
         }
         let Ok(d) = rom.lz(p) else { continue };
-        if d.len() == 256 {
-            return Some((linear_image(&d, 16, 16, pal, false), p));
+        if d.len() == (w * h) as usize {
+            return Some((linear_image(&d, w, h, pal, false), p));
         }
     }
     None
@@ -112,7 +116,8 @@ pub fn effects(rom: &Rom, out: &mut Content) {
                 frames.push((blank.clone(), 0, 0));
             }
             if let Some((im, p)) = icon(rom, def, i, &pal) {
-                frames[k] = (im, 0, 0);
+                let (x, y) = pickup_anchor(&im);
+                frames[k] = (im, x, y);
                 map.push(json!({"kind": kind, "index": i, "frame": k, "gfx": hx(p)}));
             }
         }
@@ -124,8 +129,12 @@ pub fn effects(rom: &Rom, out: &mut Content) {
         "Item icons (dropped / map items, item-get)",
         &frames,
         json!({"frame_of": {"supply": "index", "equipment": format!("{EQUIPMENT_FRAME0} + index")}, "icons": map,
-               "notes": "16x16, anchor = top-left; dropped item: at (x0, y0 - (z >> 10)) of its box + shadow_10x4 at (x0, y0 + 10); map item: at the def (x, y); item-get: above the player"}),
+               "notes": "Centered on the 16x16 pickup. Dropped position (x0, y0 - (z >> 10)), shadow at (x0, y0 + 10). Map position (x, y). Held items above the player."}),
     );
+}
+
+fn pickup_anchor(im: &Image) -> (i32, i32) {
+    (im.w as i32 / 2 - 8, im.h as i32 / 2 - 8)
 }
 
 /// `items` category: the dropped items' collision sub-boxes in `icons/index.json`.
@@ -139,8 +148,11 @@ pub fn icon_boxes(rom: &Rom, out: &mut Content) {
             _ => continue,
         };
         let Some(i) = e["index"].as_u64() else { continue };
-        if let Some(b) = icon(rom, def, i as u32, &pal).and_then(|(im, _)| lower_half_bbox(&im)) {
-            e["sub_box"] = json!(b);
+        if let Some((im, _)) = icon(rom, def, i as u32, &pal) {
+            if let Some([x0, y0, x1, y1]) = lower_half_bbox(&im) {
+                let (x, y) = pickup_anchor(&im);
+                e["sub_box"] = json!([x0 - x, y0 - y, x1 - x, y1 - y]);
+            }
         }
     }
     out.put_json("icons/index.json", &Value::Array(idx));

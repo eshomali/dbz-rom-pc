@@ -68,7 +68,8 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
     let top = if hy > height - 31 { 28 } else { height - 18 };
     if let Panel::Flight { row, choice } = info.panel {
         let options = legacy::flight(&world.story, info.room, row, choice, info.extended);
-        let spacing = if options.len() == 7 { 16 } else { 17 };
+        let spacing = (117 / options.len() as i32).min(17);
+        let line_height = spacing.min(16);
         let size = 43 + spacing * options.len() as i32;
         let (x, y) = (width / 2 - 110, (height - size) / 2);
         frame(fb, x, y, 220, size, ICE);
@@ -78,9 +79,9 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
         for (i, entry) in options.iter().enumerate() {
             let line = y + 22 + i as i32 * spacing;
             let active = i == row;
-            block(fb, x + 5, line, 210, 16, if active { FOCUS } else { INK });
+            block(fb, x + 5, line, 210, line_height, if active { FOCUS } else { INK });
             if active {
-                block(fb, x + 5, line, 3, 16, GOLD);
+                block(fb, x + 5, line, 3, line_height, GOLD);
             }
             text(fb, x + 12, line + 4, entry.name, if active { GOLD } else { ICE });
             let value = if entry.count > 1 {
@@ -96,7 +97,9 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
                 if entry.count > 0 { PAPER } else { 0xff8a98ab },
             );
         }
-        let footer = if legacy::encounters::recap(world).is_some() {
+        let footer = if options[row].name == "Gear" {
+            format!("{} Z    X EQUIP    Z BACK", world.story.zenie)
+        } else if legacy::encounters::recap(world).is_some() {
             "ARROWS PICK   X GO   A SCENES   Z BACK".into()
         } else if options[row].name == "Shop" {
             format!("{} Z    X BUY    Z BACK", world.story.zenie)

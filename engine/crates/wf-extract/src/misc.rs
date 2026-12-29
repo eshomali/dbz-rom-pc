@@ -3,7 +3,7 @@
 //! * Portraits: table `0x086F395C`, 155 × webfoot-LZ 64×64 linear 8bpp (OBJ palette, index 0 transparent) →
 //!   `portraits/<id>.png`.
 //! * Supplies `0x083BD2F8` (83 × 52 B, +4 u16 name id), equipment `0x086F82EC` (162 × 44 B, +0 u16 name id):
-//!   the first webfoot-LZ blob pointer in the record is a 16×16 (41 supplies: 32×32) linear 8bpp icon →
+//!   the first webfoot-LZ blob pointer in the record is a linear 8bpp icon (including 32×16 and 16×8) →
 //!   `icons/{supply,equipment}/NNN.png`; a supply whose second picture (+0x28, 16×16) is another graphic also gets
 //!   `icons/supply/NNN_small.png` (the inventory list's).
 //! * Skills `0x0871DAF8` + 0x18·id (ids 1..23): +4 / +8 raw 8bpp 4×2-tile OBJ icons (normal / alternate) →
@@ -14,7 +14,7 @@ use crate::sheet::slugify;
 use crate::sprites::OBJ_PALETTE;
 use serde_json::{json, Value};
 use wf_rom::content::Content;
-use wf_rom::gfx::{obj_image, palette, Image, Rgb};
+use wf_rom::gfx::{palette, Image, Rgb};
 use wf_rom::text::ustr_raw;
 use wf_rom::{hx, Rom};
 
@@ -78,18 +78,17 @@ pub fn item_icons(rom: &Rom, out: &mut Content) {
             let r = tbl + stride * i;
             let name = ustr_raw(rom, rom.u32(wf_rom::text::STRTAB + 4 * rom.u16(r + name_off) as u32), 81);
             let mut icon = None;
-            for off in (0..stride).step_by(4) {
+            for off in (12..stride).step_by(4) {
                 let p = rom.u32(r + off);
                 if !valid_blob(rom, p) {
                     continue;
                 }
                 let Ok(d) = rom.lz(p) else { continue };
-                let side = match d.len() {
-                    256 => 16,
-                    1024 => 32,
-                    _ => continue,
-                };
-                icon = Some((linear_image(&d, side, side, &pal, false), p));
+                let (w, h) = (rom.u32(r + off - 12), rom.u32(r + off - 8));
+                if !matches!((w, h), (16, 8 | 16) | (32, 16 | 32)) || d.len() != (w * h) as usize {
+                    continue;
+                }
+                icon = Some((linear_image(&d, w, h, &pal, false), p));
                 break;
             }
             let Some((im, p)) = icon else { continue };

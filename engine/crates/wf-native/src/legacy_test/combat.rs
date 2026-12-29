@@ -142,6 +142,9 @@ impl Run {
             assert_eq!(book.rewards, history.rewards, "early reward at {id}/{n}");
             assert_eq!(book.events, history.events, "early event at {id}/{n}");
             blocked(w, lab);
+            if std::env::var_os("WF_R6_FIGHTS").is_some() {
+                balance::measure(self, id, n);
+            }
             let offset = self.buttons.len();
             let (swing, shot, tries) = self.win_stage(id, n, i);
             let duration = self.buttons.len() - offset;

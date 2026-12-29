@@ -1,5 +1,6 @@
 //! Exercise the entire Journal from a normal II departure and a III revisit.
-//! These input branches leave both recorded playthroughs exactly as found.
+//! By default the input branches leave both recorded playthroughs intact.
+//! WF_R6_JOURNAL instead keeps early claims on the full route through III.
 mod guest;
 
 use super::{
@@ -274,29 +275,73 @@ fn visit_pages(sim: &mut Run, lab: &lab::Lab, post: bool) {
     sim.buttons.truncate(offset);
 }
 
-pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
-    let start = sim.app.sim.snapshot().unwrap();
-    let hash = sim.app.sim.state_hash();
-    let offset = sim.buttons.len();
+fn tracing() -> bool {
+    std::env::var_os("WF_R6_JOURNAL").is_some()
+}
+
+const TEAM: [usize; 5] = [0, 1, 4, 9, 10];
+
+fn trace(sim: &Run, step: &str, id: u16) {
+    let s = &sim.world().story;
+    let row = serde_json::json!({
+        "step": step, "id": id, "frame": sim.buttons.len(), "z": s.zenie,
+        "xp": TEAM.map(|i| s.chars[i].rec.xp), "levels": TEAM.map(|i| s.chars[i].rec.level),
+        "points": TEAM.map(|i| s.chars[i].rec.points),
+        "receipts": s.ledger().unwrap().rewards.iter().filter(|k| k.starts_with("optional.")).count()
+    });
+    eprintln!("R6 journal {row}");
+}
+
+pub(super) fn early(sim: &mut Run, lab: &lab::Lab, goal: &str) {
+    if !tracing() || eras::has(&sim.world().story, eras::SECOND) {
+        return;
+    }
+    let page = match goal {
+        "ii.yamcha" => 2,
+        "ii.absorb18" if sim.world().story.ledger().unwrap().quests.contains_key("ii.yamcha") => 0,
+        "ii.ship" => 1,
+        legacy::second::EXIT => 3,
+        _ => return,
+    };
+    // Outings return to the current objective. Keep spending and travel
+    // inputs in the recording, including the switch back to Trunks.
+    sim.fly(0, 0);
+    sim.fly(1, 0);
+    let leader = sim.world().story.current;
+    claims(sim, lab, page..page + 1, goal);
+    if page == 3 {
+        sim.fly(4, 3);
+        reload(sim, lab);
+        for (page, index) in [(0, 29), (1, 8), (2, 0), (2, 1), (2, 2), (3, 9)] {
+            blocked(sim, page, index);
+        }
+    }
+    assert_eq!(sim.world().story.current, leader);
+    assert_eq!(sim.hud().goal.unwrap().id, goal);
+}
+
+pub(super) fn crossed(sim: &Run) {
+    let s = &sim.world().story;
+    if tracing() && s.ledger().unwrap().quests.contains_key("ii.cooler") {
+        for &id in PAGES.iter().take(4).flat_map(|page| page.iter()) {
+            assert!(s.ledger().unwrap().rewards.contains(&format!("optional.{id}")));
+        }
+        trace(sim, "crossing", 0);
+    }
+}
+
+fn claims(sim: &mut Run, lab: &lab::Lab, pages: std::ops::Range<usize>, step: &str) -> usize {
     let s = &sim.world().story;
     let post = eras::has(s, eras::SECOND);
-    if !post {
-        guest::dojo(sim.world());
-    }
     let quests = s.ledger().unwrap().quests.clone();
     let mut expected = s.ledger().unwrap().rewards.clone();
-    assert!(!expected.iter().any(|r| r.starts_with("optional.")));
-    // Outings return to the active objective or Kame Island in free play.
-    sim.fly(if post { 3 } else { 0 }, 0);
-    sim.fly(1, 0);
     let room = sim.hud().room;
-    reject_forged(sim, lab);
-    for (page, index) in [(0, 1), (1, 1), (2, 1), (3, 4), (3, 5), (3, 9)] {
-        blocked(sim, page, index);
+    if tracing() {
+        trace(sim, step, 0);
     }
-    cancel(sim, lab);
     let mut count = 0;
-    for (page, ids) in PAGES.iter().enumerate().take(4) {
+    for page in pages {
+        let ids = PAGES[page];
         for (index, &id) in ids.iter().enumerate() {
             match id {
                 33 => blocked(sim, 0, 4),
@@ -308,14 +353,27 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
                 404 => blocked(sim, 3, 9),
                 _ => {}
             }
-            let prior = if id==228 && !post && sim.world().story.current!=1 {
-                blocked(sim,page,index);
-                let old = [1,10,4,9].iter().position(|&slot|slot==sim.world().story.current).unwrap();
-                sim.fly(4,0);
+            // Before the absorption scene, capsule 234 also needs Vegeta.
+            let required = match id {
+                228 => Some((1, 0)),
+                234 if step == "ii.absorb18" => Some((4, 2)),
+                _ => None,
+            };
+            let switch = required.filter(|&(slot, _)| !post && sim.world().story.current != slot);
+            let prior = if let Some((_, choice)) = switch {
+                blocked(sim, page, index);
+                let old = [1, 10, 4, 9].iter().position(|&slot| slot == sim.world().story.current).unwrap();
+                sim.fly(4, choice);
                 Some(old)
-            } else {None};
-            if id==404 { travel::guest_wait(sim.world(),lab); }
-            if id==196 { travel::guest(sim.world(),lab); }
+            } else {
+                None
+            };
+            if id == 404 {
+                travel::guest_wait(sim.world(), lab);
+            }
+            if id == 196 {
+                travel::guest(sim.world(), lab);
+            }
             if page == 3 && index < 4 {
                 // The Party order differs from the Journal's trophy order.
                 let (choice, slot) = [(0, 1usize), (1, 10), (3, 9), (2, 4)][index];
@@ -331,8 +389,8 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
             let before = earnings(s);
             let leader = s.current;
             let cash = s.zenie;
-            let xp = [0usize, 1, 4, 9, 10].map(|i| s.chars[i].rec.xp);
-            let points = s.chars[1].rec.points;
+            let xp = TEAM.map(|i| s.chars[i].rec.xp);
+            let points = TEAM.map(|i| (s.chars[i].rec.level, s.chars[i].rec.points));
             enter(sim, page, index, lab);
             if matches!(id, 400..=404 | 196) {
                 guest::circuit(sim, id, post);
@@ -362,12 +420,15 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
             };
             assert_eq!(s.zenie, cash + payment);
             assert_eq!(
-                [0usize, 1, 4, 9, 10].map(|i| s.chars[i].rec.xp),
+                TEAM.map(|i| s.chars[i].rec.xp),
                 xp.map(|value| value + if page == 2 { 500 } else { 0 }),
                 "training payout {id}"
             );
-            if page == 2 {
-                assert!(s.chars[1].rec.points >= points + 3);
+            for (slot, (level, prior)) in TEAM.into_iter().zip(points) {
+                let r = &s.chars[slot].rec;
+                let normal = |lv: i32| lv.min(60) / 3 + (lv - 60).max(0) * 3;
+                let added = if page == 2 && slot == 1 { 3 } else { 0 };
+                assert_eq!(r.points - prior, normal(r.level) - normal(level) + added, "{slot}/{id}");
             }
             assert_eq!(s.ledger().unwrap().quests, quests);
             assert!(expected.insert(format!("optional.{id}")));
@@ -377,11 +438,43 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
                 reload(sim, lab);
             }
             blocked(sim, page, index);
+            if tracing() {
+                trace(sim, step, id);
+            }
             eprintln!("R3 outing {id} map {} postgame {post} paid {payment} once", journal(&sim.world().story, page, index).map);
-            if let Some(old)=prior {sim.fly(4,old);}
+            if let Some(old) = prior {
+                sim.fly(4, old);
+            }
             count += 1;
         }
     }
+    count
+}
+
+pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
+    let post = eras::has(&sim.world().story, eras::SECOND);
+    if tracing() && !post {
+        early(sim, lab, legacy::second::EXIT);
+        return;
+    }
+    let start = sim.app.sim.snapshot().unwrap();
+    let hash = sim.app.sim.state_hash();
+    let offset = sim.buttons.len();
+    let s = &sim.world().story;
+    if !post {
+        guest::dojo(sim.world());
+    }
+    let quests = s.ledger().unwrap().quests.clone();
+    assert!(!s.ledger().unwrap().rewards.iter().any(|r| r.starts_with("optional.")));
+    // Outings return to the active objective or Kame Island in free play.
+    sim.fly(if post { 3 } else { 0 }, 0);
+    sim.fly(1, 0);
+    reject_forged(sim, lab);
+    for (page, index) in [(0, 1), (1, 1), (2, 1), (3, 4), (3, 5), (3, 9)] {
+        blocked(sim, page, index);
+    }
+    cancel(sim, lab);
+    let count = claims(sim, lab, 0..4, "deferred");
     assert_eq!(count, 52);
     visit_pages(sim, lab, post);
     if post {
@@ -394,6 +487,9 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
         assert_eq!(earnings(&sim.world().story), paid);
         assert_eq!(sim.world().story.ledger().unwrap().quests, quests);
         blocked(sim, 3, 9);
+        if tracing() {
+            trace(sim, "returned", 0);
+        }
     } else {
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../checks")

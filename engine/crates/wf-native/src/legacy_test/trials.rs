@@ -87,6 +87,7 @@ pub(super) fn retry(sim: &mut Run, goal: &legacy::Step, lab: &lab::Lab) {
         assert_eq!(w.saves.slot_bytes(0), bytes);
         assert_eq!(prior.ledger().unwrap().rewards, w.story.ledger().unwrap().rewards);
         let hits = w.stats.damage_taken - damage;
+        let death_at = sim.buttons.len();
         sim.hold(0, 520);
         confirm(sim, 390);
         assert!(title::on_title(sim.world()), "death screen {id}/{lost}");
@@ -106,6 +107,7 @@ pub(super) fn retry(sim: &mut Run, goal: &legacy::Step, lab: &lab::Lab) {
         assert_eq!(s.zenie, prior.zenie);
         assert_eq!(s.equipment, prior.equipment);
         assert_eq!(s.supplies, prior.supplies);
+        eprintln!("R6 recovery {id}/{lost} ticks {}", sim.buttons.len() - death_at);
         for (now, then) in s.chars.iter().zip(&prior.chars) {
             assert_eq!(now.rec, then.rec, "fighter after Continue {id}/{lost}");
             assert_eq!(now.form, then.form, "form after Continue {id}/{lost}");

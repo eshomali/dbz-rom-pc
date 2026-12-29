@@ -187,12 +187,22 @@ fn purchase(sim: &mut Run, lab: &lab::Lab, choice: usize) {
 
 fn outfit(w: &World) {
     let s = &w.story;
-    assert_eq!(s.equipment, [OUTFIT]);
-    assert_eq!(equip::marks(w), [s.current as u8 + 1]);
+    let mut expected = vec![OUTFIT];
+    let rewards = &s.ledger().unwrap().rewards;
+    let gloves = rewards.contains("gear.training.gloves");
+    let tabi = rewards.contains("gear.training.tabi");
+    if gloves { expected.push(48); }
+    if tabi { expected.push(82); }
+    let mut bag = s.equipment.clone();
+    bag.sort_unstable();
+    assert_eq!(bag, expected);
+    assert_eq!(equip::marks(w), vec![s.current as u8 + 1; bag.len()]);
     let equipped = s.chars[s.current as usize].equip;
     assert_eq!(equipped[0], OUTFIT);
     let mut naked = equip::eff_with(w, s.current, equip::NONE_ITEM);
-    naked[2] += 1;
+    naked[0] += i32::from(gloves);
+    naked[2] += 1 + i32::from(gloves) + i32::from(tabi);
+    naked[3] += i32::from(tabi);
     assert_eq!(equip::eff_with(w, s.current, equipped), naked);
 }
 
@@ -203,7 +213,7 @@ fn change_outfit(w: &World, lab: &lab::Lab) {
     let defense = |w: &World| (w.pl_ref(i).eff.end, w.pl_ref(i).eff.end2);
     let (melee, energy) = defense(&copy);
     equip::unequip(&mut copy, leader, 0);
-    assert_eq!(equip::marks(&copy), [0]);
+    assert_eq!(equip::marks(&copy)[0], 0);
     assert_eq!(defense(&copy), (melee - 1, energy - 1));
     persisted(&copy, lab);
     equip::equip(&mut copy, leader, 0, OUTFIT, 0);
@@ -232,6 +242,9 @@ pub(super) struct Payment {
 }
 
 pub(super) fn before(sim: &mut Run, goal: &legacy::Step, lab: &lab::Lab) -> Payment {
+    if goal.id != legacy::second::EXIT {
+        optional::early(sim, lab, goal.id);
+    }
     let s = &sim.world().story;
     let post = eras::has(s, eras::SECOND);
     if !post {
@@ -300,6 +313,7 @@ pub(super) fn after(sim: &Run, goal: &legacy::Step, payment: Payment) {
         assert_eq!(s.chars[slot].rec.points, expected, "training at {}", goal.id);
     }
     if goal.id == legacy::second::EXIT {
+        optional::crossed(sim);
         outfit(w);
         native_prices(w);
     }

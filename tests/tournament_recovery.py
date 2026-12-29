@@ -8,7 +8,7 @@ import tempfile
 from campaign import ROOT, check
 from legacy_one import read
 from replay_trace import Trace, test_binary
-from tournament import (chase, duel, event, fight, free, gate, grounds, move, room,
+from tournament import (approach_gate, chase, duel, event, fight, free, gate, grounds, move, room,
                         second, snake, talk, training, until)
 from tournament_verify import ROUTE, compare
 
@@ -34,19 +34,7 @@ def recover(t):
     check(t.state["player"][6:] == [64, 22304], "Unexpected post-duel level or XP")
 
     # The first visit also triggers the level gate lesson.
-    def approach(r):
-        if r["running"]:
-            return "A,N4"
-        x, y = r["player"][:2]
-        if y > 137:
-            return "U"
-        if y < 128:
-            return "D"
-        if abs(x - 256) > 4:
-            return "R" if x < 256 else "L"
-        return "U" if y > 130 or r["player"][5] != 1 else "A,N4"
-
-    event(t, 517, approach, 1500)
+    event(t, 517, approach_gate, 1500)
     until(t, "dismiss denial", free, 1200, "A,N4")
     position = t.state["player"][:2]
     t.play("U15")

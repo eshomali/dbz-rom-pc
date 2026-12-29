@@ -35,14 +35,18 @@ pub const WEARER_COLOUR: [u8; 9] = [4, 6, 7, 9, 8, 117, 3, 5, 2];
 
 /// the wearer marks of the owned list (0 = none, else character + 1)
 pub fn marks(w: &World) -> Vec<u8> {
-    let mut m = vec![0u8; w.story.equipment.len()];
-    for (c, cs) in w.story.chars.iter().enumerate() {
+    wearers(&w.story)
+}
+
+pub(super) fn wearers(story: &crate::story::Story) -> Vec<u8> {
+    let mut m = vec![0u8; story.equipment.len()];
+    for (c, cs) in story.chars.iter().enumerate() {
         for s in 0..4 {
             let id = cs.equip[s];
             if id == NONE_ITEM[s] {
                 continue;
             }
-            if let Some(k) = (0..m.len()).find(|&k| m[k] == 0 && w.story.equipment[k] == id) {
+            if let Some(k) = (0..m.len()).find(|&k| m[k] == 0 && story.equipment[k] == id) {
                 m[k] = (c + 1).min(15) as u8;
             }
         }
