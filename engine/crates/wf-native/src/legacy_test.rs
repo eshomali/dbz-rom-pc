@@ -14,6 +14,7 @@ mod art;
 mod balance;
 mod combat;
 mod economy;
+mod first;
 mod gero;
 mod side_paths;
 mod optional;
