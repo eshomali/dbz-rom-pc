@@ -555,6 +555,11 @@ pub fn tick_timers(w: &mut World, s: &mut HostState) {
 /// of their own: the field's update, and its timers with it, does not run - the frame START opens it still counts,
 /// the frame it closes does not; wf-import tests/holy_timer.rs, db5_006 / earth_3_3_4's menu visits)
 pub fn tick_timers_held(w: &mut World, s: &mut HostState, menu: bool) {
+    // The school race runs between scripts. Only the host's logic-frame
+    // tick sees the laps where no script thread has an action to poll.
+    if w.scene.timers.stopwatch_on && !menu {
+        w.scene.timers.stopwatch = w.scene.timers.stopwatch.saturating_add(1);
+    }
     // the count of a frame whose field is free at this point; the host settles the frames where our order differs
     // from the game's (an event ending at the frame's top counts, a hold the post step starts does not)
     let fresh = std::mem::take(&mut w.scene.timers.fresh);
@@ -581,15 +586,8 @@ pub fn tick_timers_held(w: &mut World, s: &mut HostState, menu: bool) {
 }
 
 /// Per-frame poll of the pending action, after the World stepped. `Some(result)` = resume the thread now with
-/// `result`; `None` = still waiting. Also ticks the stopwatch / boost timers.
+/// `result`; `None` = still waiting. The host ticks field timers separately.
 pub fn poll(w: &mut World, s: &mut HostState) -> Option<Option<i32>> {
-    // the countdown (GD+0x4D4) is an object of the field: it counts the logic frames in which the field runs free -
-    // not while an event / an inline script holds it, nor during an exit's fades and the walk-in (MEASURED 12-28 ..
-    // 12-26, the Airship's self destruct: 10781 -> ... one per frame only between the lifts' scripts and the loads)
-    // (`tick_timers`, called by the hosts once per logic frame)
-    if w.scene.timers.stopwatch_on {
-        w.scene.timers.stopwatch += 1;
-    }
     // (the timed boost is counted by the host with the field's timers: wf-import host.rs)
     s.from_wait = false;
     s.from_scroll = false;

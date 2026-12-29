@@ -176,6 +176,17 @@ fn details(app: &App, mut row: Value) -> Value {
     row
 }
 
+fn inventory(app: &App, mut row: Value) -> Value {
+    let sim = app.sim.as_any().unwrap().downcast_ref::<StorySim>().unwrap();
+    let s = &sim.world().story;
+    row["supplies"] = json!(&s.supplies);
+    row["equipment"] = json!(&s.equipment);
+    row["zenie"] = json!(s.zenie);
+    let timers = &sim.world().scene.timers;
+    row["stopwatch"] = json!([timers.stopwatch_on, timers.stopwatch]);
+    row
+}
+
 #[test]
 #[ignore = "requires imported packs and a private profile, see tests/tournament.py"]
 fn trace_story() {
@@ -222,11 +233,23 @@ fn trace_story() {
     let mut history = io::BufWriter::new(fs::File::create_new(dir.join("r3.jsonl")).unwrap());
     let (mut frame, mut prev) = (0, 0);
     let mut row = observe(&app, 0, 0, 0);
+    let pilot = std::env::var_os("WF_MUSEUM_PILOT").is_some();
+    let museum = pilot || std::env::var_os("WF_MUSEUM").is_some();
+    let mut bookmarks = std::collections::BTreeMap::new();
+    if museum {
+        row = inventory(&app, row);
+    }
     println!("R1 {row}");
     io::stdout().flush().unwrap();
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
-        if line == "details" {
+        if pilot && line.starts_with("mark ") {
+            bookmarks.insert(line[5..].to_owned(), (app.sim.snapshot().unwrap(), frame, prev, row.clone()));
+        } else if pilot && line.starts_with("back ") {
+            let (snapshot, t, p, state) = &bookmarks[&line[5..]];
+            assert!(app.sim.restore(snapshot));
+            (frame, prev, row) = (*t, *p, state.clone());
+        } else if line == "details" {
             println!("R1 {}", details(&app, row.clone()));
             io::stdout().flush().unwrap();
             continue;
@@ -252,12 +275,22 @@ fn trace_story() {
                     if let Some(sample) = pixels.as_mut() {
                         sample.observe(&mut app, frame);
                     }
+                    if pilot {
+                        prev = mask;
+                        continue;
+                    }
                     row = observe(&app, frame, mask, prev);
+                    if museum {
+                        row = inventory(&app, row);
+                    }
                     carry.record(&app, frame, &mut history);
                     writeln!(log, "{row}").unwrap();
                     prev = mask;
                 }
             }
+        }
+        if pilot {
+            row = inventory(&app, observe(&app, frame, prev, prev));
         }
         log.flush().unwrap();
         history.flush().unwrap();
