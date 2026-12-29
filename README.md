@@ -24,7 +24,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8A** — [Audit campaign content](docs/PHASE_8A.md) against the three original inputs. The private offline report links source placements to guided objectives, checks fight graphics and distinguishes original level requirements from unverified labels. World travel, art, story and full playthrough checks remain open.
 
-**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. The offline viewer shows all 84 revision 3 sheets, including 12 restored Legacy I characters. Some poses are adaptations.
+**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. Revision 5 includes 141 sheets and 13 portraits. Some poses are adaptations.
 
 **Phase 8C** — [Walk through Legacy doors and interiors](docs/PHASE_8C.md). Use **X** at a door, or **S+X** where a save point or objective overlaps it. Install the optional Legacy II connections with `wf-legacy --campaign-travel`. Flight remains available throughout the guided campaign.
 
@@ -44,7 +44,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R4** — [Review the character and combat changes](docs/R4.md). Reimport the optional artwork for the [restored actors](docs/R4_ONE.md), training mentor, corrected portraits and directional cues. Existing saves and both older artwork revisions still load. [Inspect the local inventory](docs/R4_INVENTORY.md) or play the [private gameplay clips](docs/R4.md#private-playback). The [final animation review](docs/R4_FINISH.md) accounts for all 1,052 motion checks. The [museum route](docs/R4_MUSEUM.md) earned and donated all 40 exhibits, checked the displays after reload and verified both Gogeta flight actions in Story.
 
-**R5 is in progress.** [Combat and retry results](docs/R5.md) include boss health meters, a faster final Frieza, both Gero routes, No. 17’s island pursuit and two optional patrols. Reimport the optional art for No. 16. See [remaining checks](docs/R5.md#remaining-before-sign-off) before proceeding to R6.
+**R5** — [Combat and retry results](docs/R5.md) cover all 64 guided rounds and 56 native combat windows. [Visible hit and guard cues](docs/R5_IMPACTS.md) help show where attacks land. Reimport the [optional artwork](docs/PHASE_8B.md#install-and-inspect) for No. 16 and [field encounters](docs/R5_FIELDS.md). Hold the left shoulder while moving to avoid starting a new encounter.
 
 ## Build on Windows x64
 

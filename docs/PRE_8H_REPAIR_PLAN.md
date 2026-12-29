@@ -94,7 +94,7 @@ The [art pack](PHASE_8B.md) has 71 sheets and ten portraits. The 2,304 direction
 
 ### R5 · Restore encounter behavior, combat readability and retry
 
-**In progress.** [Windows results and remaining checks](R5.md) cover all 64 guided phases and 56 sampled Buu’s Fury combat windows. [Source observations](R5_SOURCES.md) distinguish records, repeated placements, staged comparisons and actual control paths. Keep R6 on hold.
+**R5 verified on Windows.** The [results and reproduction steps](R5.md) cover all 64 guided phases with both art settings, 56 Buu’s Fury combat windows and [836 live field placements](R5_FIELDS.md). The [native ledger](R5_LEDGER.md) accounts for the 71 boss definitions and identifies eleven without an observed activation. [Original comparisons](R5_COMPARISON.md) document staged references and intentional adaptations. This closes the five R5 follow-ups. R6 and the continuous 8H runs remain separate.
 
 Use [encounter evidence](../tools/audit/encounters.py), [combat tactics](../engine/crates/wf-core/src/legacy/combat/tactics.rs) and [input tests](../engine/crates/wf-native/src/legacy_test/combat.rs). Compare the I enemy templates and 18 boss records, 666 II enemy placements and 109 classes, then 1,559 III placements, 150 definitions and 71 boss records. Classify repeated and conditional appearances separately. Cover ordinary roaming enemies, sight lines, aggression, collision, respawns and drops on connector maps.
 

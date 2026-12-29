@@ -47,7 +47,7 @@ The II neutral probes used Piccolo and sampled 220 frames after placement.
 
 With reduced starting HP and Ki in room 13, defeating one 65 HP class-17 enemy paid 45 XP. Waiting one frame before the punch sequence yielded no observed pickup. Four and six frames yielded a pickup actor, then +65 HP or +15 Ki respectively on collection. Positioning near the eastern edge and walking into room 12 and back restored all eight enemies. XP stayed at 4,395.
 
-**Original barrier defect in room 186.** Three branches staged the remaining class-65 opponents and used normal punches. After each defeat, Piccolo was placed at (208,126) and walked up for 60 frames. With only flags 79 and 84 outstanding, defeating the enemy for 84 opened the barrier despite the surviving enemy for 79. Piccolo reached y=52. With 83 and 84 outstanding, defeating the same enemy for 84 left the barrier up at y=104. Defeating the last enemy for 79 alone allowed y=52. A consistent Windows gate should require all seven.
+**Original barrier defect in room 186.** Three branches staged the remaining class-65 opponents and used normal punches. After each defeat, Piccolo was placed at (208,126) and walked up for 60 frames. With only flags 79 and 84 outstanding, defeating the enemy for 84 opened the barrier despite the surviving enemy for 79. Piccolo reached y=52. With 83 and 84 outstanding, defeating the same enemy for 84 left the barrier up at y=104. Defeating the last enemy for 79 alone allowed y=52. The [Windows gate](R5_FIELDS.md) now counts all seven. Both final pairs passed in gameplay.
 
 ## Boss input comparisons
 
