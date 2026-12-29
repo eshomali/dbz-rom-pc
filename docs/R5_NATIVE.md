@@ -8,13 +8,31 @@ The release Story observer reproduced 35 recordings, 5,081,582 frames and every 
 
 In 53 cases the character reached zero HP, event s000 ran, the title appeared and Continue restored a live character on the last pad. The checks match the saved area, party, current fighter, story flags, seven-year transition and exact slot bytes. A pad can precede multiple rounds. The separate successful recording verifies passage through each segment. These loss branches end at recovery without playing all the way back to another victory.
 
-The [fresh-process rematch check](../tests/r5_rematch.py) loaded the preserved slot from each loss that had a complete matching input route starting at that pad. On R53, cases 32, 38, 39, 40, 43 and 44 reproduced the original opponent, exit, reward and fighter state while preserving the save. The other 47 Continue cases need new inputs from their intermediate pads.
+The [first rematch check](../tests/r5_rematch.py) loaded the preserved slot from each loss that had a complete matching input route starting at that pad. Cases 32, 38, 39, 40, 43 and 44 reproduced the original opponent, exit, reward and fighter state while preserving the save. The [additional controller routes](../tests/r5_retries.py) start from the intermediate pads for all 47 other Continue cases.
 
 Three losses marked with an asterisk follow the game's story logic instead of the title. Each preserves the slot and pays no victory XP to the defeated fighter or fusion owners.
 
 - **03** follows s122 from flag 281 into the next Trunks scene.
 - **33** follows s021 from flag 282 into guest control at 0-16.
 - **37** follows s226 with flag 283 set. It marks result 130 and restores Goten with 10 HP at 6-7. Event s227 later clears 283.
+
+### Returning to combat
+
+**53 of 53 title returns and all three scripted losses passed.** The release test observer `3c87d331d29c888920793f064e2c23d22765ca3b774d028fe70c99f6cc7ca638` repeated the six original rematches. The 16 additional routes and three scripted branches ran for 789,959 frames in total, including 265,585 on the early route through 8-1. This counts replayed segments. It is not a campaign length.
+
+The original defeat tests go through the title and Continue. Each rematch starts a new Windows process with the exact slot preserved by the defeat test. The 47 cases below share 16 byte-distinct checkpoints. Repeating the original winning inputs after loading often moved the fighter into a different attack or doorway. Fresh controller routes handle that variation. Testers used bookmarks to explore inputs. The verification runs replay the selected inputs without bookmarks, health changes, position edits or injected victories.
+
+| Checkpoint groups | What the replay must do |
+| --- | --- |
+| 00–02 and 04–18 | Start at 1-10. Finish Other World, play the Earth chapters, advance the junior and adult brackets, defeat Spopovich first and reach 8-1. These 18 cases share one save. |
+| 19, 20, 21–25 and 26 | Use four saves. Open the switches, play the changing fighters and collect all four separate awards for type 70. |
+| 27, 28, 29, 30 and 31 | Use five saves. Cross the map puzzles, reach the correct rooms and account for both components of the 21,275 XP award in case 28. |
+| 34–36, 41 and 42 | Use three saves. Complete the fusion prompt, award both owners, and train Gohan in the wasteland before opening his level 140 gate. |
+| 45–47, 48–53 plus 55, and 54 | Use three saves. Rescue the captives, win the brain battle, survive both timers through free flight and defeat both Shadow Colossi on the separate postgame branch. |
+
+For each group the test checks every contributing save hash against the loss records, the fighter, location and opponent at each opening, event delivery or survival transition, and the XP delta of every regular party member. It rejects another knockout, a second title visit or a changed slot. The two timer halves are separate observations of one defense. Neither grants a kill award.
+
+The three scripted branches replay the original defeat inputs from the beginning and continue in that process. In 03, Trunks completes the training interaction and s192 leads to control in 4-1. In 33, moving the guest into the next scene starts s022 and control returns to Goku in 1-1. In 37, the player returns to the chamber, declines another spar, completes the fusion prompt and reaches 6-20 with Gotenks and flag 131.
 
 ### Controller variants
 
@@ -137,7 +155,7 @@ These are reference behaviors from the locally installed enemy definitions, AI b
 
 ## Limits and reproduction
 
-Visible hit contact, enemy attack cues, exact interrupts, response to individual projectiles, HUD bars and collision of rendered sprites need separate observation. The trace does not encode them. Further coverage also needs the remaining conditional placements, roaming enemies, respawns and drops. This report cannot certify the whole R5 gate.
+This report covers the controller routes. The [R5 overview](R5.md) tracks the separate visual contact, script, placement, respawn and drop checks.
 
 Use an existing [earned route report](../tests/earned_walls.py), its private run directories and a release test executable built with the input observer. The gauge command requires an observer with the active energy channel. Each output directory must be new and inside the ignored checks folder.
 
@@ -146,8 +164,9 @@ python -B tests/r5_native_tests.py
 python -B tests/r5_native.py --earned checks/earned/earned.json --exe checks/observer.exe --out checks/r5/native-run --jobs 3
 python -B tests/r5_native_inputs.py --root checks/r5/native-run --exe checks/observer.exe --jobs 3
 python -B tests/r5_rematch.py --root checks/r5/native-run --exe checks/observer.exe --out checks/r5/native-rematch
+python -B tests/r5_retries.py --root checks/r5/native-run --inputs checks/r5b/finalInputs --exe checks/observer.exe --out checks/r5/new-retries
 python -B tests/r5_native_contact.py --root checks/r5/native-run --exe checks/observer.exe --out checks/r5/native-contact
 python -B tests/r5_native_energy.py --root checks/r5/native-run --exe checks/gauge-observer.exe --out checks/r5/native-energy
 ```
 
-Repeat a route, response or gauge command with `--review` to recheck its local files. Keep the generated reports, traces, saves, content and executable private.
+The additional rematches use the private controller recordings in `s<first case>/won.txt` under the inputs directory. Use decimal numbers without leading zeros. For the three scripted losses the recording includes the full loss input prefix. Repeat a route, response or gauge command with `--review` to recheck its local files. Keep generated reports, traces, saves, content and executables private.
