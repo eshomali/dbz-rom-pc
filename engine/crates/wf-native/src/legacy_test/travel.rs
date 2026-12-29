@@ -1,9 +1,10 @@
 //! Probe field gates on clones of the main, completionist and cleared
 //! campaigns. Tests stage threshold positions and use buttons for crossing.
 use super::*;
-mod ground;
+pub(super) mod ground;
 mod r2_first;
 mod r2_second;
+pub(super) use r2_second::normal_contact;
 pub(super) fn guest_wait(w: &World, lab: &lab::Lab) {
     if lab.pack.source.last().and_then(|v| v.get("travel")).is_some() {
         r2_second::guest_wait(w);
@@ -363,12 +364,16 @@ fn reserves(w: &World) {
     }
 }
 
+pub(super) fn walk_first(world: &World, lab: &lab::Lab) {
+    r2_first::walk_all(world, lab);
+}
+
 pub(super) fn check(world: &World, lab: &lab::Lab) {
     if std::env::var_os("WF_R5_FIELD_AUDIT").is_some() {
         let sites = legacy::field_opponents(&world.data);
         eprintln!("R5 patrols {}", serde_json::to_string(&sites).unwrap());
     }
-    r2_first::walk_all(world, lab);
+    walk_first(world, lab);
     let extras = legacy::travel::extra_maps(&lab.pack).unwrap();
     let expanded = lab.pack.source.last().unwrap().get("travel").is_some();
     assert_eq!(extras.len(), if expanded { 250 } else { 0 });

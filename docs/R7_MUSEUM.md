@@ -1,6 +1,6 @@
 # R7 · Buu's Fury museum
 
-The Windows Story observer ran two collection routes from an earned postgame save. Both accepted all 40 exhibits and taught Fusion Dance once. For all three purchasable exhibits, the shop refused a wallet one Z short, accepted exact payment and removed the purchased exhibit from stock. Missed floor drops in the desert, on the train and in Pilaf’s Castle could be recovered by returning.
+The Windows Story observer ran two collection routes from an earned Free travel save between the final battle and the party. Both accepted all 40 exhibits and taught Fusion Dance once. For all three purchasable exhibits, the shop refused a wallet one Z short, accepted exact payment and removed the purchased exhibit from stock. Missed floor drops in the desert, on the train and in Pilaf’s Castle could be recovered by returning. A [separate run](R7_NATIVE.md) played through the party and credits before collecting the first exhibit.
 
 ## What was played
 

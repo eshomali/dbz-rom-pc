@@ -1826,6 +1826,8 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, ring: Option<[Option<i32
     }
     crate::legacy::encounters::draw(w, out);
     crate::legacy::optional::stage(w, out);
+    crate::legacy::collect::draw(w, out);
+    crate::legacy::contacts::draw(w, out);
     crate::legacy::combat::island::draw(w, out);
     // cutscene presentation: fade, dialog box
     out.fade_black = crate::scene::fade_black(w);

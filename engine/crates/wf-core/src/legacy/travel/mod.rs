@@ -8,6 +8,9 @@ use crate::{
 };
 use std::collections::BTreeMap;
 mod access;
+pub(super) fn source(room: usize) -> Option<usize> {
+    access::source(room)
+}
 mod first;
 mod hops;
 mod passages;
@@ -140,6 +143,12 @@ pub(super) struct Network {
     links: BTreeMap<usize, Vec<Link>>,
     late_links: BTreeMap<usize, Vec<Link>>,
     edits: Vec<Open>,
+}
+
+impl Network {
+    pub(super) fn arrivals(&self, room: usize) -> impl Iterator<Item = Point> + '_ {
+        self.links.values().flatten().filter(move |link| link.edge.to == room).map(|link| link.arrival)
+    }
 }
 
 fn fit(col: &MapCollision, x: i32, y: i32) -> bool {
@@ -300,6 +309,7 @@ pub(super) fn install(
 }
 
 pub(crate) fn apply_openings(w: &mut World, area: i32) {
+    super::forage::arrive(&mut w.story, area);
     let inactive = roaming::inactive_on_entry(w, area);
     if let Some(field) = &mut w.field {
         field.legacy_contact = Contact::default();
@@ -358,12 +368,17 @@ impl Link {
                 .and_then(|i| all_steps().nth(i))
                 .is_some_and(|q| q.id == "ii.games")
     }
-    fn visible(&self, s: &Story) -> bool {
+    fn visible(&self, s: &Story, h: &Hud) -> bool {
         let e = &self.edge;
         if e.after == Some("ii.training.end") && !done(s, "ii.training.end") {
             return false;
         }
         if e.mode == 4 {
+            // The party's wall switch and the guest's finale are separate
+            // actions on the same gate. Either one may happen first.
+            if h.panel == Panel::Guest && access::source(e.from) == Some(67) {
+                return !s.ledger().is_some_and(|l| l.rewards.contains("optional.196"));
+            }
             return access::source(e.from).is_some_and(|id| !access::cleared(s, id));
         }
         if access::source(e.from) == Some(289) && matches!(access::source(e.to), Some(272 | 288)) {
@@ -448,6 +463,16 @@ impl Link {
         }
         self.gate.and_then(|g| g.locked(s))
     }
+    fn travel_lock(&self, w: &World, h: &Hud) -> Option<String> {
+        if h.panel == Panel::Guest && self.edge.mode == 4 && access::source(h.room) == Some(67) {
+            return optional::blocked(&w.story, 196).map(str::to_owned);
+        }
+        if h.panel == Panel::Guest && (self.edge.mode == 4 || self.gate.is_some()
+            || self.games_entry(&w.story) || access::source(self.edge.to) == Some(289)) {
+            return Some("Return with the party".into());
+        }
+        self.locked(&w.story)
+    }
     fn title(&self) -> String {
         if passage(self.edge.to) {
             passages::title(self.edge.to - PASSAGES)
@@ -460,17 +485,18 @@ impl Link {
 fn nearest<'a>(w: &'a World, h: &Hud) -> Option<&'a Link> {
     links(w, h.room)
         .iter()
-        .filter(|l| l.visible(&w.story) && l.distance(h.hero) <= 10)
+        .filter(|l| l.visible(&w.story, h) && l.distance(h.hero) <= 10)
         .min_by_key(|l| {
             let (x, y) = l.approach;
             (
                 l.distance(h.hero),
-                l.locked(&w.story).is_some(),
+                l.travel_lock(w, h).is_some(),
                 (x - h.hero.0).abs() + (y - h.hero.1).abs(),
             )
         })
 }
 fn priority(w: &World, h: &Hud) -> bool {
+    if h.panel == Panel::Guest { return false; }
     h.near || h.hero.0.abs_diff(h.pad.0) <= 15 && h.hero.1.abs_diff(h.pad.1) <= 15
         || roaming::engaged(w, h.room)
 }
@@ -493,11 +519,18 @@ pub(super) fn take(w: &mut World, h: &Hud) -> bool {
             None
         }
     });
-    let blocked = link.locked(&w.story).is_some();
+    let blocked = link.travel_lock(w, h).is_some();
     if !blocked && link.games_entry(&w.story) {
         w.field.as_mut().unwrap().journey = Panel::Talk;
     } else if !blocked && link.edge.mode == 4 {
         let id = access::source(link.edge.from).unwrap();
+        if h.panel == Panel::Guest {
+            // His own wall leads straight to the ending. Leave the ordinary
+            // party's switch for them, including after cancelling the scene.
+            if id == 67 { excursion::next(w); }
+            w.input[0] = Default::default();
+            return true;
+        }
         access::open(w, id);
         if id == 322 {
             let slot = w.story.current as usize;
@@ -513,7 +546,8 @@ pub(super) fn take(w: &mut World, h: &Hud) -> bool {
         {
             access::open(w, 272);
         }
-        fade(w, Change::Fly, target, arrival);
+        let change = if h.panel == Panel::Guest { Change::Excursion } else { Change::Fly };
+        fade(w, change, target, arrival);
         if let (Some(dir), Some(Mode::FadeOut { facing, .. })) =
             (direction, w.field.as_mut().map(|f| &mut f.mode))
         {
@@ -563,14 +597,15 @@ pub fn markers<'a>(w: &'a World, h: &'a Hud) -> impl Iterator<Item = Marker> + '
     let focus = nearest(w, h);
     links(w, h.room)
         .iter()
-        .filter(|l| l.visible(&w.story))
+        .filter(|l| l.visible(&w.story, h))
         .map(move |link| {
-            let lock = link.locked(&w.story);
+            let lock = link.travel_lock(w, h);
             let hint = focus.filter(|other| std::ptr::eq(*other, link)).map(|_| {
                 let key = if priority(w, h) { "S+X" } else { "X" };
                 let verb = if link.edge.mode == 2 { "Fly" } else { "Go" };
                 if link.edge.mode == 4 {
                     match access::source(link.edge.from) {
+                        Some(67) if h.panel == Panel::Guest && lock.is_none() => return format!("{key}  City finale"),
                         Some(138) => return format!("{key}  Rescue the child"),
                         Some(322) if lock.is_none() => return format!("{key}  Capsule +5 points"),
                         _ => {}

@@ -179,6 +179,7 @@ impl Run {
             _ => None,
         }
         .map(|(slot, add)| (slot, w.story.chars[slot].rec.points + add));
+        collect::check_ball(self, goal);
         self.press(A);
         self.ready();
         let s = &self.world().story;

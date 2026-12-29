@@ -113,8 +113,7 @@ pub(crate) fn body_track<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, i3
     if p.candy_def || w.field.as_ref()?.area.world != super::WORLD || !super::enabled(&w.data) {
         return None;
     }
-    let area = w.field.as_ref()?.area.area;
-    let guest = super::optional::guest((area - 1) as usize);
+    let guest = super::optional::is_guest(w);
     let index = if guest {
         w.data.form(super::optional::GUEST_FORM)?.gfx - 9
     } else {

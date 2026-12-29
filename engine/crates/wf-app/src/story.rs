@@ -332,9 +332,25 @@ pub fn lab_world(app: &crate::App) -> Option<&World> {
     Some(w)
 }
 
+/// The return to the Lookout closes this route. Show the warning while the
+/// player is still free to walk away from the south exit.
+pub(crate) fn chamber_exit(w: &World) -> bool {
+    wf_core::legacy::third::active(w)
+        && !w.story.flag(198)
+        && !wf_core::menu::active(w)
+        && w.field.as_ref().is_some_and(|f| {
+            (f.area.world, f.area.area) == (6, 20)
+                && !f.busy && f.arrival.is_none() && matches!(f.mode, wf_core::field::Mode::Normal)
+        })
+        && w.player_idx(0).is_some_and(|i| {
+            let a = &w.pl_ref(i).a;
+            (a.x >> 8).abs_diff(408) <= 56 && (a.y >> 8) >= 448
+        })
+}
+
 pub(crate) fn lab_marker(w: &World) -> Option<(i32, i32, i32)> {
     let field = w.field.as_ref()?;
-    if wf_core::legacy::third::at_gate(w) { return Some((0,0,0)) }
+    if wf_core::legacy::third::at_gate(w) || chamber_exit(w) { return Some((0,0,0)) }
     if field.area.world != wf_core::lab::WORLD || !matches!(field.mode, wf_core::field::Mode::Normal)
         || field.busy || wf_core::menu::active(w)
     {

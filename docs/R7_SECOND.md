@@ -6,10 +6,33 @@ the supported US Legacy II image and the local maps. The counts describe
 different things. Only 59 pickup records are distinct fixed positions with
 their own award event. Four share collection flags and 18 start hidden.
 
-This is static evidence. The audit follows addresses, predicates, inventory
-calls and installed collision. It cannot tell whether a player has collected
-an item. See the separate [Windows Journal test](../tests/r7_journal.py) for
-controller inputs and save checks.
+The source audit follows addresses, conditions, inventory calls and installed
+collision. The [controller test](../tests/r7_collect.py) separately checks
+what players can collect and what carries across Continue. The original
+[Journal test](../tests/r7_journal.py) covers quest order and saves.
+
+## How to play
+
+On a normal Legacy II map, approach a stat capsule and press **A + S**
+together to use it on the current fighter. The prompt shows the effect.
+For the Snow Pass guard's drop, follow the **X** prompt after winning.
+Use **A + Z** by the school book in area 20, then **X** to confirm.
+
+To give a capsule to someone else, open **Flight → Journal** and press
+Left once to reach **Stat capsules**. Pick a location with Up or Down and
+press **X**. Walk to the capsule and press **X** again. Left and Right
+cycle through available fighters, including reserves. Check the name
+and effect, then use **X** to apply it or **Z** to return empty-handed.
+A story absence still prevents selection. The same 30 receipts cover
+both ways of collecting, including a return trip after the credits.
+
+The new page follows the prior 84 stops. Its guided visits use a clear
+approach on each source map. They can move a pickup away from a blocked
+tile or an especially narrow corner. Ordinary stat capsules keep the original
+coordinates and allow interaction within 20 pixels on either axis. The
+school book retains the existing West City memory receipt. The seven
+Dragon Balls use the main story's existing hunt and receipts. Tao keeps
+the fourth until he loses the fight.
 
 ## Pickups and stat changes
 
@@ -38,11 +61,14 @@ step 3 to save the flag. Flag 243 is a shared explanation.
 | Endurance | 8 | 9 | 10 | 9 |
 
 The three source use routines add the selected amount in units of 1/256
-and clamp the attribute to 100. These values describe use of the item.
-Receipt of the item alone does not change the attribute. The Windows
-sparring prizes use the [R6 progression rules](R6_JOURNAL.md), with
-flexible points and party XP. The other source stat pickups are a
-location register. This audit adds no Windows stat awards.
+and clamp the attribute to 100. The [Windows implementation](../engine/crates/wf-core/src/legacy/collect.rs)
+keeps the three amounts and attributes. Collection and use are one
+confirmed action. It stores the result on the selected fighter without
+occupying a supply slot in III. Any amount above 100 becomes unspent
+points, preserving higher stats earned in III. For example, a +5 Strength
+capsule at 98 gives 2 Strength and 3 unspent points. The sparring prizes
+retain the [R6 progression rules](R6_JOURNAL.md) for flexible points and
+party XP.
 
 ### Enemy drop references
 
@@ -62,6 +88,14 @@ operand means slot zero. Resolving this indirection found the following.
 Native 87 has a separate direct fish drop site. A contact in area 265
 checks item 43 and removes three at a time. Counting a static call does
 not establish that its branch ran or that a player took the drop.
+
+The Windows drop in 172 unlocks only after the New Namek victory.
+It gives +5 Power separately from Piccolo's two training points.
+The guard in 322 must actually be defeated to set `ii.patrol.322.0`.
+The reward keeps the [R5](R5_FIELDS.md) adaptation of five unspent
+points. Both paths use the original Windows event `ii.field.322`.
+An older save with that event already shows the guard pickup as complete.
+It cannot also claim an `optional.190` reward.
 
 ## Coverage of the 50 definitions
 
@@ -143,6 +177,79 @@ on installed walk grids. It adjusts 40 of the 52 declared markers.
 Stops 220 and 237 use a 56-pixel approach. The other 50 use 72 pixels.
 The private report retains both the requested position and the safe one.
 
+## Ordinary map entrances
+
+The [walking route](../tests/r7_contacts.py) uncovered a disconnected
+patch at (1256, 280) in area 102. All four doors left capsule 224 out
+of reach. The guided outing still lands on that patch. On an ordinary
+visit the [contact table](../engine/crates/wf-core/src/legacy/contacts.rs)
+instead requests (1200, 168) on the connected bank. It also supplies
+four alternate approaches. All use the existing payment records.
+
+| Receipt | Alternate area | Requested position |
+| --- | --- | --- |
+| 225 | 273 | 96, 472 |
+| 227 | 179 | 152, 120 |
+| 234 | 308 | 296, 80 |
+| 235 | 271 | 240, 56 |
+
+Both routes use Gohan's wall in area 205 and the northern approach to
+the landing lane in 55. The southern entrance ends at a ledge. The
+controller follows the live collision grid from a pad on each visit.
+Cold Continue checks the shared Journal record after all 43 claims.
+
+## Controller checks
+
+The [stat route](../tests/r7_collect.py) starts with two earned saves.
+One is at Snow Pass during the Dragon Ball hunt. The other has returned
+to the first island after the credits. Each branch tries the locked
+guard pickup, walks into area 322, defeats the first guard, then saves
+before collecting the drop. No branch edits the save, moves a character
+by setting coordinates or awards an item from the test.
+
+Both [guided routes](../engine/crates/wf-native/src/legacy_test/collect.rs)
+reached 30/30. The Snow Pass run selected the first item through the
+last. The return run reversed that order. Each rotated the awards
+among Goku, Gohan, Piccolo, Vegeta and Future Trunks, checked that the
+capsule appeared in the render view, cancelled and retried both hidden
+zones and both enemy drops, and challenged every receipt immediately
+and again after saving and restarting. Neither run changed the wallet,
+gear, supplies, leader or main quests. The school book then added its
+own receipt once.
+
+| Earned start | Strength gained | Power gained | Endurance gained | Unspent points gained | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Snow Pass | 30 | 22 | 25 | 5 | 82 |
+| After credits | 1 | 22 | 18 | 41 | 82 |
+
+The higher point count after the credits came from fighters who already
+had over 100 Strength or Endurance. Their existing investments survived.
+An archived R5 save with the old guard receipt and both new Journal
+saves produced the replacement guard on a fresh visit. Defeating that
+guard and trying the pickup twice awarded no more stat points.
+
+The separate field route uses ordinary Revisit pads, short flights,
+switches and door crossings. It visits the lab through 145, approaches
+202 from 201, enters 102 on the eastern lane and loops through 238 and
+239 to reach the other bank of 235. After taking the guard drop on
+foot, the postgame branch collected the remaining 29 capsules on
+their ordinary maps and confirmed the school book. Cold Continue
+preserved all 30 awards and the book. Attempting all 31 through
+the Journal left the ledger and stats unchanged.
+
+The [collision test](../tests/test_r7_collect.py)
+also checks a full 16 by 8 player footprint within interaction range at
+all 30 source coordinates and on both replacement maps, 15 and 103.
+
+The Legacy II campaign run checked all seven Dragon Ball sprites on the
+actual objectives. It saw frames 26 through 32 at the active targets,
+including no fourth ball before Tao fell and one immediately afterward.
+These were scripted controller tests on Windows. The checks examine
+the render view and the saved game. The captured lab, landing site
+and city previews also showed the selected fighter and the stat
+change. This sample is not a visual review of every frame or a
+human playthrough.
+
 ## Reproduce
 
 Use the supported standalone US image, installed maps and era artwork.
@@ -150,10 +257,31 @@ From the repository root set `WF_R7_ALFE` to the private image path.
 
 ~~~powershell
 python -B -m tools.audit.r7_second $env:WF_R7_ALFE
-python -B -m unittest -v tests.test_r7_second
+$env:WF_R7_SECOND_REPORT = (Get-ChildItem checks/r7/second-*/report.json |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+python -B -m unittest -v tests.test_r7_second tests.test_r7_collect
 ~~~
 
 The command writes a fresh `report.json` and `stat-locations.csv` under
 the ignored `checks/r7/` folder. The [tests](../tests/test_r7_second.py)
 include five synthetic checks and one image-backed test. The latter
 skips when the environment variable is absent.
+
+For the controller runs, use the matching Windows test build and
+installed release. [R5 fields](../tests/r5_fields.py) with
+`--cases capsule` and the matching full Legacy II log creates a
+`capsule/saves/legacy-one/slot1.sav` before the first guard and a
+`proof/capsule/saves/legacy-one/slot1.sav` after the pickup.
+[R7 Journal](../tests/r7_journal.py) with `--epilogue` produces the
+`return.sav` after the credits. Use a run with Cooler defeated,
+Gohan at level 50 or higher, Goku leading and the school book,
+first guard and stat items still available. For the historical check,
+use an archived proof from R5 for the last argument.
+
+~~~powershell
+python -B tests/r7_collect.py $snowSlot $returnSlot --prior-guard $oldProof --release
+~~~
+
+All three inputs must be private files under `checks`. The command
+writes separate profiles and controller sequences under
+`checks/r7/collect-*`. Omit `--release` to run the native observer only.

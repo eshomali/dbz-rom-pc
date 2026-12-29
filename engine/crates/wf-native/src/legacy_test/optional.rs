@@ -2,6 +2,7 @@
 //! By default the input branches leave both recorded playthroughs intact.
 //! WF_R6_JOURNAL instead keeps early claims on the full route through III.
 mod guest;
+mod field;
 mod ring;
 
 use super::{
@@ -430,7 +431,14 @@ fn claims(sim: &mut Run, lab: &lab::Lab, pages: std::ops::Range<usize>, step: &s
             let cash = s.zenie;
             let xp = TEAM.map(|i| s.chars[i].rec.xp);
             let points = TEAM.map(|i| (s.chars[i].rec.level, s.chars[i].rec.points));
+            let extra = std::env::var_os("WF_R7_ROAM").is_some();
+            if extra && id == 211 && post { field::lobby(sim, lab); }
+            if extra && matches!(id, 400 | 196) { field::explore(sim,id,post); }
+            if extra && legacy::contacts::physical(id) {
+                travel::normal_contact(sim.world(), journal(&sim.world().story, page, index).map, id);
+            }
             enter(sim, page, index, lab);
+            field::check(sim,id);
             if matches!(id, 400..=404 | 196) {
                 guest::circuit(sim, id, post);
             }

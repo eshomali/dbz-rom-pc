@@ -16,10 +16,11 @@ pub const PAGES: &[&str] = &[
     "Memories of West City",
     "Memories of friends",
     "Memories of the barrier",
+    "Stat capsules",
 ];
-const START: [usize; 8] = [0, 30, 39, 42, 52, 65, 74, 84];
+const START: [usize; 9] = [0, 30, 39, 42, 52, 65, 74, 84, 84 + collect::STOPS.len()];
 
-struct Stop(u16, usize, Point, &'static str);
+pub(super) struct Stop(pub(super) u16, pub(super) usize, pub(super) Point, pub(super) &'static str);
 const STOPS: &[Stop] = &[
     Stop(206, 149, (208, 112), "Meet the researcher"),
     Stop(33, 65, (296, 1200), "Collect an autograph"),
@@ -115,10 +116,16 @@ const VISITS: &[Stop] = &[
 ];
 
 fn stops() -> impl Iterator<Item = &'static Stop> {
-    STOPS.iter().chain(VISITS)
+    STOPS.iter().chain(VISITS).chain(collect::STOPS)
 }
-fn stop(index: usize) -> &'static Stop {
-    if index < STOPS.len() { &STOPS[index] } else { &VISITS[index - STOPS.len()] }
+pub(super) fn stop(index: usize) -> &'static Stop {
+    if index < STOPS.len() {
+        &STOPS[index]
+    } else if index < STOPS.len() + VISITS.len() {
+        &VISITS[index - STOPS.len()]
+    } else {
+        &collect::STOPS[index - STOPS.len() - VISITS.len()]
+    }
 }
 
 pub fn maps() -> impl Iterator<Item = String> {
@@ -167,7 +174,7 @@ pub(super) fn install(field: &mut FieldData, strings: &mut Vec<Vec<u16>>) -> Res
     Ok(targets)
 }
 pub fn is_field(room: usize) -> bool {
-    (BASE..BASE + STOPS.len() + VISITS.len()).contains(&room)
+    (BASE..BASE + STOPS.len() + VISITS.len() + collect::STOPS.len()).contains(&room)
 }
 pub fn guest(room: usize) -> bool {
     (BASE + START[3] + 4..BASE + START[4]).contains(&room)
@@ -178,7 +185,9 @@ pub const GUEST_FORM: i32 = 47;
 
 pub fn is_guest(w: &World) -> bool {
     w.field.as_ref().is_some_and(|f| {
-        f.area.world == WORLD && f.area.area > 0 && guest((f.area.area - 1) as usize) && enabled(&w.data)
+        f.area.world == WORLD && f.area.area > 0 && enabled(&w.data)
+            && (guest((f.area.area - 1) as usize)
+                || matches!(f.journey, Panel::Guest | Panel::GuestMap { .. } | Panel::Fade(Change::Excursion)))
     })
 }
 
@@ -194,8 +203,9 @@ const PARTS: [(u16, u16); 3] = [(114, 117), (115, 118), (1116, 119)];
 pub(super) fn recorded(s: &Story, id: u16) -> bool {
     s.ledger().is_some_and(|l| l.rewards.contains(&receipt(id)))
 }
-fn has(s: &Story, id: u16) -> bool {
+pub(super) fn has(s: &Story, id: u16) -> bool {
     recorded(s, id) || match id {
+        190 => eras::has(s, "ii.field.322"),
         114 | 115 | 1116 => recorded(s, 116),
         117..=119 => recorded(s, 93),
         _ => false,
@@ -207,13 +217,13 @@ fn carrying(s: &Story) -> usize {
 fn total(s: &Story, marks: std::ops::RangeInclusive<u16>) -> usize {
     marks.filter(|&id| has(s, id)).count()
 }
-fn trophies(s: &Story) -> usize {
+pub(super) fn trophies(s: &Story) -> usize {
     [302, 303, 305, 306].into_iter().filter(|&id| has(s, id)).count()
 }
 pub(super) fn guest_ready(s: &Story) -> bool {
     trophies(s) == 4 && guest_level(s) == 50
 }
-fn guest_level(s: &Story) -> usize {
+pub fn guest_level(s: &Story) -> usize {
     40 + total(s, 400..=404) * 2
 }
 fn fighter(id: u16) -> Option<Fighter> {
@@ -230,6 +240,7 @@ fn fighter(id: u16) -> Option<Fighter> {
 fn needs(s: &Story, id: u16) -> Option<&'static str> {
     let yes = |flag| has(s, flag);
     Some(match id {
+        190 | 244..=271 | 1190 => return collect::needs(s, id),
         4 if !done(s, "ii.home") => "Go home first",
         48 if !done(s, "ii.meal") => "Finish the jungle rescue",
         34 if !yes(48) => "Bring the parade food",
@@ -310,7 +321,7 @@ pub(super) fn valid(s: &Story) -> bool {
         .all(|key| {
             eras::has(s, second::JOURNEY)
                 && key.parse::<u16>().is_ok_and(|id| {
-                    key == id.to_string() && (matches!(id, 93 | 116) || stops().any(|p| p.0 == id))
+                    key == id.to_string() && id != 190 && (matches!(id, 93 | 116) || stops().any(|p| p.0 == id))
                         && needs(s, id).is_none()
                 })
         })
@@ -327,7 +338,7 @@ fn practice(s: &Story, id: u16) -> bool {
             .into_iter()
             .any(|who| s.chars.get(who.slot()).is_some_and(|c| c.rec.level < 50))
 }
-fn blocked(s: &Story, id: u16) -> Option<&'static str> {
+pub(super) fn blocked(s: &Story, id: u16) -> Option<&'static str> {
     if has(s, id) && !practice(s, id) {
         return Some("Complete");
     }
@@ -371,6 +382,7 @@ fn entry(s: &Story, n: usize, page: usize) -> Entry {
     let &Stop(id, map, _, title) = stop(n);
     let title = if practice(s, id) { "Extra practice" } else { title };
     let result = match id {
+        190 | 244..=271 | 1190 => "Choose a fighter.",
         214 if practice(s, id) => "Up to 500 XP per contender\nbelow Lv 50. No repeat prize.",
         // These markers revisit a past scene. A late visit cannot put an
         // earlier speaker back into the present or reissue a story item.
@@ -423,6 +435,7 @@ fn entry(s: &Story, n: usize, page: usize) -> Entry {
         _ => "Golden Capsule found!",
     };
     let progress = match page {
+        7 => format!("{}/30 found", collect::STOPS.iter().filter(|p| has(s, p.0)).count()),
         0 => format!("{}/25 capsules", total(s, 218..=242)),
         1 => format!("{}/7 rescued", total(s, 291..=297)),
         2 => format!("{}/3 rounds", total(s, 212..=214)),
@@ -527,16 +540,21 @@ pub(crate) fn lesson(w: &World) -> Option<u16> {
     };
     recorded(s, id).then_some(id)
 }
-fn home(s: &Story) -> usize {
+pub(super) fn home(s: &Story) -> usize {
     current(s).and_then(|i| all_steps().nth(i)).map_or(0, |q| q.room)
 }
 pub(super) fn claim(w: &mut World, index: usize, from: AreaId, to: AreaId) {
     let Some(stop) = stops().nth(index) else { return };
+    if collect::item(stop.0).is_some() { return; }
     let s = &mut w.story;
     let id = stop.0;
     if from.area != (BASE + index + 1) as i32 || to.area != (home(s) + 1) as i32 || blocked(s, id).is_some() {
         return;
     }
+    award(w, id);
+}
+pub(super) fn award(w: &mut World, id: u16) {
+    let s = &mut w.story;
     if practice(s, id) {
         let curve = w.data.curve();
         let Some(limit) = curve.at(50) else { return };
@@ -564,8 +582,18 @@ pub(super) fn claim(w: &mut World, index: usize, from: AreaId, to: AreaId) {
     }
 }
 
+// Recheck both the source field and destination at commit time. A cancel,
+// stale fade or forged allocation must not leave a receipt without a bonus.
+pub(super) fn apply(w: &mut World, index: usize, slot: usize, from: AreaId, to: AreaId) {
+    let Some(stop) = stops().nth(index) else { return };
+    if from.area == (BASE + index + 1) as i32 && to.area == (home(&w.story) + 1) as i32 {
+        collect::use_item(&mut w.story, stop.0, slot);
+    }
+}
+
 pub const BEAT: u32 = 120;
 pub(super) fn tick(w: &mut World) -> bool {
+    if collect::take(w) { return true; }
     let Some(f) = w.field.as_ref() else { return false };
     if f.area.world != WORLD
         || (!is_field((f.area.area - 1) as usize) && !matches!(f.journey, Panel::Journal { .. }))
@@ -609,6 +637,21 @@ pub(super) fn tick(w: &mut World) -> bool {
         let id = stop(n).0;
         let moves = sequence(id);
         match h.panel {
+            Panel::Allocate { slot } => {
+                if k & (B | input::SELECT | A) != 0 {
+                    let change = if k & (B | input::SELECT) == 0 {
+                        Change::Apply { index: n, slot }
+                    } else {
+                        Change::Fly
+                    };
+                    let room = home(&w.story);
+                    fade(w, change, room, lab.pads[room]);
+                    return true;
+                }
+                if k & (LEFT | RIGHT) != 0 {
+                    panel = Panel::Allocate { slot: collect::cycle(&w.story, slot, k & LEFT != 0) };
+                }
+            }
             Panel::Retry if k & A != 0 => panel = Panel::Ring { id },
             Panel::Retry | Panel::Finale { .. } if k & (B | input::SELECT) != 0 => panel = Panel::Closed,
             Panel::Finale { page } if k & A != 0 => {
@@ -643,7 +686,9 @@ pub(super) fn tick(w: &mut World) -> bool {
                 return true;
             }
             Panel::Closed if h.near && k & A != 0 => {
-                panel = if bout(&w.story, id) && prev.held & input::L == 0 {
+                panel = if collect::item(id).is_some() {
+                    Panel::Allocate { slot: w.story.current as usize }
+                } else if bout(&w.story, id) && prev.held & input::L == 0 {
                     Panel::Ring { id }
                 } else if id == 196 {
                     Panel::Finale { page: 0 }

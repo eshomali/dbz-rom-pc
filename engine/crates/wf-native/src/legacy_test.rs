@@ -13,8 +13,10 @@ use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 mod art;
 mod balance;
 mod combat;
+mod collect;
 mod economy;
 mod first;
+mod forage;
 mod gero;
 mod side_paths;
 mod optional;
@@ -153,8 +155,10 @@ impl Run {
         assert!(self.hud().near, "Unreachable {}", goal.id);
         self.hold(0, 6);
         art::approach(self.world(), goal);
+        collect::check_ball(self, goal);
         let actor = art::actors(self.world(), true);
         let before = story::before(self, lab, goal, route);
+        let satchel = legacy::forage::stock(&self.world().story);
         self.press(A);
         assert_eq!(self.hud().panel, Panel::Talk);
         assert_eq!(art::actors(self.world(), true), actor);
@@ -169,6 +173,7 @@ impl Run {
             }
         }
         story::after(self, lab, goal, route, before);
+        forage::grant(self, goal, route, satchel);
         let next = art::actors(self.world(), false);
         eprintln!("R3 actors {route} {} {actor} {next}", goal.id);
         levels(self.world(), "out");

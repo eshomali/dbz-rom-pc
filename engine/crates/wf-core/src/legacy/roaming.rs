@@ -355,6 +355,9 @@ pub(super) fn defeated(w: &mut World, area: i32, obj: ObjRef) {
     else {
         return;
     };
+    if p.sheet >= 1200 {
+        forage::catch(&mut w.story, p.source, p.slot);
+    }
     if p.sheet >= 1200 && (38..=40).contains(&p.source) && p.slot < 4 {
         // The source exit script discards a partial clear. Slots 0–15
         // track contact in II. Keep a separate per-visit defeat mask so

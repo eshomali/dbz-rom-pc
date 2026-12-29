@@ -177,7 +177,7 @@ def summarize(out, proof):
     print("Matched", len(proof), "slots and", len(CASES), "combat windows. Losses", losses)
 
 
-def revisit(out, binary):
+def revisit(out, binary, *, field_checks=False):
     # The input generator reads a disposable copy. The actual release plays
     # those inputs from its own profile without opening the copy.
     original = out / "profile" / SLOT
@@ -187,15 +187,32 @@ def revisit(out, binary):
     seed.write_bytes(original.read_bytes())
     env = {k: v for k, v in os.environ.items() if not k.startswith("WF_")}
     env.update(WF_R6_JOURNAL="1", WF_R6_EPILOGUE=str(out / "plan"))
+    if field_checks:
+        env["WF_R7_ROAM"] = "1"
     logfile = out / "generator.log"
     with logfile.open("wb") as log:
         subprocess.run([binary, "--exact", "legacy_test::optional::earned_return", "--ignored",
                         "--nocapture", "--test-threads=1"], env=env, cwd=ROOT, check=True,
                        stdout=log, stderr=subprocess.STDOUT, timeout=600)
-    row, _ = verify(logfile.read_text("utf8"), True)
+    report = logfile.read_text("utf8")
+    row, _ = verify(report, True)
+    if field_checks:
+        check(report.count("R7 physical ") == 43 and report.count("R7 field branch ") == 47,
+              "Missing ordinary or guided contact")
+        check("R7 four patrol victories and tower exchange" in report and "R7 on foot 211" in report,
+              "Missing tower or lobby interaction")
+        check("R7 overlapping chords leave both pickups intact" in report,
+              "Missing overlapping contact and stat capsule")
+        check("R7 party opened city wall before guest" in report,
+              "Missing party-first wall check")
+        check("R7 guest walked 56 destinations" in report and
+              all(f"R7 guest walked city gate at {level}" in report for level in (40, 50)),
+              "Missing guest travel or city wall check")
     check(digest(original) == original_hash, "Generator touched release profile")
     frames = play(out, "return", (out / "plan/return.txt").read_text("ascii"))
     doc = checkpoint(out, "return", "i.area.00")
+    if field_checks:
+        check("ii.field.67" in doc["progress"]["events"], "Lost party switch at the guest finale")
     chars = doc["story"]["chars"]
     check(len(doc["progress"]["quests"]) == 166 and set(doc["progress"]["quests"].values()) == {"complete"}
           and receipts(doc) == EXPECTED and "iii.credits" in doc["progress"]["events"]

@@ -10,7 +10,7 @@ fn feet(w: &World) -> Point {
     (p.x >> 8, p.y >> 8)
 }
 
-fn path(w: &World, at: Point, goal: Point) -> Option<Vec<Point>> {
+pub(in crate::legacy_test) fn path(w: &World, at: Point, goal: Point) -> Option<Vec<Point>> {
     let col = w.col.as_ref()?;
     let valid = |(x, y): Point| {
         x + 16 <= col.map.world_w

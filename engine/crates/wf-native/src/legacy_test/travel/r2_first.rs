@@ -347,6 +347,8 @@ fn terrain_rows(w: &World, lab: &lab::Lab, anchors: &Anchors) {
         }
 
         let obstacles = scenery(&s.world, room).collect::<Vec<_>>();
+        let forage = std::env::var_os("WF_R7_FORAGE").is_some();
+        if forage { super::super::forage::covered(&s.world, lab, room); }
         let mut initial = anchors.clone();
         initial.retain(|&(r, p)| r != 5 || !matches!(p, (120, 224) | (120, 312)));
         let mut pending: BTreeSet<_> = (0..obstacles.len()).collect();
@@ -427,6 +429,11 @@ fn terrain_rows(w: &World, lab: &lab::Lab, anchors: &Anchors) {
                 }
                 break;
             }
+        }
+        if forage {
+            let paths = Ground::flood(&s.world, room, anchors);
+            super::super::forage::room(&s.world, lab, room, |at| paths.origin[Ground::index(at)],
+                session, entrance, ground::walk);
         }
     }
     assert_eq!(counts, [112, 208]);

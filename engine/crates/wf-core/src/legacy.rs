@@ -4,7 +4,11 @@ pub mod art;
 pub mod balance;
 mod chase;
 pub mod combat;
+pub mod collect;
+pub mod contacts;
+pub mod excursion;
 pub mod delivery;
+pub mod forage;
 mod gear;
 pub mod encounters;
 mod install;
@@ -74,10 +78,12 @@ struct Target {
 }
 #[derive(Debug, Clone)]
 pub struct Route {
+    forage: Vec<Vec<forage::Patch>>,
     patrols: roaming::Patrols,
     targets: Vec<Target>,
     rounds: Vec<Target>,
     outings: Vec<Target>,
+    aliases: Vec<(usize, usize, Point)>,
     meetings: Vec<encounters::Meeting>,
     conversations: Vec<[Vec<encounters::Line>; 2]>,
     network: travel::Network,
@@ -103,6 +109,8 @@ pub enum Change {
     FinishMeeting(usize),
     Escape,
     Gear(usize),
+    Apply { index: usize, slot: usize },
+    Excursion,
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Panel {
@@ -127,6 +135,11 @@ pub enum Panel {
     Ring { id: u16 },
     Retry,
     Finale { page: usize },
+    Satchel { choice: usize, note: forage::Note },
+    Allocate { slot: usize },
+    Contact { index: usize },
+    Guest,
+    GuestMap { index: usize },
 }
 pub fn enabled(d: &GameData) -> bool {
     d.field
@@ -428,6 +441,7 @@ fn reward(w: &mut World, i: usize, destination: i32) {
     }
     s.set_flag(shown(i), false);
     delivery::finish(s, goal.id);
+    forage::grant(s, goal.id);
     s.set_flag(WON, false);
     if on_side(s, i) && after == next(s) {
         s.add_zenie(balance::SIDE_Z)
@@ -558,6 +572,8 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
             }
         }
         Change::Claim(index) => optional::claim(w, index, from, to),
+        Change::Apply { index, slot } => optional::apply(w, index, slot, from, to),
+        Change::Excursion => w.field.as_mut().unwrap().journey = Panel::Guest,
         Change::Leader(id) => journey::choose(s, id),
         Change::Buy(item) => journey::buy(s, item),
         Change::Gear(item) => gear::claim(s, item),
@@ -818,7 +834,7 @@ pub(crate) fn tick(w: &mut World) {
     if combat::advance(w) {
         return;
     }
-    if optional::tick(w) {
+    if excursion::tick(w) || optional::tick(w) || contacts::tick(w) {
         return;
     }
     travel::touch(w);
@@ -834,6 +850,9 @@ pub(crate) fn tick(w: &mut World) {
         return;
     }
     let Some(h) = hud(w) else { return };
+    if forage::tick(w, &h) {
+        return;
+    }
     if h.combat {
         encounters::combat(w, &h);
         return;
@@ -841,8 +860,9 @@ pub(crate) fn tick(w: &mut World) {
     let prev = h.panel;
     let mut panel = prev;
     match prev {
-        Panel::Journal { .. } | Panel::Found | Panel::Drill { .. }
-        | Panel::Ring { .. } | Panel::Retry | Panel::Finale { .. } => return,
+        Panel::Journal { .. } | Panel::Found | Panel::Drill { .. } | Panel::Satchel { .. }
+        | Panel::Ring { .. } | Panel::Retry | Panel::Finale { .. }
+        | Panel::Allocate { .. } | Panel::Contact { .. } | Panel::Guest | Panel::GuestMap { .. } => return,
         Panel::Dialogue { step, complete, page } => {
             panel = encounters::read(w, step, complete, page, k);
         }

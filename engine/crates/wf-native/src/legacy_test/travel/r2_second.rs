@@ -14,6 +14,89 @@ fn room(n: usize) -> usize {
     passage(n)
 }
 
+// Stage only the map approach in a disposable copy. The main driver
+// separately earns and saves these same IDs without relocating the player.
+pub(in crate::legacy_test) fn normal_contact(w: &World, area: usize, id: u16) {
+    use legacy::contacts::{near, visible};
+    let alias = match id {
+        225 => 273,
+        227 => 179,
+        234 => 308,
+        235 => 271,
+        _ => 0,
+    };
+    for map in [area, alias].into_iter().filter(|&m| m != 0) {
+        let r = room(map);
+        let mut h = legacy::hud(w).unwrap();
+        h.room = r;
+        let c = visible(w, &h)
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("missing {id} map {map}"));
+        let mut s = session(w);
+        let (x, y) = c.at;
+        if id == 224 {
+            // Both actions are in range. Neither shoulder+B chord may
+            // consume the nearby stat pickup, even with the other held.
+            let mut overlap = session(w);
+            load(&mut overlap, r, (1224, 144));
+            let hud = |s: &Session| legacy::hud(&s.world).unwrap();
+            assert_eq!(near(&overlap.world, &hud(&overlap)).unwrap().id, 224);
+            assert!(legacy::collect::hint(&overlap.world, &hud(&overlap)).is_some());
+            for held in [input::L, input::R] {
+                overlap.step(&[held]);
+                press(&mut overlap, input::L | input::R | B);
+                let panel = hud(&overlap).panel;
+                if held == input::L {
+                    assert!(matches!(panel, Panel::Satchel { .. }));
+                } else {
+                    assert_eq!(panel, Panel::Contact { index: c.index });
+                }
+                press(&mut overlap, B);
+                assert!(legacy::collect::hint(&overlap.world, &hud(&overlap)).is_some());
+            }
+            assert_eq!(side_paths::earnings(&overlap.world.story), side_paths::earnings(&w.story));
+            eprintln!("R7 overlapping chords leave both pickups intact");
+        }
+        // The new eastern approach in 102 starts on the same bank as
+        // capsule 261. The square directly west of it can be under cover.
+        let start = match (area == map, id) {
+            (false, _) => c.at,
+            (true, 224) => (1240, 128),
+            _ => (x - 32, y),
+        };
+        load(&mut s, r, start);
+        if area == map {
+            assert!(ground::walk(&mut s, c.at, 18), "approach {id} map {map}");
+        }
+        let focused = near(&s.world, &legacy::hud(&s.world).unwrap()).unwrap();
+        assert_eq!(focused.id, id);
+        press(&mut s, input::L | B);
+        assert_eq!(
+            legacy::hud(&s.world).unwrap().panel,
+            Panel::Contact { index: c.index }
+        );
+        press(&mut s, B);
+        let before = side_paths::earnings(&w.story);
+        assert_eq!(side_paths::earnings(&s.world.story), before);
+        press(&mut s, input::L | B);
+        press(&mut s, A);
+        let key = format!("optional.{id}");
+        assert!(s.world.story.ledger().unwrap().rewards.contains(&key));
+        let paid = side_paths::earnings(&s.world.story);
+        for room_id in [area, alias].into_iter().filter(|&m| m != 0) {
+            h.room = room(room_id);
+            assert!(!visible(&s.world, &h).iter().any(|c| c.id == id));
+        }
+        press(&mut s, input::L | B);
+        assert!(
+            !matches!(legacy::hud(&s.world).unwrap().panel,Panel::Contact{index} if index==c.index)
+        );
+        assert_eq!(paid, side_paths::earnings(&s.world.story));
+        eprintln!("R7 field branch {map} verified {id}");
+    }
+}
+
 fn probe(w: &World, from: usize, to: usize) -> Marker {
     let mut h = legacy::hud(w).unwrap();
     h.room = room(from);

@@ -158,4 +158,5 @@ if __name__ == "__main__":
         late_capsule(out, private(args.late))
     if args.epilogue:
         seed(out, private(args.epilogue))
-        print("PASS earned postgame and Continue", revisit(out, (args.exe or test_binary()).resolve(strict=True)))
+        print("PASS earned postgame, field checks and Continue",
+              revisit(out, (args.exe or test_binary()).resolve(strict=True), field_checks=True))
