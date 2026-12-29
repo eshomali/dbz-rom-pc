@@ -16,7 +16,8 @@ def transition(key="ii.dende"):
 class JournalTests(unittest.TestCase):
     def test_topic_coverage_and_no_overlapping_ids(self):
         old, added = journal._tables()
-        self.assertEqual((len(old), len(added), len(old.keys() | added.keys())), (52, 28, 80))
+        self.assertEqual((len(old), len(added), len(old.keys() | added.keys())), (52, 32, 84))
+        self.assertFalse({116, 93} & added.keys())
         self.assertEqual(len(journal.LINKS), len(story_second.TOPICS))
         unmatched = {i for i, (_, keys) in enumerate(story_second.TOPICS) if not keys}
         self.assertEqual(journal.UNMATCHED, unmatched)
@@ -114,11 +115,27 @@ class JournalTests(unittest.TestCase):
         old, added = journal._tables()
         def lines(order):
             return [f"R3 visit {i} map {added[i]['area']} postgame true slot 0 saved once" for i in order]
-        for order in ((91, 97, 112, 116, 93, 123), (91, 116, 93, 123, 112, 97)):
+        for order in ((91, 97, 112, 114, 117, 115, 118, 1116, 119, 123),
+                      (91, 1116, 119, 114, 117, 115, 118, 123, 112, 97)):
             self.assertEqual(list(journal._visits(lines(order), old, added)["direct"]), list(order))
-        for order in ((91, 123), (91, 93), (91, 116, 123), (112,), (91, 97, 97), (58, 62), (154, 45)):
+        for order in ((91, 123), (91, 117), (91, 114, 118), (91, 114, 115), (91, 114, 117, 123),
+                      (91, 115, 118, 1116, 119, 123), (112,), (91, 97, 97), (58, 62), (154, 45)):
             with self.assertRaises(Invalid):
                 journal._visits(lines(order), old, added)
+
+    def test_charged_hits_need_right_fighter_and_real_damage_on_each_route(self):
+        lines = [f"R3 lesson {path} {key} ii.{goal} slot {slot} saved charged damage 4"
+                 for path in ("full", "direct")
+                 for key, goal, slot in ((215, "virus", 1), (216, "gero", 10), (217, "nineteen", 4))]
+        actual = journal._lessons(lines)
+        self.assertEqual(set(actual["full"]), {215, 216, 217})
+        self.assertEqual(set(actual["direct"]), {215, 216, 217})
+        self.assertFalse(journal._lessons(["R3 visit 215 map 294 postgame false slot 1 saved once"])["full"])
+        for change in ("damage 4", "slot 1", "ii.virus", "full"):
+            with self.assertRaises(Invalid):
+                journal._lessons([lines[0].replace(change, "damage 0" if change == "damage 4" else "other")])
+        with self.assertRaises(Invalid):
+            journal._lessons(lines + lines[:1])
 
     def test_leader_credit_and_payout_are_bound_to_visit(self):
         old, added = journal._tables()

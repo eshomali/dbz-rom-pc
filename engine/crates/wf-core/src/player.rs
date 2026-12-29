@@ -1871,7 +1871,38 @@ fn anim_tick(w: &mut World, i: usize) {
             end(w, a)
         }
         Gs::Punch => {
+            if pr(w, i).punch_anim == 4 {
+                if let Some(lesson) = crate::legacy::optional::lesson(w) {
+                    return lesson_step(w, i, lesson);
+                }
+                p(w, i).punch_anim = 0;
+                return set_anim_id(w, i, 0);
+            }
             let done = tick_once(&mut a, n, 2);
+            if done && pr(w, i).slot == 0 {
+                if let Some(lesson) = crate::legacy::optional::lesson(w) {
+                    // An ordinary press punches immediately. ALFE state 39
+                    // charges for 16 more updates after the punch recovers.
+                    let keys = inp(w, i);
+                    if keys.held & btn::A != 0 {
+                        let ready = n * 4 + 16;
+                        a.tick = a.tick.min(ready);
+                        a.frame = 0;
+                        if a.tick == ready && pr(w, i).punch_anim != 3 {
+                            p(w, i).punch_anim = 3;
+                            sfx(w, 25, 32);
+                        }
+                        return end(w, a);
+                    }
+                    if keys.released & btn::A != 0 && pr(w, i).punch_anim == 3 {
+                        // 0..2 ordinary, 3 charged, 4 committed. A new
+                        // punch always resets this existing animation field.
+                        p(w, i).punch_anim = 4;
+                        set_anim_id(w, i, match lesson { 215 => 5, 216 => 6, _ => 4 });
+                        return lesson_step(w, i, lesson);
+                    }
+                }
+            }
             end(w, a);
             if done {
                 set_anim_id(w, i, 0);
@@ -2841,6 +2872,43 @@ fn shield_tick(w: &mut World, i: usize) {
         pow -= 1;
     }
     pl.shield = Some((pow, on));
+}
+
+// ALFE form bytes +6..8 give six frames, no initial wait and a mask
+// of striking frames. Its +12 field advances Gohan and Vegeta by one
+// pixel per update. Use the existing combat footprint and hit resolver.
+fn lesson_step(w: &mut World, i: usize, lesson: u16) {
+    let pl = pr(w, i);
+    let t = pl.ap.tick + 1;
+    let dir = pl.a.facing;
+    let (dx, dy) = DIR_VEC[dir as usize];
+    let (x, y) = (pl.a.x + dx * 256, pl.a.y + dy * 256);
+    let n = pl.anim_n(w).max(1);
+    if lesson != 216 && fits(w, i, x >> 8, y >> 8) {
+        p(w, i).a.x = x;
+        p(w, i).a.y = y;
+    }
+    p(w, i).ap.tick = t;
+    p(w, i).ap.frame = (t >> 2) % n;
+    if t >= 24 {
+        p(w, i).punch_anim = 0;
+        return set_anim_id(w, i, 0);
+    }
+    let mask = match lesson { 215 => 0x14, 216 => 0x1e, _ => 0x18 };
+    if t & 3 != 0 || mask & (1 << (t >> 2)) == 0 {
+        return;
+    }
+    let a = &pr(w, i).a;
+    let rect = Rect::at(PUNCH_RECT[dir as usize], a.px(), a.py());
+    let me = w.ents[i].id;
+    let mut hit = HitMsg {
+        team: 1, rect, dir, mult: 0x400, atk: atk(2), attacker: me,
+        att_stats: a.stats, att_is_player: true, source: me, crit: false, raw: 0, dmg: 0,
+        no_react: false, foot: false,
+    };
+    if broadcast(w, &mut hit, false) {
+        sfx(w, 48, 64);
+    }
 }
 
 /// 0x08012A24: one instant hit test to every object; a hit plays 48 + rand(2); then SetAnim(4 + rand(3))

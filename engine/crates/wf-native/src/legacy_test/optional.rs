@@ -21,7 +21,7 @@ const PAGES: [&[u16]; 7] = [
     &[302, 303, 305, 306, 400, 401, 402, 403, 404, 196],
     &[4, 48, 34, 57, 58, 62, 65, 66, 23, 24, 22, 208, 210],
     &[144, 154, 156, 157, 45, 215, 216, 217, 195],
-    &[91, 97, 112, 116, 93, 123],
+    &[91, 97, 112, 114, 117, 115, 118, 1116, 119, 123],
 ];
 
 fn select(sim: &mut Run, page: usize, index: usize) {
@@ -41,7 +41,7 @@ fn select(sim: &mut Run, page: usize, index: usize) {
     assert_eq!((entry.id, entry.count), (PAGES[page][index], PAGES[page].len()));
 }
 
-fn blocked(sim: &mut Run, page: usize, index: usize) {
+pub(super) fn blocked(sim: &mut Run, page: usize, index: usize) {
     let before = earnings(&sim.world().story);
     let room = sim.hud().room;
     select(sim, page, index);
@@ -58,7 +58,7 @@ fn blocked(sim: &mut Run, page: usize, index: usize) {
     assert_eq!(earnings(&sim.world().story), before);
 }
 
-fn enter(sim: &mut Run, page: usize, index: usize, lab: &lab::Lab) {
+pub(super) fn enter(sim: &mut Run, page: usize, index: usize, lab: &lab::Lab) {
     select(sim, page, index);
     let id = PAGES[page][index];
     if !eras::has(&sim.world().story, eras::SECOND) && matches!(id, 33 | 230 | 295 | 212 | 400) {
@@ -70,7 +70,8 @@ fn enter(sim: &mut Run, page: usize, index: usize, lab: &lab::Lab) {
     assert!(h.room >= 600 && h.at.is_some(), "failed to launch {id}: {:?}", h.panel);
     assert_eq!(h.panel, Panel::Closed);
     assert_eq!(outing(&sim.world().story, h.room).id, id);
-    assert_eq!(h.near, page != 0, "improved landing for {id}");
+    assert_eq!(h.near, sim.world().story.ledger().unwrap().rewards.contains("optional.1"),
+               "improved landing for {id}");
     // A temporary pickup room must never become a Continue destination.
     let mut saves = Saves::default();
     saves.set(0, Some(save_data(sim.world(), true)));
@@ -85,7 +86,7 @@ fn enter(sim: &mut Run, page: usize, index: usize, lab: &lab::Lab) {
     assert!(sim.hud().near, "cannot reach {id}");
 }
 
-fn back(sim: &mut Run, key: u16, room: usize) {
+pub(super) fn back(sim: &mut Run, key: u16, room: usize) {
     sim.press(key);
     sim.ready();
     let h = sim.hud();
@@ -107,7 +108,7 @@ fn cancel(sim: &mut Run, lab: &lab::Lab) {
     reload(sim, lab);
 }
 
-fn drill(sim: &mut Run, id: u16) {
+pub(super) fn drill(sim: &mut Run, id: u16) {
     let keys = sequence(id);
     assert!(keys.len() >= 2);
     assert!(matches!(sim.hud().panel, Panel::Drill { step: 0, .. }));
@@ -159,15 +160,41 @@ fn reject_forged(sim: &Run, lab: &lab::Lab) {
     }
 }
 
+// Slot compatibility checks use detached data. The playthrough itself earns
+// every receipt via controls and never loads a fabricated progress state.
+fn old_relay(sim: &Run, lab: &lab::Lab) {
+    for (ids, accepted) in [
+        (&[91, 116][..], true), (&[91, 116, 117], true), (&[91, 116, 93, 123], true),
+        (&[91, 114, 115], false), (&[91, 114, 118], false), (&[91, 116, 1116], false),
+        (&[91, 116, 93, 117], false), (&[91, 114, 117, 123], false),
+    ] {
+        let mut d = save_data(sim.world(), true);
+        for id in ids {
+            d.story.ledger_mut().unwrap().rewards.insert(format!("optional.{id}"));
+        }
+        if accepted {
+            for index in [3, 5, 7] {
+                assert_eq!(journal(&d.story, 6, index).locked, Some("Complete"));
+                let fitted = ids.contains(&93) || ids.contains(&(117 + (index - 3) as i32 / 2));
+                assert_eq!(journal(&d.story, 6, index + 1).locked, fitted.then_some("Complete"));
+            }
+        }
+        let mut saves = Saves::default();
+        saves.set(0, Some(d));
+        assert_eq!(lab.encode(&saves.slot_bytes(0)).is_ok(), accepted, "relay receipts {ids:?}");
+    }
+}
+
 // The four original pages are still replayed separately by tests/journal.py.
 // Branch here so the added inputs never change that recording or its slot.
 fn visit_pages(sim: &mut Run, lab: &lab::Lab, post: bool) {
     let start = sim.app.sim.snapshot().unwrap();
     let offset = sim.buttons.len();
     let room = sim.hud().room;
+    old_relay(sim, lab);
     for (page, index) in [(4, 2), (4, 3), (4, 4), (4, 5), (4, 6), (4, 7), (4, 9), (4, 10),
                           (4, 11), (4, 12), (5, 2), (5, 3), (5, 4), (6, 1), (6, 2),
-                          (6, 3), (6, 4), (6, 5)] {
+                          (6, 3), (6, 4), (6, 5), (6, 6), (6, 7), (6, 8), (6, 9)] {
         blocked(sim, page, index);
     }
     for (page, ids) in PAGES.iter().enumerate().skip(4) {
@@ -175,7 +202,7 @@ fn visit_pages(sim: &mut Run, lab: &lab::Lab, post: bool) {
         let mut order = (0..ids.len()).collect::<Vec<_>>();
         // The three generators may be shut off in any order.
         if post && page == 6 {
-            order = vec![0, 3, 4, 5, 2, 1];
+            order = vec![0, 7, 8, 3, 4, 5, 6, 9, 2, 1];
         }
         for index in order {
             let id = ids[index];
@@ -203,7 +230,7 @@ fn visit_pages(sim: &mut Run, lab: &lab::Lab, post: bool) {
             }
             assert_eq!(sim.hud().panel, Panel::Found);
             assert_eq!(earnings(&sim.world().story), earnings(&before));
-            if matches!(id, 4 | 66 | 217) {
+            if matches!(id, 4 | 66 | 217 | 114 | 115 | 1116 | 117..=119) {
                 back(sim, B, room);
                 assert_eq!(earnings(&sim.world().story), earnings(&before));
                 enter(sim, page, index, lab);
@@ -228,6 +255,16 @@ fn visit_pages(sim: &mut Run, lab: &lab::Lab, post: bool) {
             }
             reload(sim, lab);
             blocked(sim, page, index);
+            if matches!(id, 114 | 115 | 1116) {
+                for other in [3, 5, 7] {
+                    if other != index {
+                        blocked(sim, 6, other);
+                        blocked(sim, 6, other + 1);
+                    }
+                }
+                blocked(sim, 6, 9);
+                assert_eq!(journal(&sim.world().story, 6, index + 1).locked, None);
+            }
             eprintln!("R3 visit {id} map {} postgame {post} slot {} saved once", entry.map, expected.current);
         }
     }

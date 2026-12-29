@@ -15,6 +15,7 @@ mod combat;
 mod economy;
 mod side_paths;
 mod optional;
+mod lesson;
 mod story;
 mod travel;
 
@@ -87,6 +88,7 @@ impl Run {
         assert_eq!(self.hud().panel, Panel::Closed);
     }
     fn complete(&mut self, goal: &legacy::Step, lab: &lab::Lab, route: &str) {
+        lesson::probe(self, goal, lab, route);
         travel::observe(self.world(), lab, goal.id);
         if goal.id == legacy::second::EXIT && self.world().story.ledger().unwrap().quests.contains_key("ii.cooler") {
             optional::probe(self, lab);

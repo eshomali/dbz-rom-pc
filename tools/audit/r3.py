@@ -71,6 +71,37 @@ def transition(row, goal, done):
                 f"wrong form at {key}")
 
 
+LOCKED = set("""i.raditz i.revive i.ginyu i.swap i.frieza.final ii.depart.future
+                ii.games ii.duel ii.pass ii.juniors ii.awaken ii.fall ii.sacrifice
+                ii.farewell ii.report""".split())
+ORDERS = {"i.island.return": 6, "i.bridge.cross": 6, "i.spirit.guide": 6, "i.detour.lab": 2}
+
+
+def returns(lines, steps, observed):
+    src = (route.SOURCE / "second.rs").read_text(encoding="utf8")
+    rooms = [0] + [int(v) for v in re.findall(r'\((\d+),\s*"[^"]+"\)', route.table(src, "AREAS"))]
+    out, orders = {}, {}
+    for line in lines:
+        if line.startswith("R3 delivery "):
+            m = re.fullmatch(r"R3 delivery (\S+) (\d+) orders, partial saves and duplicate rejection", line)
+            require(m and m[1] not in orders, "invalid delivery trial")
+            orders[m[1]] = int(m[2])
+        if line.startswith("R3 return "):
+            m = re.fullmatch(r"R3 return (\S+) (\d+) (locked|sheet (\d+))", line)
+            require(m and m[1] in steps and m[1] not in out, "invalid return trial")
+            key, room = m[1], int(m[2])
+            source = steps[key]["room"]
+            dest = rooms.index(source) + 42 if key.startswith("ii.") else source
+            require(room == dest and (key in LOCKED) == (m[3] == "locked"), f"return access changed at {key}")
+            sheet = int(m[4]) if m[4] else None
+            if sheet:
+                require(sheet == observed[key]["full"]["actors"][1], f"wrong returning actor at {key}")
+            out[key] = dict(room=room, source=source, locked=sheet is None, sheet=sheet)
+    require(orders == ORDERS, "missing or incomplete delivery trials")
+    require(out.keys() == steps.keys() - {"ii.depart"}, "missing return trial")
+    return out
+
+
 def timeline(lines):
     steps = {q["id"]: q for group in route.read_routes().values() for q in group}
     require(len(steps) == 166, "review revised route")
@@ -116,7 +147,8 @@ def timeline(lines):
         require(steps[key]["room"] == room and steps[key]["after"] == after, f"review changed at {key}")
         reviews[key] = dict(question=prompt, observations=observed[key],
                             scope="Guided actor, order, leader and persistence. Original scene equivalence unproven.")
-    return dict(routes=paths, observed=observed, reviews=reviews, resumes=sum(resume.values()))
+    return dict(routes=paths, observed=observed, reviews=reviews, resumes=sum(resume.values()),
+                returns=returns(lines, steps, observed), orders=ORDERS)
 
 
 def continuity(previous, current):
@@ -155,12 +187,13 @@ def review(story, one, journal):
         row = one["conversations"][int(key[3:])]
         require(row["id"] == key and (row["untraced"] or row["recovered"]), f"missing conversation at {key}")
         out["Conversation"][key] = dict(question=question, recovered=row["recovered"], missing=row["untraced"],
-            scope="Caller gaps remain" if row["untraced"] else "Static links only")
+            scope="See the source selector audit for dormant and suppressed entries")
     out["Scene"] = {}
     for key, question in story_review.SCENES.items():
         row = one["scenes"][int(key[5:])]
         require(row["id"] == key and not row["unclassified_operations"], f"incomplete scene review at {key}")
-        out["Scene"][key] = dict(question=question, operations=row["operations"], scope="Trigger unconfirmed")
+        out["Scene"][key] = dict(question=question, operations=row["operations"],
+                                 scope="No independent trigger found in the US dispatch tables")
     out["Journal"] = {}
     for n, (_, question) in story_review.JOURNAL.items():
         row = journal["topics"][n]
@@ -194,13 +227,16 @@ def collect(first, second, log, content, earned, observer, ending):
     require(a["meetings"] == 6 and a["escapes"] == 1 and a["dialogue_installed"]
             and a["dialogue_phases"] == a["expected_phases"] == 56
             and a["flare_checks"] == 5 and a["xp_only_matches"] == 2, "missing first-game branch coverage")
-    require(b["verified_topics"] == b["topics"] == 43 and b["total_visits"] == 80, "incomplete Journal checks")
+    require(b["verified_topics"] == b["topics"] == 43 and b["total_visits"] == 84
+            and b["charged_hits"] == 6, "incomplete Journal checks")
     binary = hashlib.sha256(observer.read_bytes()).hexdigest()
     require(json.loads(earned.read_bytes())["observer"] == binary, "different native observer")
     native = r3_native.audit(earned)
     require(native["carry_verified"] and native["observer"] == binary, "missing III carry evidence")
     credits = r3_native.ending(ending, json.loads(earned.read_bytes()))
     counts = dict(objectives=len(story["observed"]), title_resumes=story["resumes"], classic=len(classic),
+                  returns=sum(not r["locked"] for r in story["returns"].values()), locks=len(LOCKED),
+                  delivery_orders=sum(ORDERS.values()),
                   first=a, journal=b, frames=native["frames"], saves=native["saves"], resumes=native["resumes"],
                   review_questions=sum(map(len, questions.values())), controller_credits=credits["credits_frames"],
                   ending_frames=credits["frames"], ending_reloads=len(credits["boots"]))
@@ -208,7 +244,7 @@ def collect(first, second, log, content, earned, observer, ending):
                 timeline=story, review=questions, classic=classic, first=one, journal=journal, events=events,
                 native=native, ending=credits,
                 limits=one["limits"] + [
-                    "The original II scripts have static caller and operand evidence only.",
+                    "The event graph is static. Only explicit runtime observations establish execution.",
                     "Classic comparisons use staged callbacks. Controller branches are reported separately.",
                     "The coverage figures do not certify visual, camera or source-game parity."])
 
@@ -218,9 +254,14 @@ def main():
     for name in ("first", "second", "log", "earned", "observer", "ending"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--content", type=Path, default=ROOT / "userdata/content")
+    parser.add_argument("--source-runs", type=Path, help="Private cold input and staged field observations")
     args = parser.parse_args()
     try:
         result = collect(args.first, args.second, args.log, args.content, args.earned, args.observer, args.ending)
+        if args.source_runs:
+            from . import r3_runtime
+            result["cartridges"] = r3_runtime.join(args.source_runs, read_image(args.first)[2],
+                                                   read_image(args.second)[2], result["first"], result["events"])
         payload = json.dumps(result, ensure_ascii=True, separators=(",", ":"))
         out = Path(tempfile.mkdtemp(dir=ROOT / "checks", prefix="r3-story-")) / "story.json"
         out.write_text(payload + "\n", encoding="ascii")

@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from tools.inventory.rom import Image, require
-from . import balance, first, r2_first, r3_dialogue as dialogue, route, story_first
+from . import balance, first, r2_first, r3_dialogue as dialogue, r3_first_dispatch as dispatch, route, story_first
 
 
 MEETINGS = {
@@ -28,9 +28,11 @@ EARLY = {
 
 def _bl_targets(rom):
     """Check direct Thumb BL sites in the US low code region, not arbitrary data flow."""
-    targets = {0x51D0: [0x537A, 0x5824, 0x58BA, 0x61C0, 0xCC6C],
+    targets = {0x28C4: [0x6910, 0xB48A, 0xB4DE, 0xB6EE, 0xBDD0, 0xC2FE, 0xD1E0, 0xD204],
+               0x51D0: [0x537A, 0x5824, 0x58BA, 0x61C0, 0xCC6C],
                0x536C: [0x4A5A, 0x4BF0, 0x55FC, 0x5A0A, 0x5A5C, 0x650C],
-               0xC42E: [0x6238, 0xDCE4], 0x5478: [0x2958, 0x5228, 0x580E, 0x58A6, 0x5E1E]}
+               0xC42E: [0x6238, 0xDCE4], 0x58D6: [0x2052, 0xCAD0, 0xCDFE], 0x5AE4: [0x4BC4],
+               0x5478: [0x2958, 0x5228, 0x580E, 0x58A6, 0x5E1E]}
     actual = defaultdict(list)
     for at in range(0, 0x10800, 2):
         hi, lo = rom.half(at), rom.half(at + 2)
@@ -221,6 +223,7 @@ def _quests(rom, original, mounted, plays):
 
 def _actors(areas, flags, quests, rows):
     tasks, changes, listeners = defaultdict(list), defaultdict(list), defaultdict(list)
+    hostile = defaultdict(list)
     for q in quests:
         for t in q["tasks"]:
             if "actor" in t:
@@ -230,6 +233,11 @@ def _actors(areas, flags, quests, rows):
         for a in q["actions"]:
             if a["kind"] in {"remove_actor", "change_actor"}:
                 changes[tuple(a["args"][:2])].append(a["id"])
+                # Keep the original importer tag ("leave") for pack identity.
+                # 0x166B30 retains the actor and attaches a hostile template.
+                if a["kind"] == "remove_actor":
+                    a["effect"] = "become_hostile"
+                    hostile[tuple(a["args"][:2])].append(a["id"])
     original = {key: links.split() for kind, key, _, _, links in rows if kind in {"npc", "enemy"}}
     actors = []
     for room, area in enumerate(areas):
@@ -244,6 +252,7 @@ def _actors(areas, flags, quests, rows):
                                quest=f"q{flags[actor['flag']]:02}" if cond else None,
                                initial=None if enemy else [actor["conversation"], actor["entry"]],
                                tasks=tasks[room, sprite] + watching, changes=changes[room, sprite],
+                               become_hostile=hostile[room, sprite],
                                anchors=original[key]))
     return actors
 
@@ -313,7 +322,7 @@ def _conversations(rom, groups, original, quests, actors):
 
 def _scenes(rom, original):
     """Trace command families. Leave the less certain commands opaque."""
-    actor_ops = {0xCA75: "actor-animation", 0xCB25: "actor-position", 0xCC03: "actor-focus",
+    actor_ops = {0xCA75: "actor-animation", 0xCB25: "actor-position", 0xCC03: "actor-dismissal",
                  0xDC0D: "actor-change", 0xDC49: "actor-animation", 0xDC8B: "actor-facing"}
     for i, scene in enumerate(original):
         slot = 0x15A778 + 8 * i
@@ -488,9 +497,14 @@ def audit(image, content: Path, lines: list[str]):
     deps = dependencies(source["dependencies"], plays)
     groups, index, loaded, ending = _installed(rom, pack)
     actors = _actors(areas, installed["actor_flags"], quests, records)
+    require(sum(a.get("effect") == "become_hostile" for q in quests for a in q["actions"]) == 12,
+            "Legacy I hostile transitions differ")
     sets = _conversations(rom, groups, source["conversations"], quests, actors)
     scenes = _scenes(rom, source["scenes"])
     pending(groups, sets, scenes)
+    targets = _bl_targets(rom)
+    dispatch.removal(rom)
+    search = {**dispatch.inventory(rom, targets), **dispatch.classify(sets, scenes)}
     escapes = _escape(rom, pack, quests, areas)
 
     visits = {}
@@ -549,7 +563,7 @@ def audit(image, content: Path, lines: list[str]):
              summary["enemies"], summary["scene_operations"], summary["entries"]) ==
             (75, 115, 160, 24, 75, 208, 204, 988), "Incomplete Legacy I reconciliation")
     return dict(summary=summary, quests=quests, dependencies=deps, conversations=sets, scenes=scenes,
-                actors=actors, windows=proof, dialogue_index=index, escape=escapes, dispatchers=_bl_targets(rom),
+                actors=actors, windows=proof, dialogue_index=index, escape=escapes, dispatchers=targets, source_search=search,
                 limits=[
                     "Source calls and possible re-entry selectors are static. Missing callers may exist elsewhere.",
                     "Scene command and actor links do not prove camera playback or visibility on all four visits.",

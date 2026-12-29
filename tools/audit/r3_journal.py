@@ -1,7 +1,7 @@
 """Read ALFE Journal predicates, check their writers and match private Windows evidence.
 
-Offsets are relative to the standalone US cartridge. The only text read is
-the finish-tab sentinel, checked in memory. No game strings enter the report.
+Offsets are relative to the standalone US cartridge. Tab and charged-attack
+labels are checked in memory. No game strings enter the report.
 """
 from collections import Counter, defaultdict
 from itertools import product
@@ -47,7 +47,8 @@ LINKS = (
     ("scout frieza return", [], "The landing and return are separate objectives."),
     ("home", [4], "A return to the book records study without blocking the forest road."),
     ("dende", [156, 45], "The hunt issues the radar event. Bulma checks it without granting another."),
-    ("track trail", [91, 97, 112, 116, 93, 123], "Three switch drills and a parts relay. The story lab stays accessible."),
+    ("track trail", [91, 97, 112, 114, 117, 115, 118, 1116, 119, 123],
+     "Three switch drills require three individual pickups and installations at the lab. The guided lab remains open."),
     ("record sleeve music", [48, 34], "The shop errand precedes the parade hand-in."),
     ("jungle egg dino meal", [48], "Deliver the plate separately, preserving the guided supply award."),
     ("highway", [], "Convoy rescue replaces the source highway headcount."),
@@ -56,7 +57,7 @@ LINKS = (
     ("cargo", [23], "Bulma issues an order after the crates arrive."),
     ("city", [206, 33, 134, 56, *range(218, 243), 1], "25 unique awards, short landing and 250 Z."),
     ("perfect", [211, *range(291, 299)], "Seven rescues and one send-off. The Cooler trip remains independent."),
-    ("training.end", [215, 216, 217], "Three fighter lessons, separate from sparring. No extra XP."),
+    ("training.end", [215, 216, 217], "Three charged melee unlocks, separate from sparring. No extra XP."),
     ("camp", [221], "Captive's capsule is part of the 25, not a second reward."),
     ("gravity", [22, 208, 210], "The scouter leads to the spy. The card is a receipt. No duplicate XP."),
     ("imperfect", [134, 56, 219], "Bait earns a single capsule inside the larger collection."),
@@ -243,10 +244,11 @@ def _anchors(rom, stops):
             found[key] = dict(kind="npc", actor=actor, area=area, xy=xy, event=event,
                               flags=list(flags), object=obj)
     for key, flags in ((62, (60, -62)), (65, (-65,)), (144, (143, -144)),
-                       (157, (151, -157)), (208, (-208,)), (91, (-91,)), (93, ())):
+                       (157, (151, -157)), (208, (-208,)), (91, (-91,)),
+                       (117, ()), (118, ()), (119, ())):
         area = stops[key]["area"]
         x, y = stops[key]["xy"]
-        event = 0x3D8528 if key == 93 else FLAGS[key][0]
+        event = 0x3D8528 if key in (117, 118, 119) else FLAGS[key][0]
         ref, obj, _ = optional._single((row for row in optional._triggers(rom, area, 0xD7E1)
                                        if row[2] == event), f"Journal trigger {key}")
         # Area 146 has a signed left and upper edge.
@@ -273,8 +275,8 @@ def _anchors(rom, stops):
         require(stops[key] == dict(area=area, xy=[rom.half(layout + 52), rom.half(layout + 54)]),
                 "wrong generator approach")
         found[key] = dict(kind="grouped switches", area=area, approach=stops[key]["xy"])
-    # Source allows only one loose part at a time. The memory groups the
-    # three retrievals and three installations into two separate drills.
+    # Each loose part blocks the other two until its own installation.
+    # Old receipt 116 meant all three. The right-hand pickup uses 1116.
     for i in range(3):
         ref, obj, event = optional._single((row for row in optional._triggers(rom, 252, 0xC2C3)
                                             if row[2] == 0x4034D6 + 72*i), "generator part")
@@ -283,15 +285,15 @@ def _anchors(rom, stops):
         require(_condition(rom, ref, (-114-i, -117-i))
                 and code[:5] == [(0, other[0]), (2, 19), (0, other[1]), (2, 19), (5, None)]
                 and code[5][0] == 19 and code[11:13] == [(0, 114+i), (2, 27)], "part availability")
-        if i == 1:
-            xy = [(rom.half(obj + n) + rom.half(obj + n + 4)) // 2 for n in (8, 10)]
-            require(stops[116] == dict(area=252, xy=xy), "wrong relay pickup")
+        xy = [(rom.half(obj + n) + rom.half(obj + n + 4)) // 2 for n in (8, 10)]
+        key = (114, 115, 1116)[i]
+        require(stops[key] == dict(area=252, xy=xy), "wrong relay pickup")
+        found[key] = dict(kind="loose part", area=252, xy=xy, flag=114+i, fitted=117+i)
         a = optional._area(252)
         switch = optional._single((rom.pointer(ref) for ref in rom.indirect(a + 24, rom.byte(a + 5), 4)
                                   if rom.byte(rom.pointer(ref) + 4) == 3+i), "lab switch")
         require(_condition(rom, switch, (-120-i, 117+i)), "lab switch requires corresponding part")
     source._witness(rom, 0x3D8528, 28, (27, (93,)))
-    found[116] = dict(kind="grouped parts", area=252, held=[114, 115, 116], fitted=[117, 118, 119])
     require(found.keys() == stops.keys(), "missing memory anchor")
     return found
 
@@ -314,7 +316,24 @@ def _consequences(rom):
     require(rom.pointer(0x3B5D28 + 4 * 83) == 0xAA7D
             and [rom.half(pc) for pc in (0xAAA0, 0xAAA4, 0xAAA6, 0xAAAA)] ==
             [0x2304, 0x408B, 0x431A, 0x6141], "review lesson effect")
+    # One slot array feeds the writer, the fighter menu and the end of
+    # the ordinary attack animation. The menu selects the charged attack
+    # title and instructions using the current fighter index.
+    require(rom.word(0x3B5C78 + 32) == rom.word(0x1D94D0) == rom.word(0x3B50E8 + 20) == 0x03000E90,
+            "different fighter record arrays")
+    require(rom.pointer(0x23040) == 0x25D70 and (rom.word(0x25D84) + 0x25D70) & 0xffffffff == 0x85AD,
+            "different strike completion controller")
+    for pc, half in ((0x369C, 0x6A00), (0x369E, 0x2104), (0x36A0, 0x4008), (0x36F8, 0x9812),
+                     (0x36FE, 0xD015), (0x3702, 0x309D), (0x3714, 0x34A2),
+                     (0x85BE, 0x8A5B), (0x85C0, 0x07DB), (0x85C2, 0xD00E),
+                     (0x85D0, 0x6A00), (0x85D2, 0x2304), (0x85D4, 0x4018),
+                     (0x85D6, 0xD004), (0x85DA, 0x2127)):
+        require(rom.half(pc) == half, "review charged strike dispatch")
     for slot in range(3):
+        start = rom.pointer(rom.pointer(0x4C98) + (0xA2 + slot) * 4)
+        description = rom.data[start:start + 256].split(b"\0")[0].lower()
+        require(all(token in description for token in (b"hold", b"charge", (b"kick", b"spin", b"fist")[slot])),
+                "different charged attack description")
         for event, dispatch, step in ((0x3E3A8C, 1, 5 + slot * 6), (0x3CE79C, 14, 18 + slot * 6)):
             code = list(source._instructions(rom, event, dispatch))
             test = [(2, 11), (0, slot), (11, None), (19, 3), (0, step - 4), (17, None)]
@@ -324,6 +343,35 @@ def _consequences(rom):
         source._witness(rom, 0x3D8528, 28, (19, (114 + slot,)), (28, (114 + slot,)),
                         (27, (117 + slot,)))
     return [dict(event=event, step=step, native=call, value=item) for event, step, call, item in checks]
+
+
+def _bursts(rom):
+    # 88BA resolves control 39 from the state table at 3B5268 + 16.
+    # 22FE6 installs the charge controller immediately before the punches.
+    require(rom.word(0x3B5278 + 39 * 4) == 0x03001F6C
+            and rom.pointer(0x2303C) == 0x25E20
+            and [(rom.word(0x25E20 + offset) + 0x25E20) & 0xffffffff for offset in (0, 8)]
+            == [0x8391, 0x83C3], "changed charge controller")
+    # Initialization, held input, early release, frame mask, multiplier,
+    # animation length, initial pose and countdown.
+    for pc, half in ((0x22FE6, 0x4815), (0x22FE8, 0x3114), (0x22FEA, 0x6008),
+                     (0x839A, 0x2010), (0x839C, 0x60A0), (0x83F4, 0x8A40), (0x83F8, 0xD172),
+                     (0x8406, 0x2800), (0x8408, 0xD008), (0x8476, 0x0881), (0x847A, 0x0780),
+                     (0x847C, 0xD139), (0x8484, 0x7A28), (0x8486, 0x4093), (0x8488, 0x4018),
+                     (0x849C, 0x0288), (0x84F4, 0x79A9), (0x850C, 0x79E9), (0x8528, 0x3801),
+                     (0x852A, 0x60B0)):
+        require(rom.half(pc) == half, "review charge timing")
+    out = []
+    for slot, forms, mask, speed in ((0, range(6), 20, 256), (1, range(6, 8), 30, 0),
+                                     (2, range(8, 12), 24, 256)):
+        require(rom.byte(0x1D9548 + 28 * slot + 8) in forms, "changed starting form")
+        for form in forms:
+            record = 0x1D967C + 20 * form
+            require((rom.byte(record + 6), rom.byte(record + 7), rom.byte(record + 8),
+                     rom.word(record + 12)) == (6, 0, mask, speed), "review lesson hit windows")
+        out.append(dict(slot=slot, receipt=215 + slot, forms=list(forms), charge=16, duration=24,
+                        hits=[4 * i for i in range(6) if mask & (1 << i)], step256=speed))
+    return out
 
 
 # The Windows ledger names consequences independently of ALFE bit numbers.
@@ -396,7 +444,8 @@ def _routes(lines, steps):
 # A chain reflects receipt prerequisites, independent of the UI's row order.
 CHAINS = (
     (48, 34, 57, 58, 62, 65, 66), (23, 24, 22, 208, 210), (154, 156, 45), (154, 157),
-    (91, 97), (91, 112), (91, 116, 93, 123), (206, 33, 218), (206, 134, 56, 219),
+    (91, 97), (91, 112), (91, 114, 117, 123), (91, 115, 118, 123), (91, 1116, 119, 123),
+    (206, 33, 218), (206, 134, 56, 219),
     (212, 213, 214), (400, 401, 402, 403, 404, 196),
     *((206, key, 1) for key in range(218, 243)), *((211, key, 298) for key in range(291, 298)),
     *((key, 400) for key in (302, 303, 305, 306)),
@@ -406,6 +455,7 @@ CHAINS = (
 def _visits(lines, old, added):
     require(not old.keys() & added.keys(), "new visits overlap historical receipts")
     proof = {"full": {}, "direct": {}}
+    held = {"full": None, "direct": None}
     for line in lines:
         if not line.startswith(("R3 visit ", "R3 outing ")):
             continue
@@ -421,6 +471,12 @@ def _visits(lines, old, added):
         for chain in CHAINS:
             if key in chain:
                 require(set(chain[:chain.index(key)]) <= proof[path].keys(), f"premature {path} visit {key}")
+        if key in (114, 115, 1116):
+            require(held[path] is None, "cannot carry two relay parts")
+            held[path] = {114: 117, 115: 118, 1116: 119}[key]
+        if key in (117, 118, 119):
+            require(held[path] == key, "wrong relay part")
+            held[path] = None
         if kind == "visit":
             require(leader is not None, "missing visit leader")
             if path == "full" and 215 <= key <= 217:
@@ -433,13 +489,29 @@ def _visits(lines, old, added):
     return proof
 
 
+def _lessons(lines):
+    expected = {215: ("ii.virus", 1), 216: ("ii.gero", 10), 217: ("ii.nineteen", 4)}
+    proof = {"full": {}, "direct": {}}
+    for line in lines:
+        if not line.startswith("R3 lesson "):
+            continue
+        match = re.fullmatch(r"R3 lesson (full|direct) (\d+) (ii\.\w+) slot (\d+) saved charged damage (\d+)", line)
+        require(match, "malformed lesson evidence")
+        path, raw, goal, slot, damage = match.groups()
+        key = int(raw)
+        require(expected.get(key) == (goal, int(slot)) and int(damage) > 0 and key not in proof[path],
+                f"wrong or duplicate charged attack {key}")
+        proof[path][key] = dict(goal=goal, slot=int(slot), damage=int(damage))
+    return proof
+
+
 def _tables():
     text = (route.SOURCE / "optional.rs").read_text(encoding="utf8")
     original, boundary, visits = text.partition("const VISITS:")
     require(boundary, "missing Journal memories")
     old = optional._stops(original)
     added = optional._stops("const STOPS:" + visits)
-    require(len(old) == 52 and len(added) == 28, "review Journal visit count")
+    require(len(old) == 52 and len(added) == 32, "review Journal visit count")
     return old, added
 
 
@@ -460,13 +532,14 @@ def audit(image, content, lines):
     anchors = _anchors(image, added)
     routes = _routes(lines, steps)
     visits = _visits(lines, old, added)
+    lessons = _lessons(lines)
     # R2 progress pairs predate the R3 observations. They are a baseline,
     # never evidence for inventory, new visits or original quest parity.
     baseline = Counter(line.split()[1] for line in lines if line.startswith("Progress ii.") and " out " in line)
     passed = (not any("panicked at" in line or "test result: FAILED" in line for line in lines)
               and all(lines.count(f"test {test} ... ok") == 1
                       for test in ("legacy_test::play_legacy_two", "third_test::play_third")))
-    ready = passed and all(set(routes[p]) == {s["id"] for s in steps}
+    ready = passed and all(len(lessons[p]) == 3 and set(routes[p]) == {s["id"] for s in steps}
                            and set(visits[p]) == old.keys() | added.keys() for p in routes)
     topics = []
     for row, (labels, receipts, reason) in zip(rows, LINKS):
@@ -482,11 +555,12 @@ def audit(image, content, lines):
                            objectives=keys, receipts=receipts, adaptation=reason, observed=observed,
                            verified=ready and len(observed) == 2))
     return dict(topics=topics, source=dict(pack=owner, writers=writers, transfers=_consequences(image),
-                                           original=original, memories=anchors,
-                                           balls=data["balls"]), routes=routes, visits=visits,
+                                           original=original, memories=anchors, charged_melee=_bursts(image),
+                                           balls=data["balls"]), routes=routes, visits=visits, lessons=lessons,
                 counts=dict(topics=len(topics), previously_unmatched=len(UNMATCHED),
                             verified_topics=sum(t["verified"] for t in topics),
                             predicate_cases=sum(sum(t["states"].values()) for t in topics),
                             total_visits=len(old) + len(added), added_visits=len(added),
+                            charged_hits=sum(len(v) for v in lessons.values()),
                             routes=sum(len(v) == len(steps) for v in routes.values()),
                             baseline_pairs=sum(baseline[s["id"]] >= 2 for s in steps)))

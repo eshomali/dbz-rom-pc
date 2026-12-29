@@ -9,7 +9,7 @@ With Legacy I already installed, set `$legacyI` to the local US image. Run these
 ```powershell
 python -B -m tools.audit.r3_dialogue $legacyI --install
 python -B -m tools.audit.r3_dialogue $legacyI
-python -B -m unittest discover -s tests -p 'test_r3_first.py'
+python -B -m unittest discover -s tests -p 'test_r3_first*.py'
 ```
 
 The [importer](../tools/audit/r3_dialogue.py) checks the image against the installed pack. It verifies existing files before creating missing ones and refuses to overwrite different content. The default destination is `userdata/content/legacy-one`. Pass `--content` to use a different content root. These private files preserve the existing save and map identities.
@@ -41,17 +41,59 @@ Each of the 75 quest records, 115 task bits and 160 ordered actions is checked a
 
 The source event for q26 fires at the start of defeat. The exit checks a separate zone. The audit checks five short flights west of sprite 91 against the source collision masks and mounted field, with safe walking strips between landings. This is a geometric alternative. Cartridge input timing and flight endurance remain untested. The Windows escape has its own input and reload test.
 
-The earlier dependency report counted an item pickup as an earlier link even when its delivery shared the reward. Comparing the last related receipt on both journeys gives 12 earlier prerequisites and 12 shared confirmations. The shared groups are q03 with q00-02, q11 with q08-10, q19 with q18, q32 with q30-31, q44 with q42-43 and q48 with q47. Both journeys finish all three q21 prerequisites before the crater. Shared receipts still need separate tests for alternate orders and partial delivery effects.
+The earlier dependency report counted an item pickup as an earlier link even when its delivery shared the reward. Comparing the last related receipt on both journeys gives 12 earlier prerequisites and 12 shared confirmations. The shared groups are q03 with q00-02, q11 with q08-10, q19 with q18, q32 with q30-31, q44 with q42-43 and q48 with q47. Both journeys finish all three q21 prerequisites before the crater. The cartridge comparisons below cover two q03 delivery orders. The other shared groups still need equivalent original-control comparisons.
 
-## Source calls and open questions
+## Source dispatch
 
-The source scan checks direct Thumb calls in the low code region to the dialogue reader, global selector, quest dispatcher and scene runner. An escort passes its receiver's group and entry to the selector. The follower's own group is separate. This restores six hand-ins and their possible follow-up entries in sets 04, 27, 50 and 78. It accounts for **32 of the original 127** entries. The audit distinguishes 681 entries within directly addressed spans, 212 reached through selectors or possible continuations and 95 with no confirmed route. Silent boundaries are included. A repeat pointer alone never establishes a second conversation.
+The [dispatcher check](../tools/audit/r3_first_dispatch.py) examines direct Thumb calls in the US code region and looks across the whole image for references to the corresponding entry points, command classes and scene arrays. It accounts for 526 distinct records in 46 classes, including the quest tasks, quest actions, zone conversations and scene instructions. The actor and follower constructors have separate call checks.
 
-| Remaining investigation | Evidence and next check |
+Six escort hand-ins use the receiver's selector. Reading the follower separately accounts for **32 of the original 127** unmatched entries in sets 04, 27, 50 and 78. The result is 681 entries in directly addressed spans, 212 reached through selector writes or possible continuations and 95 outside this closure. Silent boundaries count as entries. The report keeps those 95 marked untraced and gives each one a reason in `source_search` and the conversation's `review`.
+
+| Records | Finding |
 | --- | --- |
-| Sets 05, 06, 32, 33, 34, 71, 72 | 30 entries lack a root in all scanned callers. The matching room 12 and 34 enemy appearances supply no dialogue handler. Watch for indirect calls before exposing any of these entries. |
-| Set 48 | Scene 20 creates a temporary sprite with this global group. A zero selector could reach entries 0-7. Confirm that the actor accepts interaction while present before linking any of the eight. |
-| Sets 00, 14, 26, 37, 39, 48, 53, 66, 73, 77 | The remaining branches include alternate replies and notices. The report lists each candidate start. Eleven untraced spoken lines have exact speaker and page matches elsewhere. This does not establish their original callers. |
-| Scenes 01 and 13 | Neither has a quest or zone caller in the scanned paths. The former has one audio cue. The latter focuses sprite 104, cues audio and displays a still between palette fades. No new story trigger is assumed. |
+| 30 entries in sets 05, 06, 32, 33, 34, 71, 72 | No caller, selector write or usable placement supplies the group. The room 12 and 34 enemy appearances do not have dialogue handlers. |
+| 57 entries in sets 00, 14, 26, 37, 39, 48, 53, 66, 73, 77 | Other branches use the same groups. No observed selector or continuation reaches these entries. A repeated text address alone cannot establish the branch. |
+| Eight entries in set 48 | Scene 20 creates sprite 63 at operation 2. Its potential first branch assumes selector zero. The scene replaces interaction with a no-op and dismisses the sprite at operation 10, before field control returns. The historical `candidate_entries` field retains eight for comparison. None earned conversation credit. |
 
-The scene audit classifies the command families of 204 operations in 22 scenes, including 26 dialogue operations. Focus targets, actor changes, stills, fades and movie headers are structural evidence. Their timing and visual playback still require separate validation. The actor report checks all 75 NPC and 208 enemy placements and their visibility conditions. Sixteen use quest flags, 13 before completion and three after. A guided marker at the matching anchor does not prove the original actor's availability before, during, after and on return. Those lifecycle checks remain separate from route and dialogue coverage.
+The scene runner receives a fixed byte from 19 quest commands and a single exit-zone command for scene 02. Neither scene 01 nor 13 has an incoming selector in those commands. Their command arrays and individual records have no extra literal references. The only operation in scene 01 is cue 24, also used in opening scene 00. All five operations in scene 13 match operations 50, 51, 53, 54 and 55 of scene 12, which q52 invokes. They dismiss sprite 104, play cue 24 and surround still 4 with fades. Scene 12 also plays conversation 47 at entry 41 between the cue and the first fade. Neither dormant scene needs a new player trigger on this evidence.
+
+The scene dismissal operation at `0xCC03` uses the actor update table at `0x12110`. It removes the actor from the scene list and disables its interaction callback. The earlier quest inventory label `remove_actor` refers to a different operation. That operation converts an existing actor to a hostile template. The audit retains the raw label for installed pack compatibility.
+
+## Cartridge input checks
+
+Use the matching image and a local mGBA libretro core. The [input test](../tests/source_one.py) uses the read-only [cartridge driver](../tools/audit/cartridge.py). Pass `--core` if the library is outside the default local tools directory. The optional `--details` output is private and includes frame and camera observations.
+
+```powershell
+python -B -m tests.source_one $legacyI
+```
+
+Each route begins at power-on. The test presses buttons and inspects the running game without loading a snapshot, writing memory, or jumping to an area. It matches the live dialogue dispatcher arguments, advanced cursor and renderer pointer for every displayed line. It checks the speaker's portrait side and records the room, camera and frame interval. This distinguishes the alternate branches in sets 14 and 73 even when individual lines share a text address.
+
+| Route | Observed result |
+| --- | --- |
+| North first | q00, q01, q02 complete in that order. Each delivery changes the receipt after its own conversation. q03 pays 350 original XP after the third. Chiaotzu then Tien each pay 500 original XP in room 4 before the bridge, followed by a repeat for zero XP. |
+| East first | The first two hand-ins reverse. Conversation 66 starts at 13 before 11. q03 still pays 350 once. Returning to Roshi afterward starts at 35. |
+| Reminder | Speaking to Roshi twice before a pickup uses 66 at 0 then 8. A north hand-in uses 11 and a follow-up uses 37. The other two books remain outstanding. No XP or scene is granted. |
+| River | Collecting two bridge pieces changes their task bits independently. Entering the riverbank trigger sets q74 and starts conversation 00 at 105 without paying XP. |
+
+In scene 00 the test follows the active scene pointer, four conversation opcodes, the two palette flashes and the three actor dismissals. Sprite 49 loses its normal interaction. Sprites 84 and 78 spawn with interaction already suppressed. All three leave the live roster before field control returns. The camera moves right eight pixels per frame for nine or ten frames depending on the route, then back one pixel per frame for eight frames. On the two forest runs, the island exit activates scene 02. Two 64-frame fades surround the still and the camera stays fixed during that sequence.
+
+These are checks of the original image and these button timings. They do not establish every possible indirect call, a continuous original playthrough or visual matching of the adapted Windows scenes. The 18 other linked scenes have separate staged checks below. Later original hand-ins still lack equivalent cold camera and speaker traces. The separate Windows audit checks all 75 NPC and 208 enemy placements and their visibility conditions. Sixteen use quest flags, 13 before completion and three after.
+
+## Staged scene comparisons
+
+Run the [disposable scene test](../tests/source_scenes_one.py) separately from the cold routes.
+
+```powershell
+python -B -m tests.source_scenes_one $legacyI
+```
+
+The test starts the original game, reaches the house entrance by pressing buttons and keeps one temporary snapshot in memory. It then stages each remaining linked scene in its source area using the [cast harness](../tests/source_cast_one.py). It changes the destination, selected quest flags and a temporary copy of the scene trigger in volatile GBA memory. This isolates presentation from the quest, combat and movement requirements for reaching the scene. No campaign file is opened or changed.
+
+Scene 08 inherits the guide created by scene 07. Scene 12 needs a special setup because a fresh load after q51 hides the fighter. The test loads the earlier placement, assigns the actor ID produced by the source q51 conversion and sets q52 to avoid recursively triggering defeat. It does not verify the transformation or battle. For scene 20 the test watches sprite 63 on every frame, including the noninteractive callback at spawn and the dismissal before control returns.
+
+The test matches the live scene pointer, command position and dispatcher return site for dialogue, stills, movies and the standalone ending message. It leaves the two movies playing without skip input. It follows the scene loop through its final command because temporary returns to field mode also occur between commands. The second pass must reproduce the camera positions and their change frames, line timing, speakers, mode transitions and observed callbacks. Use `--details` only for private inspection.
+
+Each pass spans 39,466 frames across the other 18 linked scenes. Their arrays contain 172 commands. The measured presentation events include 22 dialogue calls with 60 spoken lines, 11 stills, two movies and one standalone ending message. The camera changes 4,123 times across scenes 03, 07, 08, 12 and 20. The check compares the total dialogue ticks for each scene and the last camera change against this baseline. Timings depend on the controlled start and input cadence.
+
+This covers the source scene runner under controlled starting conditions. It does not certify the original approach path, combat outcomes, the appearance of each rendered frame or Windows presentation fidelity. Scenes 01 and 13 are omitted because the source dispatcher has no caller for either.

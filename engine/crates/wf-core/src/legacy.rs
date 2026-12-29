@@ -3,6 +3,7 @@
 pub mod art;
 pub mod balance;
 pub mod combat;
+pub mod delivery;
 pub mod encounters;
 mod install;
 mod journey;
@@ -73,7 +74,7 @@ pub struct Route {
     rounds: Vec<Target>,
     outings: Vec<Target>,
     meetings: Vec<encounters::Meeting>,
-    conversations: Vec<[Vec<String>; 2]>,
+    conversations: Vec<[Vec<encounters::Line>; 2]>,
     network: travel::Network,
     extended: bool,
 }
@@ -112,6 +113,8 @@ pub enum Panel {
     Fade(Change),
     Inspect { zone: usize, page: usize },
     Meeting { n: usize, page: usize },
+    Deliver { choice: usize },
+    Piece { choice: usize, page: usize },
     Flare { since: u32 },
     Dialogue { step: usize, complete: bool, page: usize },
 }
@@ -291,6 +294,7 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
         || optional::is_field(room)
         || !optional::valid(s)
         || !encounters::valid(s)
+        || !delivery::valid(s)
         || !eras::has(s, eras::START)
         || (!third && !s.valid_party())
         || (!third && other_world(s) != matches!(room, 3 | 10..=15))
@@ -407,6 +411,7 @@ fn reward(w: &mut World, i: usize) {
         return;
     }
     s.set_flag(shown(i), false);
+    delivery::finish(s, goal.id);
     s.set_flag(WON, false);
     if on_side(s, i) && after == next(s) {
         s.add_zenie(balance::SIDE_Z)
@@ -598,6 +603,11 @@ pub struct OptionRow {
     pub value: &'static str,
     pub count: usize,
     travel: Option<(Change, usize)>,
+}
+impl OptionRow {
+    pub fn destination(&self) -> Option<usize> {
+        self.travel.map(|(_, room)| room)
+    }
 }
 fn name(r: usize) -> &'static str {
     if r < NAMES.len() {
@@ -796,6 +806,17 @@ pub(crate) fn tick(w: &mut World) {
         Panel::Dialogue { step, complete, page } => {
             panel = encounters::read(w, step, complete, page, k);
         }
+        Panel::Piece { choice, page } => {
+            if k & input::B != 0 {
+                panel = Panel::Deliver { choice };
+            } else if k & input::A != 0 {
+                panel = if encounters::piece(w, choice, page + 1).is_some() {
+                    Panel::Piece { choice, page: page + 1 }
+                } else {
+                    Panel::Deliver { choice }
+                };
+            }
+        }
         Panel::Flare { .. } => panel = Panel::Closed,
         Panel::Meeting { n, page } => {
             if k & input::B != 0 {
@@ -828,6 +849,10 @@ pub(crate) fn tick(w: &mut World) {
         Panel::Closed if k & input::A != 0 && travel::take(w, &h) => return,
         Panel::Closed if h.near && k & input::A != 0 => panel = Panel::Talk,
         Panel::Closed | Panel::Fade(_) => return,
+        Panel::Deliver { choice } => {
+            let Some(next) = delivery::tick(w, &h, choice, k) else { return };
+            panel = next;
+        }
         Panel::Talk => {
             if k & input::L != 0 && encounters::approach(w).is_some() {
                 panel = encounters::approach(w).unwrap();
@@ -839,6 +864,8 @@ pub(crate) fn tick(w: &mut World) {
             }
             if k & input::B != 0 {
                 panel = Panel::Closed
+            } else if let Some(next) = h.goal.and_then(|g| delivery::enter(&w.story, g, k)) {
+                panel = next;
             } else if k & input::A != 0 {
                 advance(w, &h);
                 return;
@@ -888,7 +915,7 @@ pub(crate) fn tick(w: &mut World) {
                     }
                     let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
                     let p = if let Change::Meet(n) = change {
-                        lab.legacy.as_ref().unwrap().meetings[n].at
+                        lab.legacy.as_ref().unwrap().meetings[n].landing
                     } else if row == 0 {
                         current(&w.story).map_or(lab.pads[room], |i| {
                             let spot = lab.legacy.as_ref().unwrap().targets[i];

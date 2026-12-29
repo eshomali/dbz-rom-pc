@@ -158,8 +158,13 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
         return;
     }
-    if let Panel::Dialogue { step, complete, page } = info.panel {
-        if let Some((label, line, pages)) = legacy::encounters::dialogue(world, step, complete, page) {
+    let reader = match info.panel {
+        Panel::Dialogue { step, complete, page } => Some((complete, page, legacy::encounters::dialogue(world, step, complete, page))),
+        Panel::Piece { choice, page } => Some((false, page, legacy::encounters::piece(world, choice, page))),
+        _ => None,
+    };
+    if let Some((complete, page, line)) = reader {
+        if let Some((label, line, pages)) = line {
             let x = width / 2 - 113;
             let y = if hy > height - 67 { 25 } else { height - 64 };
             frame(fb, x, y, 226, 61, accent);
@@ -207,17 +212,44 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         }
         return;
     }
+    if let Panel::Deliver { choice } = info.panel {
+        if let Some(goal) = info.goal {
+            let list = legacy::delivery::list(&world.story, goal.id);
+            let (x, y) = (width / 2 - 110, (height - 98) / 2);
+            frame(fb, x, y, 220, 98, accent);
+            text(fb, x + 9, y + 8, goal.label, GOLD);
+            for (i, (piece, paid)) in list.iter().enumerate() {
+                let row = y + 24 + i as i32 * 17;
+                if i == choice { block(fb, x + 5, row, 210, 15, FOCUS); }
+                text(fb, x + 10, row + 4, piece, if *paid { ICE } else { PAPER });
+                if *paid { text(fb, x + 182, row + 4, "DONE", ICE); }
+            }
+            let help = if legacy::encounters::piece(world, choice, 0).is_some() {
+                "< > PICK  A READ  X GIVE  Z LATER"
+            } else { "< > PICK    X GIVE    Z LATER" };
+            text(fb, x + 9, y + 83, help, ICE);
+        }
+        return;
+    }
     if info.panel == Panel::Talk {
         if let Some(goal) = info.goal {
             let x = width / 2 - 113;
             let y = if hy > height - 53 { 26 } else { height - 48 };
             let mut note = if y == 26 { y + 45 } else { y - 16 };
+            let pieces = legacy::delivery::list(&world.story, goal.id);
+            let partial = pieces.iter().any(|p| p.1);
+            if !pieces.is_empty() {
+                frame(fb, x, note, 226, 14, ICE);
+                let n = pieces.iter().filter(|p| p.1).count();
+                text(fb, x + 7, note + 4, &format!("< >  Give one at a time    {n}/{}", pieces.len()), ICE);
+                note += if y == 26 { 16 } else { -16 };
+            }
             if legacy::encounters::approach(world).is_some() {
                 frame(fb, x, note, 226, 14, ICE);
                 text(fb, x + 7, note + 4, "A  Read conversation", ICE);
                 note += if y == 26 { 16 } else { -16 };
             }
-            if legacy::travel::can_walk_next(world, &info) {
+            if !partial && legacy::travel::can_walk_next(world, &info) {
                 frame(fb, x, note, 226, 14, ICE);
                 text(fb, x + 7, note + 4, "S+X  Finish here and walk", ICE);
                 note += if y == 26 { 16 } else { -16 };
@@ -241,10 +273,19 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
                 fb,
                 x + 177,
                 y + 6,
-                if goal.level > 0 { "X FIGHT" } else { "X  NEXT" },
+                if goal.level > 0 { "X FIGHT" } else if partial { "X  PICK" }
+                else if !pieces.is_empty() { "X  ALL" } else { "X  NEXT" },
                 ICE,
             );
-            for (n, line) in goal.line.lines().enumerate() {
+            let line = match goal.id {
+                _ if partial => "Finish the remaining items\nto continue.",
+                "i.island.return" => "Give the three magazines\nto Master Roshi?",
+                "i.bridge.cross" => "Place the three stones\nto repair the crossing?",
+                "i.spirit.guide" => "Bring the three spirits\nback to their guide?",
+                "i.detour.lab" => "Hand in both capsules\nat the lab?",
+                _ => goal.line,
+            };
+            for (n, line) in line.lines().enumerate() {
                 text(fb, x + 7, y + 19 + n as i32 * 10, line, PAPER);
             }
         }
@@ -373,6 +414,9 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         for (i, line) in note.text.lines().enumerate() {
             text(fb, x + 7, y + 17 + 10 * i as i32, line, PAPER);
         }
+    }
+    if let Some(name) = legacy::encounters::hint(world, &info) {
+        door = Some((format!("A+X  {name}"), ICE));
     }
     if let Some((hint, color)) = door {
         let y = if top == 28 { top + 16 } else { top - 16 };

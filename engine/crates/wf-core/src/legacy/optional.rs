@@ -17,7 +17,7 @@ pub const PAGES: &[&str] = &[
     "Memories of friends",
     "Memories of the barrier",
 ];
-const START: [usize; 8] = [0, 30, 39, 42, 52, 65, 74, 80];
+const START: [usize; 8] = [0, 30, 39, 42, 52, 65, 74, 84];
 
 struct Stop(u16, usize, Point, &'static str);
 const STOPS: &[Stop] = &[
@@ -104,8 +104,13 @@ const VISITS: &[Stop] = &[
     Stop(91, 218, (288, 512), "Survey the barrier"),
     Stop(97, 219, (33, 173), "North generator"),
     Stop(112, 241, (94, 135), "Ice generator"),
-    Stop(116, 252, (288, 304), "Collect three parts"),
-    Stop(93, 247, (304, 312), "Fit the parts"),
+    Stop(114, 252, (248, 304), "Collect left part"),
+    Stop(117, 247, (304, 312), "Install left part"),
+    Stop(115, 252, (288, 304), "Collect center part"),
+    Stop(118, 247, (304, 312), "Install center part"),
+    // 116 already belongs to saves with the original grouped pickup.
+    Stop(1116, 252, (328, 304), "Collect right part"),
+    Stop(119, 247, (304, 312), "Install right part"),
     Stop(123, 252, (230, 381), "Lab generator"),
 ];
 
@@ -170,8 +175,19 @@ pub fn guest(room: usize) -> bool {
 fn receipt(id: u16) -> String {
     format!("optional.{id}")
 }
-fn has(s: &Story, id: u16) -> bool {
+const PARTS: [(u16, u16); 3] = [(114, 117), (115, 118), (1116, 119)];
+fn recorded(s: &Story, id: u16) -> bool {
     s.ledger().is_some_and(|l| l.rewards.contains(&receipt(id)))
+}
+fn has(s: &Story, id: u16) -> bool {
+    recorded(s, id) || match id {
+        114 | 115 | 1116 => recorded(s, 116),
+        117..=119 => recorded(s, 93),
+        _ => false,
+    }
+}
+fn carrying(s: &Story) -> usize {
+    PARTS.iter().filter(|&&(part, fitted)| has(s, part) && !has(s, fitted)).count()
 }
 fn total(s: &Story, marks: std::ops::RangeInclusive<u16>) -> usize {
     marks.filter(|&id| has(s, id)).count()
@@ -224,10 +240,13 @@ fn needs(s: &Story, id: u16) -> Option<&'static str> {
         215..=217 if !done(s, "ii.training.end") => "Finish training first",
         195 if !done(s, "ii.victory") => "Win the Cell Games",
         91 if !done(s, "ii.track") => "Reach the north pass",
-        97 | 112 | 116 if !yes(91) => "Survey the barrier",
-        116 if !done(s, "ii.trail") => "Reach the mountain trail",
+        97 | 112 | 114 | 115 | 116 | 1116 if !yes(91) => "Survey the barrier",
+        114 | 115 | 116 | 1116 if !done(s, "ii.trail") => "Reach the mountain trail",
+        117 if !yes(114) => "Collect the left part",
+        118 if !yes(115) => "Collect the center part",
+        119 if !yes(1116) => "Collect the right part",
         93 if !yes(116) => "Collect all three parts",
-        123 if !yes(93) => "Fit the parts",
+        123 if !PARTS.iter().all(|&(_, fitted)| yes(fitted)) => "Fit all three parts",
         206 if !done(s, "ii.city") => "Reach West City",
         33 | 134 | 56 | 218..=242 | 1 if !yes(206) => "Meet the researcher first",
         56 if !yes(134) => "Speak to the angler first",
@@ -261,13 +280,23 @@ fn needs(s: &Story, id: u16) -> Option<&'static str> {
 }
 pub(super) fn valid(s: &Story) -> bool {
     let Some(l) = s.ledger() else { return false };
+    // Historical saves can own all three parts in transit. They may finish
+    // installing them one at a time, but cannot claim duplicate pickups.
+    if recorded(s, 116) {
+        if PARTS.iter().any(|&(part, fitted)| recorded(s, part) || recorded(s, 93) && recorded(s, fitted)) {
+            return false;
+        }
+    } else if carrying(s) > 1 {
+        return false;
+    }
     l.rewards
         .iter()
         .filter_map(|key| key.strip_prefix("optional."))
         .all(|key| {
             eras::has(s, second::JOURNEY)
                 && key.parse::<u16>().is_ok_and(|id| {
-                    key == id.to_string() && stops().any(|p| p.0 == id) && needs(s, id).is_none()
+                    key == id.to_string() && (matches!(id, 93 | 116) || stops().any(|p| p.0 == id))
+                        && needs(s, id).is_none()
                 })
         })
 }
@@ -292,6 +321,9 @@ fn blocked(s: &Story, id: u16) -> Option<&'static str> {
     }
     if let Some(reason) = needs(s, id) {
         return Some(reason);
+    }
+    if PARTS.iter().any(|&(part, _)| part == id) && carrying(s) != 0 {
+        return Some("Install the part you have");
     }
     if let Some(reason) = travel::journal_lock(s, id) {
         return Some(reason);
@@ -344,16 +376,20 @@ fn entry(s: &Story, n: usize, page: usize) -> Entry {
         156 => "Bulma checked the equipment\nin her workshop.",
         157 => "The Briefs family watched Cell\nannounce the Games.",
         45 => "Bulma checked the radar.\nIt tracked all seven signals.",
-        215 => "Gohan practiced Roshi's guard.\nStep in and guard your flank.",
-        216 => "Piccolo took Roshi's lesson.\nKeep your distance and turn.",
-        217 => "Vegeta drilled with Roshi.\nTime a strike after the dodge.",
+        215 => "Gohan learned a charged kick.\nHold X and release in II.",
+        216 => "Piccolo learned a spin punch.\nHold X and release in II.",
+        217 => "Vegeta learned a two-fist slam.\nHold X and release in II.",
         195 => "Dende was at the Lookout\nafter the Cell Games.",
         91 => "Three generators fed the wall.\nEach had its own controls.",
         97 | 112 | 123 if [97, 112, 123].into_iter().all(|g| g == id || has(s, g)) =>
             "All three generators went off.\nThe barrier came down.",
         97 | 112 | 123 => "Three switches clicked off.\nThe generator went quiet.",
-        116 => "You collected the three parts,\none at a time.",
-        93 => "Each part went into place.\nThe lab controls were ready.",
+        114 => "You picked up the left part.\nTake it to the relay.",
+        115 => "You picked up the center part.\nTake it to the relay.",
+        1116 => "You picked up the right part.\nTake it to the relay.",
+        117 => "The left switch had power.",
+        118 => "The center switch had power.",
+        119 => "The right switch had power.",
         206 => "Find 25 Golden Capsules.\nThree come from local people.",
         33 => "Take the autograph to the fan.",
         134 => "The angler needs fresh bait.",
@@ -407,8 +443,9 @@ pub fn sequence(id: u16) -> &'static [u16] {
         214 => &[DOWN, RIGHT, A, UP, A],
         97 => &[LEFT, UP, RIGHT],
         112 => &[UP, RIGHT, DOWN],
-        116 => &[LEFT, A, UP, A, RIGHT, A],
-        93 => &[DOWN, A, LEFT, A, UP, A],
+        117 => &[LEFT, A],
+        118 => &[UP, A],
+        119 => &[RIGHT, A],
         123 => &[RIGHT, DOWN, LEFT],
         215 => &[UP, LEFT, A],
         216 => &[DOWN, RIGHT, LEFT, A],
@@ -420,6 +457,24 @@ pub fn sequence(id: u16) -> &'static [u16] {
         404 => &[DOWN, LEFT, UP, RIGHT, A, UP, A],
         _ => &[],
     }
+}
+
+/// Roshi's lesson adds a held melee follow-up without occupying a ki slot.
+/// The receipt is scoped to the actual fighter, including between rounds.
+pub(crate) fn lesson(w: &World) -> Option<u16> {
+    let s = &w.story;
+    if !w.field.as_ref().is_some_and(|f| f.area.world == WORLD && f.combat && !f.busy)
+        || !s.flag(COMBAT) || !eras::has(s, second::JOURNEY) || eras::has(s, eras::SECOND)
+    {
+        return None;
+    }
+    let id = match s.current as usize {
+        slot if slot == Gohan.slot() => 215,
+        slot if slot == Piccolo.slot() => 216,
+        slot if slot == Vegeta.slot() => 217,
+        _ => return None,
+    };
+    recorded(s, id).then_some(id)
 }
 fn home(s: &Story) -> usize {
     current(s).and_then(|i| all_steps().nth(i)).map_or(0, |q| q.room)

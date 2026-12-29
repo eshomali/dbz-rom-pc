@@ -1660,6 +1660,7 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
             Body::Mod(m) => crate::modkit::draw(w, id, m, out),
         }
     }
+    crate::legacy::encounters::draw(w, out);
     // cutscene presentation: fade, dialog box
     out.fade_black = crate::scene::fade_black(w);
     script_fade(w, out);

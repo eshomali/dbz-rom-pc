@@ -20,7 +20,10 @@ fn read(sim: &mut Run, goal: &legacy::Step, complete: bool) {
     }
     for page in 0..count {
         assert_eq!(sim.hud().panel, Panel::Dialogue { step, complete, page });
-        let (_, text, _) = legacy::encounters::dialogue(sim.world(), step, complete, page).unwrap();
+        let (speaker, text, _) = legacy::encounters::dialogue(sim.world(), step, complete, page).unwrap();
+        if goal.id == "i.island.roshi" && !complete && page < 2 {
+            assert_eq!(speaker, ["Master Roshi", "Goku"][page]);
+        }
         assert!(text.lines().count() <= 3 && text.lines().all(|l| l.chars().count() <= 34));
         sim.press(A);
     }
@@ -60,9 +63,31 @@ fn meetings(sim: &mut Run, lab: &lab::Lab) {
             assert_eq!(sim.hud().room, room);
             assert_eq!(sim.hud().panel, Panel::Meeting { n, page: 0 });
         };
+        let visible = |sim: &Run, present: bool| {
+            if n >= 4 { return }
+            let w = sim.world();
+            let mut out = wf_view::RenderView::default();
+            wf_core::view::render_view(w, &mut out);
+            let sheet = w.data.sprite([255, 56, 293, 224][n]).unwrap();
+            let mut matches = out.sprites.iter().filter(|s| s.entity == u32::MAX - 32 - n as u32);
+            if present {
+                let actor = matches.next().expect("missing optional visitor");
+                assert_eq!(actor.sheet, format!("sprites/{}", sheet.id));
+                let (x, y) = sim.hud().hero;
+                assert!((1..=25).contains(&(x.abs_diff(actor.x) + y.abs_diff(actor.y))));
+            }
+            assert!(matches.next().is_none());
+        };
         open(sim);
+        visible(sim, true);
         sim.press(B);
         assert_eq!(sim.hud().panel, Panel::Closed);
+        if n < 4 {
+            assert!(legacy::encounters::hint(sim.world(), &sim.hud()).is_some());
+            sim.press(A | wf_view::buttons::L);
+            assert_eq!(sim.hud().panel, Panel::Meeting { n, page: 0 });
+            sim.press(B);
+        }
         assert_eq!(sim.world().story.chars[0].rec.xp, prior);
         side_paths::reload(sim, lab);
         open(sim);
@@ -76,13 +101,95 @@ fn meetings(sim: &mut Run, lab: &lab::Lab) {
         }
         sim.ready();
         assert!(sim.world().story.ledger().unwrap().rewards.contains(id));
+        visible(sim, false);
         side_paths::reload(sim, lab);
+        visible(sim, false);
         assert_eq!(sim.world().story.chars[0].rec.xp, prior + gain);
         assert_eq!(sim.hud().goal.unwrap().id, "i.crater");
         eprintln!("R3 meeting {id} room {room} pages {count} xp {gain} saved once");
     }
     assert_eq!(legacy::flight(&sim.world().story, 6, 0, 0, true).len(), 4);
     assert!(legacy::encounters::learned(&sim.world().story));
+}
+
+fn delivery(sim: &mut Run, goal: &legacy::Step, lab: &lab::Lab) {
+    use wf_core::world::Layer;
+    let key = goal.id;
+    let count = match key {
+        "i.island.return" | "i.bridge.cross" | "i.spirit.guide" => 3,
+        "i.detour.lab" => 2,
+        _ => return,
+    };
+    let earned = side_paths::earnings(&sim.world().story);
+    let stones = |w: &World| [432, 416, 400].map(|y| {
+        w.col.as_ref().unwrap().test(Layer::Walk, 192, y, 224, y + 16)
+    });
+    let start = stones(sim.world());
+    let mut orders = 0;
+    for first in 0..count {
+        for second in 0..count {
+            if first == second { continue }
+            let mut order = vec![first, second];
+            if count == 3 { order.push(3 - first - second); }
+            branch(sim, |sim| {
+                sim.press(A);
+                sim.press(RIGHT);
+                let mut delivered = vec![false; count];
+                for (step, &piece) in order.iter().enumerate() {
+                    for _ in 0..count {
+                        if sim.hud().panel == (Panel::Deliver { choice: piece }) { break }
+                        sim.press(RIGHT);
+                    }
+                    assert_eq!(sim.hud().panel, Panel::Deliver { choice: piece });
+                    if let Some((_, _, pages)) = legacy::encounters::piece(sim.world(), piece, 0) {
+                        sim.press(wf_view::buttons::L);
+                        for page in 0..pages {
+                            assert_eq!(sim.hud().panel, Panel::Piece { choice: piece, page });
+                            sim.press(A);
+                        }
+                        assert_eq!(sim.hud().panel, Panel::Deliver { choice: piece });
+                    }
+                    sim.press(A);
+                    delivered[piece] = true;
+                    if step + 1 == count { break }
+                    assert!(legacy::encounters::piece(sim.world(), piece, 0).is_none());
+                    for _ in 0..count {
+                        if sim.hud().panel == (Panel::Deliver { choice: piece }) { break }
+                        sim.press(LEFT);
+                    }
+                    sim.press(A); // A duplicate must not pay or complete.
+                    assert_eq!(sim.hud().panel, Panel::Deliver { choice: piece });
+                    assert_eq!(sim.hud().goal.unwrap().id, key);
+                    sim.press(B);
+                    side_paths::reload(sim, lab);
+                    let flags = legacy::delivery::list(&sim.world().story, key);
+                    assert_eq!(flags.into_iter().map(|(_, given)| given).collect::<Vec<_>>(), delivered);
+                    assert_eq!(side_paths::earnings(&sim.world().story), earned);
+                    if key == "i.bridge.cross" {
+                        assert_eq!(stones(sim.world()), [0, 1, 2].map(|i| delivered[i] || start[i]));
+                    }
+                    sim.fly(0, 0);
+                    for _ in 0..200 {
+                        if sim.hud().near { break }
+                        sim.hold(RIGHT, 1);
+                    }
+                    sim.hold(0, 6);
+                    sim.press(A);
+                    sim.press(wf_view::buttons::L);
+                    assert_eq!(sim.hud().panel, Panel::Talk, "replayed a completed delivery");
+                    sim.press(A);
+                    assert!(matches!(sim.hud().panel, Panel::Deliver { .. }));
+                }
+                sim.ready();
+                let book = sim.world().story.ledger().unwrap();
+                assert_eq!(book.quests.get(key), Some(&Quest::Complete));
+                assert!(!book.events.iter().any(|k| k.starts_with("i.part.")));
+                side_paths::reload(sim, lab);
+            });
+            orders += 1;
+        }
+    }
+    eprintln!("R3 delivery {key} {orders} orders, partial saves and duplicate rejection");
 }
 
 fn access(sim: &mut Run, id: &str, lab: &lab::Lab) {
@@ -220,6 +327,7 @@ pub(super) fn before(sim: &mut Run, lab: &lab::Lab, goal: &legacy::Step, route: 
     let before = state(sim, lab);
     if route == "full" {
         access(sim, id, lab);
+        delivery(sim, goal, lab);
         branch(sim, |sim| {
             read(sim, goal, false);
             side_paths::reload(sim, lab);
@@ -245,12 +353,32 @@ pub(super) fn before(sim: &mut Run, lab: &lab::Lab, goal: &legacy::Step, route: 
     before
 }
 
+fn revisit(sim: &mut Run, lab: &lab::Lab, goal: &legacy::Step) {
+    let h = sim.hud();
+    let row = |i| legacy::flight(&sim.world().story, h.room, 3, i, h.extended)[3];
+    let Some(choice) = (0..row(0).count).find(|&i| row(i).destination() == Some(goal.room)) else {
+        eprintln!("R3 return {} {} locked", goal.id, goal.room);
+        return;
+    };
+    let earned = side_paths::earnings(&sim.world().story);
+    sim.fly(3, choice);
+    assert_eq!(sim.hud().room, goal.room);
+    assert_ne!(sim.hud().goal.map(|q| q.id), Some(goal.id));
+    let sheet = art::actors(sim.world(), true);
+    side_paths::reload(sim, lab);
+    assert_eq!(sim.hud().room, goal.room);
+    assert_eq!(art::actors(sim.world(), false), sheet);
+    assert_eq!(side_paths::earnings(&sim.world().story), earned);
+    eprintln!("R3 return {} {} sheet {sheet}", goal.id, goal.room);
+}
+
 pub(super) fn after(sim: &mut Run, lab: &lab::Lab, goal: &legacy::Step, route: &str, before: serde_json::Value) {
     use wf_core::campaign::Fighter::*;
     if route == "full" && goal.id != legacy::second::EXIT {
         branch(sim, |sim| {
             read(sim, goal, true);
             side_paths::reload(sim, lab);
+            revisit(sim, lab, goal);
         });
         eprintln!("R3 resume {} before after", goal.id);
     }

@@ -1,7 +1,7 @@
 # R3 · Legacy II Journal
 
 The Windows Journal now has seven pages. Its original 52 stops keep their
-order, map numbers and receipt IDs. The three **Memories** pages add 28
+order, map numbers and receipt IDs. The three **Memories** pages add 32
 one-time outings. They let the player revisit an earlier event after a story
 change or during a later trip from III. An outing puts a marker on the
 imported map. Its result recalls the scene in the past tense. It does not put
@@ -12,7 +12,9 @@ Select **Journal** in Flight. Change pages with left and right, highlight an
 entry with up and down, and confirm to travel. Walk to the marker, inspect
 it and follow any drill prompts. Confirm the result to return to the active
 objective. Cancel before confirmation to leave the receipt unclaimed.
-Completed entries stay marked after saving and returning.
+Completed entries stay marked after saving and returning. Roshi's lessons
+also unlock charged melee during the II campaign. Hold attack through
+the first punch, wait for the charge cue and release.
 
 ## How to read the evidence
 
@@ -44,7 +46,7 @@ The following columns use ALFE flag numbers and positive item counts
 prefixed by **i**. **+** means all terms. **or** means at least one term.
 **Seven** means 162, 163, 164, 185, 186, 187 and 188. The right column
 describes the Windows adaptation. Bold indices are the 13 previously
-unmatched topics. The original 43 topics and the 80 Windows outings are
+unmatched topics. The original 43 topics and the 84 Windows outings are
 different lists.
 
 | Topic | Active | Finished | Windows outcome |
@@ -79,7 +81,7 @@ different lists.
 | 27 | 11 | 26 | Scout the landing, confront Frieza and witness Goku's return. |
 | **28** | 2 | 4 | School book memory after visiting home. |
 | **29** | 158 | i45 | Dende starts the radar event. Bulma's memory checks the existing radar. |
-| 30 | 91 | 97 + 112 + 123 | Three generator groups, parts and relay. |
+| 30 | 91 | 97 + 112 + 123 | Three generators, three individual parts and three installations. |
 | 31 | 48 | 34 | Record errand and music delivery. |
 | 32 | 33 or 37 | 48 | Jungle rescue and food delivery. |
 | 33 | 38 | 43 | Guided convoy rescue combines the highway rescues. |
@@ -88,7 +90,7 @@ different lists.
 | 36 | 30 | i22 or i23 or i24 | Cargo return and the separate scouter order. |
 | **37** | 206 | i1 | Researcher, 25 unique capsules and a single reward. |
 | **38** | 211 | 298 | Seven separate rescues and a send-off. |
-| **39** | 69 | 215 + 216 + 217 | Roshi's three individual lessons. |
+| **39** | 69 | 215 + 216 + 217 | Roshi's three fighter-specific charged attacks. |
 | 40 | 55 | 221 | The captive's award counts toward the 25. |
 | **41** | 208 | 210 | Scouter detection and the spy robot. |
 | **42** | 134 | 219 | Obtain bait and trade it to the angler for one of the 25. |
@@ -116,9 +118,6 @@ different lists.
   training position in 294 requires 130 clear. Another requires 143 with
   151 clear. Actor 88 in 147 requires 151 with 195 clear. The two events
   check source fighter slots 0, 1 and 2 and set 215, 216 and 217.
-  Native operation 83 also sets mask 4 in the selected II fighter
-  record. Its equivalence to any specific Buu's Fury move is unverified.
-  Windows uses the durable lesson receipt and awards no additional move.
   The Windows drills require Gohan, Piccolo and Vegeta respectively in II.
   A postgame visit recalls the lesson with the preserved roster and keeps
   the returning leader. These drills are separate from the paid sparring
@@ -137,9 +136,12 @@ different lists.
   in 252 feed 97, 112 and 123. Each group has three distinct switch
   callbacks. Loose parts 114–116 are collected one at a time and exchanged
   for 117–119 at the relay. Each installed part enables its own lab switch.
-  Windows groups the collections into a retrieval drill and a fitting
-  drill, then tests all three switches together at each generator. The
-  memory uses the map approach for each group. It leaves the existing
+  Windows uses the three pickup positions in 252. Pick any part, install
+  it at the relay in 247 and return for another. Each installation has
+  a distinct input sequence and matches exactly one part. Attempting
+  to carry two parts, install a missing one or run the final lab drill
+  before all three installations fails. The three switches per generator
+  use a single drill at that map's approach. This leaves the existing
   guided lab route and field collision unchanged. The probe completes the
   three groups in different orders and checks the final message and count.
 - **Returning collections.** The [8G checks](../tools/audit/optional.py)
@@ -148,16 +150,92 @@ different lists.
   the 25. The capsule turn-in and ship send-off each pay 250 Z once.
   The Cooler trip remains separate.
 
+## Relay controls on the original and in Memories
+
+In [staged source checks](../tools/audit/r3_source_ii.py), Gohan tried all
+three pickups separately in area 252. Trying another pickup while carrying
+one part kept only the first flag. Holding B for 24 frames spent two energy
+points before pickup and zero while carrying each part. Separate area 247
+branches began with the corresponding loose flag and the earlier parts
+installed. Each delivery consumed its loose flag, set the matching
+installation flag and restored the two-point energy cost. The third
+delivery also set 93.
+
+A separate check of part 114 compared the same starting position with and
+without the part. Holding A for ten frames entered the melee attack only
+when empty-handed. A run covered 45 pixels and a walk covered 24 in each
+case. Start still opened the menu in both. These probes isolate specific
+controls and the original pickup and delivery handlers. They use staged
+room entries and do not measure the trip between them.
+
+The Windows Journal remembers the outstanding part across visits. A pickup
+and its installation are separate trips from the current objective. The
+receipt prevents taking another part until installation, but it does not
+apply a carrying state to the fighter during unrelated battles or disable
+melee and ki attacks between outings. The memory preserves the order constraint
+without extending the original lab restriction into the rest of the
+campaign.
+
+## Roshi's lessons
+
+The two event lists at `0x3E3A8C` and `0x3CE79C` select the fighter,
+check that fighter's lesson flag, call native 83 with the fighter and
+zero, then set the flag. The routine at `0xAA7C` sets mask 4 on the
+chosen fighter's record. The menu reads that mask at `0x369C` to select
+the charged attack description. At the end of a punch, the held attack
+button and the same mask at `0x85D0` allow controller 39. That controller
+waits 16 updates and cancels an early release. Its release timing comes
+from the current form descriptor.
+
+| Fighter | Receipt | Attack | Hit opportunities after release | Advance per update |
+| --- | --- | --- | --- | --- |
+| Gohan | 215 | Kick | 8, 16 | 1 pixel |
+| Piccolo | 216 | Spinning punch | 4, 8, 12, 16 | Stationary |
+| Vegeta | 217 | Two-fist slam | 12, 16 | 1 pixel |
+
+A staged interaction in area 294 ran the first lesson script for each
+fighter. The chosen record changed from 0x41 to 0x45 and the corresponding
+lesson flag appeared. Separate tests in area 252 compared each record
+value from the same starting position. Holding A for 38 frames and releasing
+for 12 selected a different motion with the lesson. Gohan and Vegeta
+advanced 12 pixels by that sample. Piccolo remained in place. Those samples
+used forms 2, 6 and 8 respectively for Gohan, Piccolo and Vegeta. They
+measure motion in those forms, without establishing every form's behavior
+or enemy damage.
+
+The Windows implementation checks the receipt of the current leader
+after the ordinary punch. It uses the 16-update charge, 24-update
+release, movement and hit opportunities from the source. Collision
+can stop movement and an enemy can interrupt the attack. The native
+Buu's Fury sprites, melee frames, hit rectangle and damage rules still
+apply. The receipt takes no ki slot. The unlock is dormant in Classic,
+III and the postgame return. Previously earned lessons work immediately.
+
+## Relay save compatibility
+
+New pickups use receipts 114, 115 and 1116. Installation receipts are
+117, 118 and 119. The right part uses 1116 because older saves used 116
+for the whole set. Older 116 alone credits all pickups and allows the
+three installations in any order. An older 93 also credits all three
+installations. The save checker rejects duplicate claims using both old
+and new receipts and two loose parts in a new run. No new slot field is
+required.
+
 ## Verification boundary
 
 The Windows probes require 83 guided transitions per path, including 15
 deferred errands on the direct path. They branch from earned state to
-exercise 52 existing and 28 additional visits per path. The new visits
+exercise 52 existing and 32 additional visits per path. The new visits
 check cancellation, wrong leaders for lessons in II, prerequisite locks,
 the return pad, one receipt per success, reward preservation and reload
 after every claim. The branch restores the prior snapshot and removes
 its temporary inputs before the existing replay continues. No outing
-becomes a Continue destination.
+becomes a Continue destination. The [combat probe](../engine/crates/wf-native/src/legacy_test/lesson.rs)
+compares held attacks before and after each lesson on both routes.
+It requires a confirmed receipt, a save round trip, a blocked second
+claim and damage during a permitted release window against 19 or Gero.
+The [Journal probe](../engine/crates/wf-native/src/legacy_test/optional.rs)
+uses separate slot data for historical and invalid receipt combinations.
 
 Run the synthetic checks with
 `python -B -m unittest discover -s tests -p test_r3_journal.py`.

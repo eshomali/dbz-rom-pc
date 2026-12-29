@@ -5,7 +5,7 @@ import struct
 
 from tools.inventory import events, legacy2
 from tools.inventory.rom import BUS, require
-from . import r2_variants, route, second, story_second
+from . import r2_variants, r3_source_ii, route, second, story_second
 
 SPECIAL = 0x3B8140
 # Categories describe what needs review. The original name table is tentative
@@ -566,6 +566,7 @@ def audit(image, content, lines):
     controls = _controls(image, areas)
     known, excluded, calls, types = _historical(image)
     lists, cohorts = _events(image, known, excluded, areas)
+    dialogue = r3_source_ii.dialogue(image, lists)
     operations = _operations(image, calls, lists, inline)
     objects = Counter(o["kind"] for a in areas for o in a["objects"])
     require(objects == dict(npc=245, walking_npc=197, conditional=447, auxiliary=348,
@@ -585,5 +586,6 @@ def audit(image, content, lines):
                       kinds=types, calls=calls.total(), tentative=sum(calls[i] for i in events.TENTATIVE),
                       unnamed=sum(calls[i] for i in events.UNNAMED))
     return dict(historical=historical, cohorts=cohorts, objects=objects, labels=len(labels), predicates=gates,
-                original_execution=False, excluded=excluded, operations=operations, lists=lists, areas=areas,
+                original_execution=False, dialogue=dialogue, excluded=excluded, operations=operations,
+                lists=lists, areas=areas,
                 inline=inline, controls=controls, objective_visits=sum(len(a["objectives"]) for a in areas))

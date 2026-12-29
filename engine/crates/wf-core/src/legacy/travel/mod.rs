@@ -65,6 +65,7 @@ pub(super) fn can_save(s: &Story, room: usize) -> bool {
 
 #[derive(Clone, Debug)]
 struct Open {
+    stone: Option<usize>,
     room: usize,
     rect: [i32; 4],
     after: &'static str,
@@ -306,7 +307,7 @@ pub(crate) fn apply_openings(w: &mut World, area: i32) {
     let Some(col) = w.col.as_mut() else { return };
     for edit in &route.network.edits {
         if edit.room as i32 + 1 == area
-            && done(&w.story, edit.after)
+            && (done(&w.story, edit.after) || edit.stone.is_some_and(|slot| super::delivery::stone(&w.story, slot)))
             && (edit.after != "i.rescue.home" || crater_open(&w.story))
         {
             col.mark_both(edit.rect, 1);

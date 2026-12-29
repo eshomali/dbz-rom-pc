@@ -158,6 +158,7 @@ pub(super) fn read(pack: &Campaign, exits: &mut Vec<Exit>, edits: &mut Vec<Open>
             return Err(format!("Invalid collision edit in quest {q}"));
         }
         edits.push(Open {
+            stone: (8..=10).contains(&q).then(|| q - 8),
             room,
             rect: rect(&arg["rect"])?,
             after,
