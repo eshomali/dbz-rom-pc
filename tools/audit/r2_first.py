@@ -222,8 +222,8 @@ def integrate(rows, content, lines, story=None):
     layers = Layers(content)
     links = first(layers)
     expected = destinations(links)
-    require(len(expected) == 131 and "q33.action01" in links, "Legacy I travel binding drift")
-    require("R2 Legacy I: 42 pads, 131/131 walked, missing {}" in lines and
+    require(len(expected) == 143 and "q33.action01" in links, "Legacy I travel binding drift")
+    require("R2 Legacy I: 42 pads, 143/143 walked, missing {}" in lines and
             "R2 Legacy I: 112 obstacles, break and reload, six health contacts twice" in lines and
             [x for x in lines if x.startswith("R2 riverbankI ")] == ["R2 riverbankI 3 5 7 17"],
             "Incomplete Legacy I probe")

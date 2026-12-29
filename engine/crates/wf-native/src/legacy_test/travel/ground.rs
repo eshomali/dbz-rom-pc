@@ -53,6 +53,19 @@ fn path(w: &World, at: Point, goal: Point) -> Option<Vec<Point>> {
 }
 
 pub(super) fn walk(s: &mut Session, point: Point, tolerance: i32) -> bool {
+    let quiet = if s.world.data.sprite(1277).is_some() {
+        input::L
+    } else {
+        0
+    };
+    navigate(s, point, tolerance, quiet)
+}
+
+pub(super) fn approach(s: &mut Session, point: Point, tolerance: i32) -> bool {
+    navigate(s, point, tolerance, 0)
+}
+
+fn navigate(s: &mut Session, point: Point, tolerance: i32, modifier: u16) -> bool {
     let Some(plan) = path(&s.world, feet(&s.world), point) else {
         return false;
     };
@@ -97,7 +110,7 @@ pub(super) fn walk(s: &mut Session, point: Point, tolerance: i32) -> bool {
                     input::UP
                 };
             }
-            s.step(&[key]);
+            s.step(&[key | modifier]);
         }
     }
     s.step(&[0]);

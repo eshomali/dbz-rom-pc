@@ -70,7 +70,7 @@ def keys(dx, dy):
     return (("R" if dx > 0 else "L") if dx else "") + (("D" if dy > 0 else "U") if dy else "")
 
 
-def walk(t, tx, ty, *, tolerance=3, live=False, limit=1600, stop_event=False):
+def walk(t, tx, ty, *, tolerance=3, live=False, limit=1600, stop_event=False, quiet=False):
     """Walk to a point, allowing a transition during the approach."""
     area = tuple(t.state["area"])
     cells = live_tiles(t) if live else tiles(area)
@@ -107,7 +107,7 @@ def walk(t, tx, ty, *, tolerance=3, live=False, limit=1600, stop_event=False):
             dx = 0
         steps = min(abs(n) for n in (dx, dy) if n)
         count = max(1, min(9, int(steps / 1.6)))
-        t.play(keys(dx, dy) + str(count))
+        t.play(("l" if quiet else "") + keys(dx, dy) + str(count))
         if t.state["player"] and t.state["player"][:2] == [x, y]:
             stopped += count
             if stopped > 24 and len(path) > 1:

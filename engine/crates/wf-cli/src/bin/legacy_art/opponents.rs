@@ -13,9 +13,17 @@ const II: &[usize] = &[
     9, 11, 12, 14, 28, 29, 30, 31, 34, 46, 48, 50, 53, 54, 72, 76, 103, 121, 127, 128, 137, 146, 156,
 ];
 const DIRS: [&str; 4] = ["down", "up", "left", "right"];
+// Only actors absent from the existing guided sheets. A patrol reuses
+// the same atlas as a guided encounter if the two reference the same actor.
+const FIELD_I: &[usize] = &[28, 38, 39, 40, 43, 45, 80, 81, 90, 96, 97, 100, 101, 107];
+const FIELD_II: &[usize] = &[
+    7, 17, 18, 19, 37, 38, 39, 42, 44, 45, 47, 63, 77, 78, 79, 90, 91, 92, 96, 98, 105, 106,
+    108, 109, 112, 113, 114, 115, 116, 118, 119, 122, 123, 124, 125, 126, 141, 142, 143, 144,
+    148, 149,
+];
 
 pub(super) fn convert(one: &[u8], two: &[u8], base: &Path) -> Result<()> {
-    for &actor in I {
+    for &actor in I.iter().chain(FIELD_I) {
         let record = ptr(one, 0x5c0c80 + 4 * one[0x15a709 + actor] as usize);
         let pal = ptr(one, record + 36);
         let palette: Vec<_> = (0..16).map(|i| bgr555(u16_at(one, pal + i * 2) as u16)).collect();
@@ -38,7 +46,7 @@ pub(super) fn convert(one: &[u8], two: &[u8], base: &Path) -> Result<()> {
         .map(|p| [p[0], p[1], p[2]])
         .collect();
     // No. 16 appears only as a witness during the crossing in ALFE 297.
-    for actor in II.iter().copied().chain([8]) {
+    for actor in II.iter().chain(FIELD_II).copied().chain([8]) {
         let meta = ptr(two, 0x3b4e74 + actor * 4);
         export(
             base,
@@ -118,7 +126,7 @@ impl Source<'_> {
         let d = self.data;
         let slot = self.slot(dir, row);
         let invalid = || format!("Unexpected actor {} row {row} step {step} direction {dir}", self.actor);
-        if word(d, slot) == 0 {
+        if !(0x0800_0000..0x0880_0000).contains(&word(d, slot)) {
             return Err(invalid());
         }
         let at = ptr(d, slot) + 12 * step;
@@ -346,7 +354,8 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
         ("release", 25, false, &[4; 4]),
     ];
     let cameo = number == 1208;
-    let tracks = if cameo { &tracks[..2] } else { &tracks[..] };
+    let field = (if source.second { FIELD_II } else { FIELD_I }).contains(&source.actor);
+    let tracks = if cameo { &tracks[..2] } else if field { &tracks[..5] } else { &tracks[..] };
     const CELL: usize = 72; // a 64 px OBJ and up to four pixels of motion on each side
     let width = CELL * 4;
     let height = tracks.iter().map(|t| t.3.len()).sum::<usize>() * CELL;
@@ -364,6 +373,22 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
             let poses = if cameo {
                 // Preserve the original ALFE row even where idle frames coincide.
                 (0..times.len()).map(|i| source.read(dir, raw - 1, i)).collect::<Result<Vec<_>>>()?
+            } else if field && key == "guard" {
+                let brace = idle[dir].bend("brace", facing(dir), 2, 0);
+                vec![brace.clone(), brace]
+            } else if field && number == 1242 && key == "walk" {
+                // The original has no locomotion row for this actor.
+                vec![idle[dir].clone(); 4]
+            } else if field && number == 1242 && key == "attack1" {
+                // This stationary actor's short table also ends before row
+                // six. Use its own idle drawing for the contact and reset.
+                let rest = &idle[dir];
+                vec![
+                    rest.bend("strike", 3 * facing(dir), 2, 0),
+                    rest.bend("follow", 2 * facing(dir), 1, 0),
+                    rest.bend("recover", facing(dir), 1, 0),
+                    rest.clone(),
+                ]
             } else {
                 source.sequence(dir, key, &idle[dir])?
             };
@@ -408,6 +433,8 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
     });
     if cameo {
         origin["role"] = json!("cameo");
+    } else if field {
+        origin["role"] = json!("patrol");
     }
     put(
         &dir,
@@ -416,7 +443,7 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
             "id":id,"sprite_index":number,"category":if cameo {"npc"}else{"enemy"},"sheet":"sheet.png",
             "source":origin,
             "frames":frames,"animations":animations,"footprint":[16,8],"shadow":"shadow_10x4",
-            "body_box":source.body()?,"header":{"nanims":if cameo {3}else{26},"flags3":4,"shadow":[16,8,10,4]}
+            "body_box":source.body()?,"header":{"nanims":if cameo {3}else if field {11}else{26},"flags3":4,"shadow":[16,8,10,4]}
         }),
     )
 }

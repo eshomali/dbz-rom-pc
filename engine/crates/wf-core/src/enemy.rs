@@ -679,6 +679,15 @@ pub fn ctx_player(w: &World, i: usize) -> Option<usize> {
 // ---- update ----------------------------------------------------------------------------------------------------
 
 pub fn update(w: &mut World, i: usize) {
+    // The two Legacy I wildlife variants are passive. Ordinary damage,
+    // knockback, XP and death callbacks still run.
+    if (1500..4200).contains(&w.en_ref(i).ty) && w.en_ref(i).hp1024 > 0
+        && crate::legacy::enabled(&w.data) && w.data.enemy(w.en_ref(i).ty)
+            .is_some_and(|e| matches!(e.sprite, Some(1090 | 1097)))
+    {
+        tick_anim(w, i);
+        return;
+    }
     // The guided Solar Flare holds living opponents, never their death scripts.
     if w.field.as_ref().is_some_and(|f| matches!(f.journey, crate::legacy::Panel::Flare { .. }))
         && crate::legacy::combat::casting(w, i) && w.en_ref(i).hp1024 > 0

@@ -36,6 +36,16 @@ fn sheets(revision: u64) -> impl Iterator<Item = (i32, String)> {
                 .map(move |id| actors(1000, id)),
         )
         .chain((revision >= 4).then(|| actors(1200, 8)))
+        .chain(
+            [28, 38, 39, 40, 43, 45, 80, 81, 90, 96, 97, 100, 101, 107]
+                .into_iter().filter(move |_| revision >= 5).map(move |id| actors(1000, id)),
+        )
+        .chain(
+            [7, 17, 18, 19, 37, 38, 39, 42, 44, 45, 47, 63, 77, 78, 79, 90, 91, 92, 96, 98,
+             105, 106, 108, 109, 112, 113, 114, 115, 116, 118, 119, 122, 123, 124, 125, 126,
+             141, 142, 143, 144, 148, 149]
+                .into_iter().filter(move |_| revision >= 5).map(move |id| actors(1200, id)),
+        )
         .map(|(index, name)| (index, format!("{index}_era_{name}")))
 }
 
@@ -55,7 +65,7 @@ pub(crate) fn validate(packs: &Packs, root: &Path) -> Result<(), String> {
     let header = json(art, "pack.json")?;
     let legacy = json(pack(packs, "legacy-one")?, "pack.json")?;
     let revision = header["revision"].as_u64().unwrap_or(0);
-    if !(1..=4).contains(&revision)
+    if !(1..=5).contains(&revision)
         || header["inputs"] != legacy["inputs"]
         || header["inputs"].as_array().is_none_or(|a| a.len() != 2)
     {
@@ -116,7 +126,11 @@ mod tests {
 
     #[test]
     fn distinct_era_sheets() {
+        let field: BTreeSet<_> = sheets(5).map(|(index, _)| index).collect();
+        assert_eq!(field.len(), 141);
+        assert!(field.contains(&1277) && field.contains(&1107));
         let mut extended: BTreeSet<_> = sheets(4).map(|(index, _)| index).collect();
+        assert!(extended.is_subset(&field));
         assert_eq!(extended.len(), 85);
         assert!(extended.remove(&1208));
         let current: BTreeSet<_> = sheets(3).map(|(index, _)| index).collect();

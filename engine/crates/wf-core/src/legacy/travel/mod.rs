@@ -11,6 +11,7 @@ mod access;
 mod first;
 mod hops;
 mod passages;
+pub(super) use passages::room as field_room;
 #[cfg(test)]
 mod tests;
 pub use first::terrain::{field_hint, reading, scenery, Contact, Reading};
@@ -123,6 +124,7 @@ impl Lane {
 }
 #[derive(Clone, Debug)]
 struct Link {
+    patrol_gate: bool,
     edge: Exit,
     approach: Point,
     arrival: Point,
@@ -150,7 +152,7 @@ fn fit(col: &MapCollision, x: i32, y: i32) -> bool {
 
 // Look for a whole 16x8 footprint with an adjacent step. In particular, a
 // legal single tile is insufficient. Clamp edge exits to the actual field.
-fn stand(col: &MapCollision, at: Point) -> Option<Point> {
+pub(super) fn stand(col: &MapCollision, at: Point) -> Option<Point> {
     let valid = |x, y| {
         fit(col, x, y)
             && [(0, 8), (0, -8), (8, 0), (-8, 0)]
@@ -177,6 +179,7 @@ fn prepare(
     let approach = stand(from, ((x + r) / 2 - 8, (y + b) / 2 - 4))?;
     let arrival = stand(to, edge.at)?;
     Some(Link {
+        patrol_gate: false,
         edge,
         approach,
         arrival,
@@ -247,6 +250,9 @@ pub(super) fn install(
             let mut link = prepare(edge, gate, &cache[&from], &cache[&to])
                 .ok_or_else(|| format!("No safe Legacy threshold or arrival for {from} to {to}"))?;
             link.facing = landing.facing;
+            link.patrol_gate = matches!(access::source(from), Some(49 | 186))
+                && from == to && link.edge.mode == 2 && link.arrival.1 < link.approach.1
+                && pack.source.last().is_some_and(|obj| obj["field_actors"].is_array());
             link.condition = landing.condition;
             if landing.edge {
                 link.lane = Some(Lane::new(&cache[&to], link.edge.rect, link.arrival));
@@ -294,8 +300,10 @@ pub(super) fn install(
 }
 
 pub(crate) fn apply_openings(w: &mut World, area: i32) {
+    let inactive = roaming::inactive_on_entry(w, area);
     if let Some(field) = &mut w.field {
         field.legacy_contact = Contact::default();
+        field.legacy_contact.encountered = inactive;
     }
     let Some(route) = w
         .data
@@ -392,6 +400,17 @@ impl Link {
             }
             return passages::Gate::interior(4, 0).locked(s);
         }
+        if self.patrol_gate {
+            let left = match access::source(e.from) {
+                Some(49) if !eras::has(s, "ii.patrol.49.clear") => roaming::remaining(s, 49, 3),
+                Some(186) if !done(s, "ii.virus") => roaming::remaining(s, 186, 7),
+                _ => 0,
+            };
+            if left > 0 {
+                let noun = if left == 1 { "patrol" } else { "patrols" };
+                return Some(format!("Defeat {left} more {noun}"));
+            }
+        }
         if access::source(e.from) == Some(41)
             && access::source(e.to) == Some(34)
             && !access::cleared(s, 39)
@@ -451,11 +470,13 @@ fn nearest<'a>(w: &'a World, h: &Hud) -> Option<&'a Link> {
             )
         })
 }
-fn priority(h: &Hud) -> bool {
+fn priority(w: &World, h: &Hud) -> bool {
     h.near || h.hero.0.abs_diff(h.pad.0) <= 15 && h.hero.1.abs_diff(h.pad.1) <= 15
+        || roaming::engaged(w, h.room)
 }
 pub(super) fn take(w: &mut World, h: &Hud) -> bool {
-    if priority(h) && w.input[0].held & input::R == 0 {
+    // A switch or exit underneath a patrol must not swallow punches.
+    if priority(w, h) && w.input[0].held & input::R == 0 {
         return false;
     }
     let Some(link) = nearest(w, h) else {
@@ -478,6 +499,14 @@ pub(super) fn take(w: &mut World, h: &Hud) -> bool {
     } else if !blocked && link.edge.mode == 4 {
         let id = access::source(link.edge.from).unwrap();
         access::open(w, id);
+        if id == 322 {
+            let slot = w.story.current as usize;
+            // The live player writes their record back on area change.
+            // Updating the story alone would lose the pickup at the pad.
+            let player = w.player_idx(0).unwrap();
+            w.pl(player).rec.points += 5;
+            w.story.chars[slot].rec.points = w.pl_ref(player).rec.points;
+        }
     } else if !blocked {
         if matches!(access::source(link.edge.from), Some(272 | 288))
             && access::source(target) == Some(289)
@@ -538,9 +567,14 @@ pub fn markers<'a>(w: &'a World, h: &'a Hud) -> impl Iterator<Item = Marker> + '
         .map(move |link| {
             let lock = link.locked(&w.story);
             let hint = focus.filter(|other| std::ptr::eq(*other, link)).map(|_| {
-                let key = if priority(h) { "S+X" } else { "X" };
+                let key = if priority(w, h) { "S+X" } else { "X" };
                 let verb = if link.edge.mode == 2 { "Fly" } else { "Go" };
                 if link.edge.mode == 4 {
+                    match access::source(link.edge.from) {
+                        Some(138) => return format!("{key}  Rescue the child"),
+                        Some(322) if lock.is_none() => return format!("{key}  Capsule +5 points"),
+                        _ => {}
+                    }
                     return match &lock {
                         Some(reason) => format!("Locked / {reason}"),
                         None if link.gate.is_none() => format!("{key}  Switch"),
@@ -557,6 +591,12 @@ pub fn markers<'a>(w: &'a World, h: &'a Hud) -> impl Iterator<Item = Marker> + '
                             (_, v) if v > y => "south",
                             _ => "north",
                         };
+                        if dir == "south"
+                            && access::source(link.edge.from) == Some(49)
+                            && !eras::has(&w.story, "ii.patrol.49.clear")
+                        {
+                            return format!("{key}  Fly south / Defeat patrols to return");
+                        }
                         format!("{key}  Fly {dir}")
                     }
                     None => match link.gate.and_then(|g| g.helper(&w.story)) {

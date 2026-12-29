@@ -40,7 +40,13 @@ def follow(v, gate):
     for index, event in enumerate(actions):
         require(event["room"] == source and event["start"] == pos and point(event["end"]),
                 "disconnected II controller path")
-        if "party" in event:
+        if "patrol" in event:
+            require(source == room(186) and event["patrol"] == 186 and event["defeats"] == 7
+                    and event["xp"] == 210 and index + 1 < len(actions)
+                    and actions[index + 1].get("at") == [192, 104]
+                    and actions[index + 1].get("leader") == event["leader"],
+                    "incomplete South Island patrol route")
+        elif "party" in event:
             actor = event["party"]
             require(index < gate and actor in SLOTS and actor in v["party"] and not v["post"]
                     and event["leader"] == SLOTS[actor] and (source < 102 or event["end"] == pos),
@@ -217,7 +223,7 @@ def maps(run, full):
                 "II field attempt has no matching story checkpoint")
         require(follow(v, len(v["actions"])) == room(path[-1]), "unconfirmed II field arrival")
         for step, action in enumerate([dict(to=v["pad"], layout=v["layout"]), *v["actions"]]):
-            if "party" in action:
+            if "party" in action or "patrol" in action:
                 continue
             target = action["to"]
             require(target in expected, "unknown II field")

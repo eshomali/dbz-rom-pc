@@ -126,7 +126,7 @@ pub(super) fn restore(s: &Story, col: &mut crate::world::Collision, r: usize) {
     }
 }
 
-pub(super) fn controls(routes: &mut passages::Routes) {
+pub(super) fn controls(routes: &mut passages::Routes, patrols: bool) {
     let mut append = |id, (x, y): Point, gate, after| {
         if routes.anchors.contains_key(&room(id)) {
             routes.links.push((
@@ -160,6 +160,10 @@ pub(super) fn controls(routes: &mut passages::Routes) {
             append(id, (u, y - 8), Some(gate), Some(after));
         }
     }
+    if patrols {
+        append(138, (192, 128), None, None);
+        append(322, (144, 184), None, None);
+    }
     // Two switches in the side rooms, then three ordered switches. The
     // ordered sequence avoids a combination without an active exit.
     for (id, at) in [
@@ -183,6 +187,8 @@ pub(super) fn controls(routes: &mut passages::Routes) {
     // Short flights bridge disconnected shores. Both takeoff and landing
     // require a full player footprint. No collision tiles are erased.
     for (id, a, b, key) in [
+        // The scout patrol occupies the bank below the north entrance.
+        (49, (144, 32), (144, 64), "ii.depart.future"),
         (55, (248, 176), (224, 176), "ii.return"),
         (55, (248, 320), (208, 320), "ii.return"),
         (66, (256, 360), (256, 344), "ii.city"),
@@ -196,6 +202,9 @@ pub(super) fn controls(routes: &mut passages::Routes) {
         // from the opposite side of that wall through Snow Pass.
         (315, (360, 424), (416, 352), "ii.broadcast"),
     ] {
+        if id == 49 && !patrols {
+            continue;
+        }
         for ((x, y), at) in [(a, b), (b, a)] {
             routes.links.push((
                 Exit {
@@ -214,6 +223,9 @@ pub(super) fn controls(routes: &mut passages::Routes) {
 }
 
 pub(super) fn control_locked(s: &Story, id: usize) -> Option<String> {
+    if id == 322 && !eras::has(s, "ii.patrol.322.0") {
+        return Some("Defeat the guard".to_string());
+    }
     let missing = match id {
         40 => !cleared(s, 47) || !cleared(s, 48),
         38 => !cleared(s, 40),

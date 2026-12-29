@@ -191,7 +191,7 @@ fn receipt(id: u16) -> String {
     format!("optional.{id}")
 }
 const PARTS: [(u16, u16); 3] = [(114, 117), (115, 118), (1116, 119)];
-fn recorded(s: &Story, id: u16) -> bool {
+pub(super) fn recorded(s: &Story, id: u16) -> bool {
     s.ledger().is_some_and(|l| l.rewards.contains(&receipt(id)))
 }
 fn has(s: &Story, id: u16) -> bool {

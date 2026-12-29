@@ -10,6 +10,7 @@ mod install;
 mod journey;
 pub mod optional;
 mod roaming;
+pub use roaming::field_opponents;
 mod route;
 pub mod second;
 pub mod third;
@@ -72,6 +73,7 @@ struct Target {
 }
 #[derive(Debug, Clone)]
 pub struct Route {
+    patrols: roaming::Patrols,
     targets: Vec<Target>,
     rounds: Vec<Target>,
     outings: Vec<Target>,
@@ -609,6 +611,7 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
 }
 pub(crate) fn defeated(w: &mut World, area: i32, obj: ObjRef) {
     if enabled(&w.data) {
+        roaming::defeated(w, area, obj);
         combat::defeated(w, area, obj);
     }
 }

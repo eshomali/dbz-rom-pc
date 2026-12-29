@@ -98,7 +98,7 @@ def exploration(lines):
                           arrival=[u, v], facing=facing, leader=leader, form=form))
     summary = [re.fullmatch(r"R2 reachII (\d+) rooms (\d+) crossings (\d+) local actions", line)
                for line in lines if line.startswith("R2 reachII ")]
-    totals = [re.fullmatch(r"Checked field links \[131, 677\], (\d+) denied to this leader, 250 connecting rooms", line)
+    totals = [re.fullmatch(r"Checked field links \[(?:131, 677|143, (?:677|681))\], (\d+) denied to this leader, 250 connecting rooms", line)
               for line in lines if line.startswith("Checked field links ")]
     require(len(summary) == len(totals) == 1 and summary[0] and totals[0], "missing II field summary")
     rooms, crossings, actions = map(int, summary[0].groups())

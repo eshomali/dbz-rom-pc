@@ -695,6 +695,10 @@ pub(super) fn explore(world: &World) {
             .count(),
         2
     );
+    if std::env::var_os("WF_R5_FIELD_AUDIT").is_some() && world.data.sprite(1277).is_some() {
+        let arrivals = states.iter().map(|&(r, p, _, _)| (r, p)).collect();
+        r2_first::patrols(&root, &arrivals, 2);
+    }
     eprintln!(
         "R2 reachII {} rooms {doors} crossings {} local actions",
         reached.len(),

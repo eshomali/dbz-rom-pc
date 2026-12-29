@@ -44,14 +44,19 @@ def approach(t, name, installed=True, ranged=False):
     t.play("N180")
     check(not t.state["enemies"], "Encounter on the save pad")
     if name == "road":
+        pack = Path(os.getenv("WF_LEGACY_TEST_CONTENT", ROOT / "userdata/content"))
+        quiet = installed and (pack / "legacy-art/sprites/1277_era_actor_077/sprite.json").is_file()
         # This full route already finished the record errand by Warlord Camp.
         t.play("E2,N5," + "D2,N5," * 3 + "R2,N5," * 10 + "A2,N165")
         check(t.state["area"] == [99, 63, 1], "Expected West Highway")
         for x, y, destination in ((331, 179, 238), (152, 5, 239), (288, 4, 232)):
-            walk(t, x, y, tolerance=2, live=True)
+            walk(t, x, y, tolerance=2, live=True, quiet=quiet)
             t.play("N6,A2,N175")
             check(t.state["area"] == [99, destination, 1] and not t.state["enemies"], "Unsafe exit")
         target = (136, 216) if ranged else (200, 256)
+        if quiet:
+            walk(t, 136, 320, tolerance=2, live=True, quiet=True)
+            check(not t.state["enemies"], "Quiet travel drew a patrol")
         walk(t, *target, tolerance=2, live=True)
     else:
         walk(t, 272, 512, tolerance=2, live=True)

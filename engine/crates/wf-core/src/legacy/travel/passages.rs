@@ -131,7 +131,8 @@ const APPROACHES: &[Approach] = &[
     (309, (496, 372), 312, (80, 168), "ii.absorb17"),
     (312, (72, 164), 309, (504, 376), "ii.absorb17"),
 ];
-pub(super) fn room(id: usize) -> usize {
+pub(in crate::legacy) fn room(id: usize) -> usize {
+    // Called by passage and field placement binding alike.
     // Map 7 also depicts a present-day street. Never share the future
     // time-machine save room or its quest actor with that street.
     if id == 7 {
@@ -462,7 +463,7 @@ pub(super) fn routes(pack: &Campaign) -> Result<Routes, String> {
             },
         ));
     }
-    access::controls(&mut result);
+    access::controls(&mut result, pack.source.last().is_some_and(|obj| obj["field_actors"].is_array()));
     Ok(result)
 }
 

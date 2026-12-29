@@ -130,6 +130,27 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
                 serde_json::from_slice(&bytes).map_err(|_| "Invalid Legacy II travel override")?
             } else { read("travel.json")? };
             pack.source.last_mut().unwrap()["travel"] = links;
+            // Revision-five field encounters are optional. Read the reviewed
+            // map actors after binding saves, just as we do for travel links.
+            if a.content.join("legacy-art/sprites/1277_era_actor_077/sprite.json").is_file() {
+                let mut actors = Vec::with_capacity(327);
+                for id in 0..=326 {
+                    if id == 176 {
+                        actors.push(Value::Null);
+                        continue;
+                    }
+                    let path = a.content.join(format!("legacy-two/maps/l2_{id:03}/source.json"));
+                    let bytes = storage::read(&path).map_err(|e| e.to_string())?
+                        .ok_or_else(|| format!("Missing Legacy II map source {id}"))?;
+                    let mut scene: Value = serde_json::from_slice(&bytes)
+                        .map_err(|_| format!("Invalid Legacy II map source {id}"))?;
+                    if scene["index"] != id || !scene["actors"].is_array() {
+                        return Err(format!("Mismatched Legacy II map source {id}"));
+                    }
+                    actors.push(scene["actors"].take());
+                }
+                pack.source.last_mut().unwrap()["field_actors"] = Value::Array(actors);
+            }
         }
         Some(digest(&json!([fingerprint, extra])))
     } else { None };

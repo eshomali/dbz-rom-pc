@@ -6,34 +6,34 @@ use serde::{Deserialize, Serialize};
 use std::hash::{Hash, Hasher};
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(from = "i64", into = "i64")]
+#[serde(from = "i128", into = "i128")]
 pub struct Contact {
     health: i32,
     read: u16,
-    pub(in crate::legacy) encountered: bool,
+    pub(in crate::legacy) encountered: u64,
 }
 // Postcard signed varints retain exactly the old i32 encoding when
 // only health is present. The upper bits track this map's consumed calls.
-impl From<Contact> for i64 {
+impl From<Contact> for i128 {
     fn from(c: Contact) -> Self {
-        if c.read == 0 && !c.encountered {
-            return c.health as i64;
+        if c.read == 0 && c.encountered == 0 {
+            return c.health as i128;
         }
-        (i64::from(c.encountered) << 48) | ((c.read as i64) << 32) | c.health as u32 as i64
+        (i128::from(c.encountered) << 48) | ((c.read as i128) << 32) | c.health as u32 as i128
     }
 }
-impl From<i64> for Contact {
-    fn from(n: i64) -> Self {
+impl From<i128> for Contact {
+    fn from(n: i128) -> Self {
         Self {
             health: n as i32,
             read: if n < 0 { 0 } else { (n >> 32) as u16 },
-            encountered: n >= 0 && n & (1 << 48) != 0,
+            encountered: if n < 0 { 0 } else { (n >> 48) as u64 },
         }
     }
 }
 impl Contact {
     pub fn clear(&self) -> bool {
-        self.health == 0 && self.read == 0 && !self.encountered
+        self.health == 0 && self.read == 0 && self.encountered == 0
     }
 }
 // Ordinary worlds have no Legacy I contacts. Preserve their replay hashes.
@@ -44,7 +44,9 @@ impl Hash for Contact {
             if self.read != 0 {
                 self.read.hash(state);
             }
-            if self.encountered {
+            if self.encountered == 1 {
+                true.hash(state);
+            } else if self.encountered != 0 {
                 self.encountered.hash(state);
             }
         }
@@ -584,7 +586,7 @@ pub(in crate::legacy) fn touch(w: &mut World) {
 pub fn field_hint(w: &World, h: &Hud) -> Option<&'static str> {
     let field = terrain(w, h.room)?;
     if nearby(w, h).is_some() {
-        return Some(if priority(h) {
+        return Some(if priority(w, h) {
             "S+X  Break"
         } else {
             "X  Break"
@@ -618,15 +620,18 @@ mod tests {
                 Contact {
                     health: hp,
                     read: 0,
-                    encountered: false,
+                    encountered: 0,
                 }
             );
             assert_eq!(postcard::to_allocvec(&old).unwrap(), bytes);
             let new = Contact {
                 health: hp,
                 read: 0x1ff,
-                encountered: false,
+                encountered: 1 << 39,
             };
+            let single = Contact { encountered: 1, ..new };
+            let previous = (1i64 << 48) | (0x1ff << 32) | hp as u32 as i64;
+            assert_eq!(postcard::to_allocvec(&single).unwrap(), postcard::to_allocvec(&previous).unwrap());
             assert_eq!(
                 postcard::from_bytes::<Contact>(&postcard::to_allocvec(&new).unwrap()).unwrap(),
                 new

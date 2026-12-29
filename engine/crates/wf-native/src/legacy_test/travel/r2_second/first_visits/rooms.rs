@@ -64,6 +64,145 @@ fn paths(w: &World) -> Vec<Vec<usize>> {
     paths
 }
 
+// The northward crossing in 186 has a live seven-guard lock on current
+// field packs. Walk each approach and fight whoever intercepted us first.
+// The clone still owns its normal XP, knockback and drop side effects.
+fn clear_drones(s: &mut Session) -> bool {
+    let entrance = room(186);
+    let locked = |s: &Session| {
+        let h = here(s);
+        let result = markers(&s.world, &h)
+            .any(|m| m.destination == entrance && m.at == (192, 104) && m.locked);
+        result
+    };
+    if !locked(s) {
+        return false;
+    }
+    // The walking probes normally use an unhosted Session. Level-ups
+    // and drops require the actual script host or the field can stay busy.
+    use wf_app::story::StorySim;
+    use wf_view::Sim;
+    thread_local! {
+        static PACKS: wf_app::wf_content::Packs = {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+            let mut args = crate::default_args(root.join("checks").join(format!("legacy-run-{}", std::process::id())));
+            args.content = std::env::var_os("WF_LEGACY_TEST_CONTENT").map(std::path::PathBuf::from)
+                .unwrap_or_else(|| root.join("userdata/content"));
+            args.campaign = legacy::ID.into();
+            crate::load_packs(&args).unwrap()
+        };
+    }
+    let mut sim = PACKS.with(|packs| StorySim::with_session(packs, session(&s.world)).unwrap());
+    let drive = |sim: &mut StorySim, key| sim.step(&[key], &mut Vec::new());
+    let mut budget = 8000;
+    let before = sim.session.world.story.ledger().unwrap().events.clone();
+    let anchors = [
+        (104, 232),
+        (112, 152),
+        (208, 176),
+        (224, 120),
+        (224, 248),
+        (312, 200),
+        (328, 144),
+    ];
+    for (slot, &(x, y)) in anchors.iter().enumerate().cycle().take(anchors.len() * 4) {
+        if !locked(&sim.session) {
+            break;
+        }
+        if wf_core::eras::has(&sim.session.world.story, &format!("ii.patrol.186.{slot}")) {
+            continue;
+        }
+        // Walk quietly to a clear approach, then close the distance. A
+        // moving target can intercept us well before its starting tile.
+        // Contact rather than arrival at that tile starts the fight.
+        for (dx, dy, key) in [
+            (0, 40, input::UP),
+            (-40, 0, input::RIGHT),
+            (40, 0, input::LEFT),
+            (0, -40, input::DOWN),
+        ] {
+            if ground::walk(&mut sim.session, (x + dx, y + dy), 2) {
+                drive(&mut sim, key);
+                drive(&mut sim, 0);
+                if sim.session.world
+                    .ents
+                    .iter()
+                    .any(|e| !e.removed && matches!(e.body, wf_core::world::Body::Enemy(_)))
+                {
+                    break;
+                }
+            }
+        }
+        if !sim.session
+            .world
+            .ents
+            .iter()
+            .any(|e| !e.removed && matches!(e.body, wf_core::world::Body::Enemy(_)))
+        {
+            let _ = ground::approach(&mut sim.session, (x, y), 2);
+        }
+        while let Some((a, b)) = sim.session.world.ents.iter().find_map(|entity| {
+            if entity.removed {
+                return None;
+            }
+            let wf_core::world::Body::Enemy(enemy) = &entity.body else {
+                return None;
+            };
+            Some((enemy.a.px(), enemy.a.py()))
+        }) {
+            assert!(budget > 0, "patrol did not release at {x},{y}");
+            budget -= 1;
+            let (u, v) = here(&sim.session).hero;
+            let (dx, dy) = (a - u, b - v);
+            let h = if dx > 0 { input::RIGHT } else { input::LEFT };
+            let v = if dy > 0 { input::DOWN } else { input::UP };
+            let far = dx.abs().max(dy.abs()) > 24;
+            let key = if far {
+                (if dx.abs() > 5 { h } else { 0 }) | (if dy.abs() > 5 { v } else { 0 })
+            } else if dx.abs() > dy.abs() {
+                h
+            } else {
+                v
+            };
+            if !far {
+                drive(&mut sim, input::A | key);
+            }
+            for _ in 0..4 {
+                drive(&mut sim, key);
+            }
+        }
+        // XP posts one tick after removal and can trigger a level-up
+        // dialog. Advance it before issuing the next movement command.
+        drive(&mut sim, 0);
+        for tick in 0..600 {
+            if tick > 12 && !sim.host().running() && !sim.session.world.field.as_ref().is_some_and(|f| f.busy)
+                && !wf_core::menu::active(&sim.session.world)
+            {
+                break;
+            }
+            drive(&mut sim, if tick > 12 && tick % 5 == 0 { input::A } else { 0 });
+        }
+        for _ in 0..30 {
+            drive(&mut sim, 0);
+        }
+    }
+    *s = sim.session;
+    let earned = s
+        .world
+        .story
+        .ledger()
+        .unwrap()
+        .events
+        .difference(&before)
+        .filter(|key| key.starts_with("ii.patrol.186."))
+        .count();
+    assert_eq!(earned, 7, "room {} at {:?}, level-up {:?}, busy {:?}, menu {}, panel {:?}, events {:?}",
+        here(s).room, here(s).hero, s.world.story.levelup_char, s.world.field.as_ref().map(|f| f.busy),
+        wf_core::menu::active(&s.world), here(s).panel, s.world.story.ledger().unwrap().events.difference(&before));
+    assert!(!locked(s));
+    true
+}
+
 fn walk(w: &World, goal: &str, path: &[usize]) -> bool {
     let mut s = session(w);
     let origin = here(&s);
@@ -82,15 +221,40 @@ fn walk(w: &World, goal: &str, path: &[usize]) -> bool {
     let start = here(&s).hero;
     let layout = s.world.field.as_ref().unwrap().map.clone();
     let mut log = Vec::new();
+    let mut patrol_xp = None;
     for pair in path.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         assert_eq!(here(&s).room, room(a));
+        if (a, b) == (186, 187) {
+            let entry = here(&s);
+            let leader = s.world.story.current as usize;
+            let live_xp = |w: &World| w.pl_ref(w.player_idx(0).unwrap()).rec.xp;
+            let xp = live_xp(&s.world);
+            if clear_drones(&mut s) {
+                patrol_xp = Some(leader);
+                let gained = live_xp(&s.world) - xp;
+                assert_eq!(gained, 210);
+                log.push(json!({
+                    "room":entry.room, "start":entry.hero, "end":here(&s).hero,
+                    "patrol":186, "leader":leader, "xp":gained, "defeats":7,
+                }));
+            }
+        }
         if let Some(actor) = teammate(a, b) {
             lead(&mut s, actor, &mut log);
         }
         if !step(&mut s, b, a == b, false, &mut log, 2) {
             return false;
         }
+    }
+    if std::env::var_os("WF_R5_FIELD_AUDIT").is_some()
+        && w.data.sprite(1277).is_some()
+        && matches!(path.last(), Some(51 | 103 | 104 | 106 | 117 | 135 | 136 | 138 | 204 | 209 | 245 | 272))
+    {
+        // These groups can retire when the quest advances. Probe their
+        // original arrival as well as the later exploration state.
+        let h = here(&s);
+        r2_first::patrols(&s.world, &[(h.room, h.hero)].into_iter().collect(), 2);
     }
     fly_matching(&mut s, row, name, Some(pad));
     assert_eq!((here(&s).room, here(&s).hero), (pad, start));
@@ -104,7 +268,11 @@ fn walk(w: &World, goal: &str, path: &[usize]) -> bool {
         w.story.ledger().unwrap().rewards
     );
     for slot in 0..w.story.chars.len() {
-        assert_eq!(s.world.story.chars[slot].rec.xp, w.story.chars[slot].rec.xp);
+        let earned = if Some(slot) == patrol_xp { 7 * 30 } else { 0 };
+        assert_eq!(
+            s.world.story.chars[slot].rec.xp,
+            w.story.chars[slot].rec.xp + earned
+        );
     }
     eprintln!(
         "R2 routeII {}",
@@ -126,6 +294,47 @@ pub(super) fn observe(w: &World, goal: &str) {
         }
         let h = legacy::hud(w).unwrap();
         let target = h.goal.unwrap().room;
+        if goal == "ii.jungle"
+            && std::env::var_os("WF_R5_FIELD_AUDIT").is_some()
+            && w.data.sprite(1277).is_some()
+        {
+            // The 105 return route requires the same flag that retires
+            // these patrols. Take the early valley road from the jungle.
+            // The north entrances to 102 lead to disconnected banks.
+            let mut s = session(w);
+            fly(&mut s, 0, choices(w, 0)[0]);
+            valid(&s);
+            let mut log = Vec::new();
+            for id in [101, 98, 100] {
+                assert!(step(&mut s, id, false, false, &mut log, 2), "jungle {id}");
+            }
+            let h = here(&s);
+            let mut crossed = false;
+            for m in markers(&s.world, &h).collect::<Vec<_>>() {
+                if m.destination != room(102) || m.locked {
+                    continue;
+                }
+                let mut branch = session(&s.world);
+                let Some(row) = use_marker(&mut branch, &m) else { continue };
+                let mut segment = vec![row];
+                if step(&mut branch, 103, false, false, &mut segment, 2) {
+                    log.extend(segment);
+                    s = branch;
+                    crossed = true;
+                    break;
+                }
+            }
+            assert!(crossed, "no safe valley landing");
+            for id in [103, 104, 106] {
+                if id != 103 {
+                    assert!(step(&mut s, id, false, false, &mut log, 2), "valley {id}");
+                }
+                let h = here(&s);
+                assert_eq!(h.room, room(id));
+                r2_first::patrols(&s.world, &[(h.room, h.hero)].into_iter().collect(), 2);
+            }
+            eprintln!("R5 valley approach {}", Value::Array(log));
+        }
         if seen.insert(target) {
             let mut s = session(w);
             let name = choices(w, 0)[0];

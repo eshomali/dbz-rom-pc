@@ -4,7 +4,7 @@ The optional Windows art pack gives the guided campaign younger Gohan and Future
 
 ## Install and inspect
 
-**R4 update.** The commands below now generate revision 3. It contains 84 sheets and 13 portraits, with 12 new [Legacy I characters](R4_ONE.md). The [player and portrait checks](R4_PLAYERS.md) describe the updated bindings. Revisions 1 and 2 still load. Its original results and limitations are preserved below under What changed. Close the game before importing. Keep custom PNGs in `legacy-art-overrides` at the size of the new source atlas. The importer stops before the swap if it encounters a size mismatch. Back up older custom work separately and reapply it to the new layout.
+**R5 update.** The importer now builds revision 5 with 141 sheets and 13 portraits. It includes the 12 [Legacy I characters](R4_ONE.md) added in revision 3, No. 16 from revision 4 and 56 new [field sheets](R5_FIELDS.md). See the [player and portrait checks](R4_PLAYERS.md) for the playable forms. Older packs still load with their previous encounter coverage. The early 8B measurements below describe the original release of this feature. Close the game before importing. Keep custom PNGs in `legacy-art-overrides` at the size of the new source atlas. The importer stops before the swap if it encounters a size mismatch. Back up older custom work separately and reapply it to the new layout.
 
 Install [Classic](../README.md#build-on-windows-x64), [Legacy I](PHASE_6.md#install-once) and [Legacy II](PHASE_7.md#local-installation). Close the game. From PowerShell in the project root, substitute the paths to the two original US revision 0 inputs.
 

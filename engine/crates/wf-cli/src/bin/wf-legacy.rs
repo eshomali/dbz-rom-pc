@@ -903,7 +903,7 @@ fn install_pack(
     // Packs resolve dependencies before sorting by id. Load corrections
     // after the original II maps and below the player's own overrides.
     let depends = if id == "legacy-travel" { vec!["base", "legacy-two"] } else { vec!["base"] };
-    let revision = if id == "legacy-art" { 4 } else { 1 };
+    let revision = if id == "legacy-art" { 5 } else { 1 };
     put(
         &stage,
         "pack.json",

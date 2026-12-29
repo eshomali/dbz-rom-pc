@@ -138,7 +138,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     let cameos = data.sprite(1000).is_some();
     let icon = |goal: &Step| if artwork { art::icon(goal, mentor, cameos) } else { goal.icon };
     combat::install(data)?;
-    roaming::install(data, pack, extended)?;
+    let mut patrols = roaming::install(data, pack, extended)?;
     let mut placements = vec![];
     for (i, base_goal) in steps.iter().enumerate() {
         for stage in 0..combat::stages(base_goal.id) {
@@ -334,6 +334,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     let meetings = encounters::install(pack, field)?;
     let conversations = encounters::conversations(pack)?;
     let mut network = travel::install(pack, field, strings)?;
+    roaming::place(&mut patrols, field);
     network.protect_landings(&pads, &targets);
     let outings = if extended { optional::install(field, strings)? } else { Vec::new() };
     field.lab = Some(Installed {
@@ -344,7 +345,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         xp,
         start: pads[0],
         pads,
-        legacy: Some(Route { targets, rounds, extended, network, outings, meetings, conversations }),
+        legacy: Some(Route { targets, rounds, extended, network, outings, meetings, conversations, patrols }),
     });
     Ok(())
 }

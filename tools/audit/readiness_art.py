@@ -60,12 +60,14 @@ def sheet(meta, pixels, expanded=False):
         atlas = png.convert("RGBA")
     frames = meta["frames"]
     tags = Counter()
+    patrol = meta.get("source", {}).get("role") == "patrol"
     for frame in frames:
         x, y, w, h = (frame[k] for k in ("x", "y", "w", "h"))
         require(0 <= x < x + w <= atlas.width and 0 <= y < y + h <= atlas.height
                 and atlas.crop((x, y, x + w, y + h)).getbbox(), "bad effective art frame")
         if tag := frame.get("fallback"):
-            require(tag in {"breathe", "brace", "recoil", "flinch", "recover", "follow", "step", "lunge"},
+            require(tag in {"breathe", "brace", "recoil", "flinch", "recover", "follow", "step", "lunge"}
+                    or patrol and tag == "strike",
                     "review new pose adaptation")
             tags[tag] += 1
         if tag := frame.get("adaptation"):
@@ -76,8 +78,10 @@ def sheet(meta, pixels, expanded=False):
     animations = meta["animations"]
     raw = {a["raw_index"] for a in animations.values()}
     cameo = meta.get("source", {}).get("role") == "cameo"
-    expected = {1} if cameo else set(range(1, 23)) if index < 1000 else {1, 2, 5, 8, 10}
-    if expanded and index >= 1000 and not cameo:
+    expected = set(range(1, 23)) if index < 1000 else {1, 2, 5, 8, 10}
+    if cameo:
+        expected = {1, 2} if index == 1208 else {1}
+    elif expanded and index >= 1000 and not patrol:
         expected.update((23, 24, 25))
     require(raw == expected and len(animations) == len(expected), "era track mismatch")
     tracks, total, used = 0, 0, set()
@@ -95,7 +99,7 @@ def sheet(meta, pixels, expanded=False):
     source = meta.get("source") or dict(game="ALFE", form=meta["source_form"], actor=meta["source_actor"])
     style = "gesture" if tags["gesture"] else "lunge" if tags["lunge"] else "source strike"
     return dict(id=index, source=source, frames=len(frames), adapted=dict(tags), tracks=tracks, steps=total,
-                style="cameo" if cameo else "player" if index < 1000 else style,
+                style="cameo" if cameo else "patrol" if patrol else "player" if index < 1000 else style,
                 state=LOOKS.get(index, "actor"), owner="R4",
                 trace=f"Inspect sheet {index} at native scale in all directions. Check foot contact, guard and strike.")
 
@@ -124,8 +128,12 @@ def audit(layers, routes):
         faces = {48, 50, 51, 52, 54, 56, 91, 92, 93, 94}
         if expanded:
             faces.update((53, 90, 95))
-        require(len(sheets) == 71 + expanded + 12*cameos and set(LOOKS) <= sheets.keys()
-                and sum(s["style"] == "cameo" for s in sheets.values()) == 12*cameos
+        scenes = 12 * cameos + (revision >= 4)
+        patrols = 56 if revision >= 5 else 0
+        require(len(sheets) == 71 + expanded + scenes + patrols and set(LOOKS) <= sheets.keys()
+                and sum(s["style"] == "cameo" for s in sheets.values()) == scenes
+                and sum(s["style"] == "patrol" for s in sheets.values()) == patrols
+                and (1208 in sheets) == (revision >= 4)
                 and (1254 in sheets) == expanded and set(portraits) == {f"portraits/legacy_{i:03}.png" for i in faces}
                 and len(files) == 2*len(sheets) + len(faces), "incomplete era art pack")
     source = (route.SOURCE / "art.rs").read_text(encoding="utf8")

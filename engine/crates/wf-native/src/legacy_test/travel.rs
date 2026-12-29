@@ -364,6 +364,10 @@ fn reserves(w: &World) {
 }
 
 pub(super) fn check(world: &World, lab: &lab::Lab) {
+    if std::env::var_os("WF_R5_FIELD_AUDIT").is_some() {
+        let sites = legacy::field_opponents(&world.data);
+        eprintln!("R5 patrols {}", serde_json::to_string(&sites).unwrap());
+    }
     r2_first::walk_all(world, lab);
     let extras = legacy::travel::extra_maps(&lab.pack).unwrap();
     let expanded = lab.pack.source.last().unwrap().get("travel").is_some();
@@ -551,7 +555,8 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
         }
     }
     assert_eq!(transit, extras.len());
-    assert_eq!(checked[0], 131);
-    assert_eq!(checked[1], if expanded { 677 } else { 0 }, "{checked:?}");
+    assert_eq!(checked[0], 143);
+    let extra_actions = if lab.pack.source.last().unwrap().get("field_actors").is_some() { 4 } else { 0 };
+    assert_eq!(checked[1], if expanded { 677 + extra_actions } else { 0 }, "{checked:?}");
     eprintln!("Checked field links {checked:?}, {blocked} denied to this leader, {transit} connecting rooms");
 }

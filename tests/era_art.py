@@ -32,7 +32,7 @@ def frame(image, meta, label):
 def scan(root):
     pack = root / "legacy-art"
     revision = json.loads((pack / "pack.json").read_bytes())["revision"]
-    check(revision in (1, 2, 3, 4), revision)
+    check(revision in (1, 2, 3, 4, 5), revision)
     enhanced = revision >= 2
     counts = Counter()
     gestures = []
@@ -44,7 +44,8 @@ def scan(root):
         sheets.add(index)
         player = index < 1000
         cameo = meta.get("source", {}).get("role") == "cameo"
-        counts["cameos" if cameo else "players" if player else "actors"] += 1
+        patrol = meta.get("source", {}).get("role") == "patrol"
+        counts["patrols" if patrol else "cameos" if cameo else "players" if player else "actors"] += 1
         check(meta["footprint"] == [16, 8], path)
         boxes = meta["body_box"]
         check(set(boxes) == DIRS, f"Missing directional hit regions in {index}")
@@ -64,7 +65,7 @@ def scan(root):
         expected = set(range(1, 23)) if player else {1, 2, 5, 8, 10}
         if cameo:
             expected = {1, 2} if index == 1208 else {1}
-        elif enhanced and not player:
+        elif enhanced and not player and not patrol:
             expected.update({23, 24, 25})
         check(raws == expected and len(raws) == len(anims), path)
         seen = set()
@@ -83,6 +84,16 @@ def scan(root):
                 if not player and name == "attack1":
                     check([s["duration_frames"] for s in steps] == [4] * 4 and not anim["loop"], label)
         check(seen == set(range(len(frames))), f"Unused atlas records in {path}")
+        if patrol:
+            origin = meta["source"]
+            check(revision >= 5 and meta["category"] == "enemy" and len(frames) == 60, path)
+            check(index == origin["actor"] + {"ALGE": 1000, "ALFE": 1200}[origin["game"]], path)
+            for direction in DIRS:
+                idle = anims["idle"]["directions"][direction][0]["frame"]
+                for name in ("guard", "attack1", "hurt"):
+                    keys = [s["frame"] for s in anims[name]["directions"][direction]]
+                    check(any(frames[k][0] != frames[idle][0] for k in keys), (index, name, direction))
+            continue
         if cameo:
             if index == 1208:
                 check(meta["category"] == "npc" and meta["source"]["game"] == "ALFE"
@@ -146,7 +157,8 @@ def scan(root):
             check(portrait.size == (64, 64) and portrait.convert("RGBA").getbbox(), face)
         counts["portraits"] += 1
     check(counts["players"] == 13 and counts["actors"] == 58 + enhanced, counts)
-    check(counts["cameos"] == {1: 0, 2: 0, 3: 12, 4: 13}[revision], counts)
+    check(counts["cameos"] == {1: 0, 2: 0, 3: 12, 4: 13, 5: 13}[revision], counts)
+    check(counts["patrols"] == (56 if revision >= 5 else 0), counts)
     check((1208 in sheets) == (revision >= 4), revision)
     expected = FORMER_LUNGES | ({1254} if enhanced else set())
     check(Counter(gestures) == Counter({i: 4 for i in expected}), gestures)

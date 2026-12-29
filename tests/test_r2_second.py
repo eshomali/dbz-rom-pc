@@ -222,6 +222,13 @@ class SecondEvidence(unittest.TestCase):
                 "R2 ridge 188->191 447 568 returned at ii.virus", "R2 ridge 188->192 451 752 returned at ii.gero"]
         evidence = r2_second.exploration(lines + tail)
         self.assertEqual((evidence["crossings"], evidence["denied"]), (551, 9))
+        for counts in ("143, 677", "143, 681"):
+            current = [line.replace("131, 677", counts) for line in tail]
+            self.assertEqual(r2_second.exploration(lines + current), evidence)
+        for counts in ("131, 681", "142, 681", "143, 680"):
+            incomplete = [line.replace("131, 677", counts) for line in tail]
+            with self.assertRaises(Invalid):
+                r2_second.exploration(lines + incomplete)
         for bad in (lines[:-1] + tail, lines + tail[:1], lines[1:] + [lines[1]] + tail,
                     lines[:-1] + [lines[-1].replace("40 80", "80 40", 1)] + tail,
                     lines[:56] + lines[57:] + tail, lines + [tail[0].replace("260", "261")] + tail[1:],

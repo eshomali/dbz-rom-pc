@@ -32,7 +32,7 @@ class Layers:
             if name in ("legacy-travel", "legacy-art"):
                 source = "legacy-two" if name == "legacy-travel" else "legacy-one"
                 inputs = json.loads((root / source / "pack.json").read_bytes())["inputs"]
-                revisions = (1, 2, 3) if name == "legacy-art" else (1,)
+                revisions = (1, 2, 3, 4, 5) if name == "legacy-art" else (1,)
                 require(meta["revision"] in revisions and meta["inputs"] == inputs, f"incompatible {name}")
             files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")
                            if p.name != "pack.json" and p.is_file())
@@ -226,7 +226,7 @@ def first(layers):
             re.findall(r'\((\d+), \((\d+), (\d+)\), \((\d+), (\d+)\), "([^"]+)"\)', src)):
         links[f"hop{i}"] = dict(kind="hop", room=int(room), ends=[[int(x), int(y)], [int(a), int(b)]],
                                 after=after, layer="travel/hops.rs", bidirectional=True)
-    require("hop11" in links and "hop12" not in links, "review short flights")
+    require("hop17" in links and "hop18" not in links, "review short flights")
     fruit = quests["quests"][33]["actions"][1]["args"]
     if fruit["rect"][0] > fruit["rect"][2] and fruit["to"] == links["q33.action03"]["args"]:
         links["q33.action01"] = dict(kind="inverted", room=fruit["area"], layer=layer,

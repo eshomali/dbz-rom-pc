@@ -582,6 +582,108 @@ fn notes(world: &World, lab: &lab::Lab, anchors: &Anchors) {
     assert!(matches!((imported, pages), (59, 100) | (0, 83)));
 }
 
+// A patrol can occupy a pocket behind a group of rocks. Keep the actual
+// destruction receipts and restart each walk at an earned entry point.
+// Never open a blocked tile by hand to reach a spawn.
+fn clear_patrol_paths(s: &mut Session, room: usize, anchors: &Anchors) {
+    loop {
+        let ground = Ground::flood(&s.world, room, anchors);
+        let mut broken = None;
+        'rocks: for ((x, y), _) in scenery(&s.world, room) {
+            for u in (x - 16..=x + 16).step_by(8) {
+                for v in (y - 16..=y + 24).step_by(8) {
+                    if u < 0 || v < 0 || u >= 2048 || v >= 2048 {
+                        continue;
+                    }
+                    let Some((start, _)) = ground.origin[Ground::index((u, v))] else {
+                        continue;
+                    };
+                    let mut sim = session(&s.world);
+                    entrance(&mut sim, room, start);
+                    if ground::walk(&mut sim, (u, v), 1) {
+                        press(&mut sim, input::A | input::R);
+                        if !scenery(&sim.world, room).any(|(p, _)| p == (x, y)) {
+                            for _ in 0..40 {
+                                sim.step(&[0]);
+                            }
+                            broken = Some(sim);
+                            break 'rocks;
+                        }
+                    }
+                }
+            }
+        }
+        let Some(next) = broken else { break };
+        *s = next;
+    }
+}
+
+// Try the actual encounter trigger on a fresh branch per placement. Every
+// starting point is a visited pad or a landing reached by the travel probe.
+// Approach quietly, release L, then walk into sight. Only a live actor of
+// the expected placement-specific type counts.
+pub(super) fn patrols(world: &World, anchors: &Anchors, game: i64) {
+    let era = if game == 1 { "I" } else { "II" };
+    let sites = legacy::field_opponents(&world.data);
+    let mut missing = Vec::new();
+    let mut count = 0;
+    let rooms: BTreeSet<_> = anchors.iter().map(|a| a.0).collect();
+    for room in rooms {
+        let mut s = session(world);
+        let pad = if game == 1 {
+            world.data.field.as_ref().unwrap().lab.as_ref().unwrap().pads[room]
+        } else {
+            anchors.iter().find(|t| t.0 == room).unwrap().1
+        };
+        entrance(&mut s, room, pad);
+        if matches!(room, 2 | 4 | 5 | 28) {
+            clear_patrol_paths(&mut s, room, anchors);
+        }
+        let ground = Ground::flood(&s.world, room, anchors);
+        'site: for row in sites.iter().filter(|a| a[0] == game && a[3] == room as i64) {
+            let (slot, x, y, ty) = (row[2], row[4] as i32, row[5] as i32, row[6] as i32);
+            let mut points = Vec::new();
+            for u in (x / 8 - 7).max(0)..=(x / 8 + 7).min(254) {
+                for v in (y / 8 - 7).max(0)..=(y / 8 + 7).min(255) {
+                    let at = (8 * u, 8 * v);
+                    let d = (at.0 - x).pow(2) + (at.1 - y).pow(2);
+                    if !(24 * 24..=56 * 56).contains(&d) {
+                        continue;
+                    }
+                    if let Some((start, n)) = ground.origin[Ground::index(at)] {
+                        points.push(((d - 32 * 32).abs(), n, start, at));
+                    }
+                }
+            }
+            points.sort_unstable();
+            // A disabled slot has no eligible approach in this story state.
+            for (_, _, start, at) in points {
+                let mut sim = session(&s.world);
+                entrance(&mut sim, room, start);
+                if !ground::walk(&mut sim, at, 1) {
+                    continue;
+                }
+                for key in [input::RIGHT, input::DOWN, input::LEFT, input::UP] {
+                    let mut branch = session(&sim.world);
+                    branch.step(&[key]);
+                    if branch.world.ents.iter().any(|e| {
+                        !e.removed && matches!(&e.body, wf_core::world::Body::Enemy(p) if p.ty == ty)
+                    }) {
+                        eprintln!("R5 encounter{era} {} {slot} {ty} {start:?} {at:?} {key}", row[1]);
+                        count += 1;
+                        continue 'site;
+                    }
+                }
+            }
+            missing.push((row[1], slot));
+        }
+    }
+    eprintln!("R5 Legacy {era} live encounters {count}, missing {missing:?}");
+    if game == 1 {
+        assert_eq!(count, 200, "{missing:?}");
+    }
+}
+
 pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
     let mut seen = BTreeSet::new();
     let mut todo = VecDeque::new();
@@ -618,7 +720,7 @@ pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
         }
     }
     assert_eq!(obstacles, 112);
-    assert_eq!(missing.len(), 131);
+    assert_eq!(missing.len(), 143);
     while let Some((room, start)) = todo.pop_front() {
         if !seen.insert((room, start)) {
             continue;
@@ -686,8 +788,11 @@ pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
             todo.push_back((m.destination, m.arrival));
         }
     }
-    eprintln!("R2 Legacy I: 42 pads, {crossings}/131 walked, missing {missing:?}");
+    eprintln!("R2 Legacy I: 42 pads, {crossings}/143 walked, missing {missing:?}");
     assert!(missing.is_empty());
+    if std::env::var_os("WF_R5_FIELD_AUDIT").is_some() && world.data.sprite(1277).is_some() {
+        patrols(world, &seen, 1);
+    }
     effects(world, lab);
     terrain_rows(world, lab, &seen);
     notes(world, lab, &seen);

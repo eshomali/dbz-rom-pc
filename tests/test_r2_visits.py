@@ -19,6 +19,28 @@ def home():
 
 
 class FirstVisitTests(unittest.TestCase):
+    def test_south_island_records_the_fight_between_entry_and_crossing(self):
+        pad, arena, north = map(visits.room, [179, 186, 187])
+        path = dict(row=3, pad=pad, start=[168, 336], path=[179, 180, 181, 186, 187],
+                    actions=[], **{"return": [168, 336]})
+        start, room = path["start"], pad
+        for dest, target, end in [(180, [212, 140], [4, 139]), (181, [212, 280], [4, 279]),
+                                  (186, [212, 140], [4, 139]), (186, [192, 104], [192, 72]),
+                                  (187, [200, 4], [304, 376])]:
+            if room == arena and dest == 186:
+                path["actions"].append(dict(room=arena, start=start, end=[328, 166], patrol=186,
+                                            leader=4, xp=210, defeats=7))
+                start = [328, 166]
+            path["actions"].append(dict(room=room, start=start, feet=target, at=target, leader=4,
+                                        hint="Cross", to=visits.room(dest), end=end, locked=False))
+            room, start = visits.room(dest), end
+        self.assertEqual(visits.follow(path, len(path["actions"])), north)
+        for edit in (dict(xp=180), dict(defeats=6), dict(leader=1), dict(end=[192, 72])):
+            trial = copy.deepcopy(path)
+            trial["actions"][3].update(edit)
+            with self.assertRaises(Invalid):
+                visits.follow(trial, len(trial["actions"]))
+
     def test_door_table_names_actual_leader_and_shared_openings(self):
         denial = home()
         self.assertIn("Goku 32 refused", visits.display(denial))

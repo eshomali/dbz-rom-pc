@@ -1,7 +1,7 @@
 //! Short, deliberate flights between otherwise separate parts of a field.
 //! The endpoints are authored for this campaign, in top-left foot pixels.
 //! Flood the 16x8 walk footprint with the seven quest openings applied,
-//! keeping components containing an arrival, objective, obstacle or exit. Each pair
+//! keeping components containing an arrival, objective, patrol, obstacle or exit. Each pair
 //! crosses one gap, fits the original flight grid over its entire segment
 //! and lands on ground with a walkable step even before collision edits.
 //! These crossings don't change the walking mask or complete objectives.
@@ -27,6 +27,14 @@ const CROSSINGS: &[(usize, Point, Point, &str)] = &[
     (28, (456, 224), (456, 168), "i.plant.three"),
     (28, (856, 360), (856, 304), "i.plant.three"),
     (28, (824, 528), (824, 472), "i.plant.three"),
+    // The refuge and the ship road have six more isolated patrol ledges.
+    // Each launch stays on its side of the story gate.
+    (31, (200, 136), (104, 136), "i.restore"),
+    (31, (864, 416), (864, 456), "i.restore"),
+    (31, (672, 240), (672, 408), "i.restore"),
+    (31, (448, 288), (448, 344), "i.restore"),
+    (31, (296, 296), (296, 328), "i.restore"),
+    (34, (504, 104), (504, 24), "i.refuge"),
 ];
 
 pub(super) fn append(exits: &mut Vec<Exit>) {
@@ -53,7 +61,7 @@ mod tests {
     fn crossings_are_reversible_and_open_before_their_objectives() {
         let mut exits = vec![];
         append(&mut exits);
-        assert_eq!(exits.len(), 24);
+        assert_eq!(exits.len(), 36);
         for edge in &exits {
             let [x, y, right, bottom] = edge.rect;
             let launch = ((x + right) / 2 - 8, (y + bottom) / 2 - 4);
@@ -73,6 +81,7 @@ mod tests {
                 12 => "i.spirit.east",
                 28 => "i.relic.west",
                 31 => "i.refuge",
+                34 => "i.ship.road",
                 38 => "i.ship.road",
                 _ => unreachable!(),
             };
