@@ -689,6 +689,50 @@ fn it_ring(w: &World, id: u32, group: u32, t: i32, x: i32, y: i32, out: &mut Ren
     }
 }
 
+/// Script 0xDA sets the label by trigger index. The trigger list changes with story progress.
+fn destination_banner(
+    triggers: &[crate::field::TriggerRt],
+    labels: &[i32],
+    selected: i32,
+    text: &crate::menu::text::TextData,
+) -> Option<wf_view::BannerView> {
+    let i = usize::try_from(selected).ok()?;
+    let centre = triggers.get(i)?.destination_centre();
+    let id = usize::try_from(*labels.get(i)?).ok()?;
+    Some(wf_view::BannerView {
+        text: String::from_utf16_lossy(text.s(id)),
+        destination: Some(centre),
+        ..Default::default()
+    })
+}
+
+#[test]
+fn destination_banner_tracks_the_active_trigger_and_script_label() {
+    use crate::field::TriggerRt;
+    use crate::fieldcontent::{Activation, ObjRef};
+    use crate::geom::Rect;
+    use crate::menu::text::{units, TextData};
+    let trigger = |n, x| TriggerRt {
+        obj: ObjRef::List(0, n),
+        rect: Rect::new(x, 20, x + 11, 29),
+        act: Activation::Touch,
+        last: 0,
+        forced: false,
+        resume: 0,
+    };
+    let trigs = [trigger(0, 30), trigger(3, 80)];
+    let mut text = TextData::default();
+    text.strings = vec![vec![], units("East"), units("West")];
+    let banner = |i| destination_banner(&trigs, &[2, 1], i, &text);
+    let a = banner(0).unwrap();
+    assert_eq!((a.text.as_str(), a.destination), ("West", Some((43, 28))));
+    let b = banner(1).unwrap();
+    assert_eq!((b.text.as_str(), b.destination), ("East", Some((93, 28))));
+    assert!(banner(-1).is_none());
+    assert!(banner(2).is_none());
+    assert!(destination_banner(&trigs, &[2], 1, &text).is_none());
+}
+
 /// fill `out` from the world (read-only)
 pub fn render_view(w: &World, out: &mut RenderView) {
     render_view_with(w, None, out)
@@ -1023,7 +1067,16 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
                 text: text.clone(),
                 t: *t,
                 guided: guided.map(|h| wf_view::BannerFocus { hero: h.hero, target: h.at }),
+                destination: None,
             });
+        }
+    }
+    // Unlike an entry banner, the travel label stays up until leaving the menu.
+    if let (Some((_, labels)), Some(field), Some(menu)) =
+        (&w.scene.dest_label, &w.field, &w.data.menu)
+    {
+        if !crate::vram::owner_suspended(w, crate::vram::Owner::Dest) {
+            out.banner = destination_banner(&field.triggers, labels, w.scene.dest_sel, &menu.text);
         }
     }
     // the draw order: the world-list objects by (layer, depth) - the actors and the field's props (each prop its own

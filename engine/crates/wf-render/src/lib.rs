@@ -659,6 +659,11 @@ impl Renderer {
                 }
             }
             if let Some(bv) = &view.banner {
+                if let Some((x, y)) = bv.destination {
+                    let side = banner::CURSOR;
+                    let r = (side / 2) as i32;
+                    screen.push((0, x - vx - r, y - vy - r, side, side, banner::destination_cursor()));
+                }
                 if self.banner.is_none() {
                     self.banner = Some(banner::Banner::load(packs));
                 }

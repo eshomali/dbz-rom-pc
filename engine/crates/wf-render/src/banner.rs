@@ -15,6 +15,42 @@ pub const PRIORITY: u8 = 0;
 /// Visible frames (timer 240, decremented before every draw, removed at 0).
 pub const FRAMES: u32 = 239;
 
+/// Native travel selector. Outlined corner brackets keep the map art visible
+/// and stand out against both starfields and bright planets.
+pub(super) const CURSOR: usize = 45;
+
+pub(super) fn destination_cursor() -> Vec<u32> {
+    let mut px = vec![0; CURSOR * CURSOR];
+    for (inset, colour) in [(0, 0xff151126), (1, 0xffffdf38)] {
+        for y in inset..4 - inset {
+            for x in inset..11 - inset {
+                for (u, v) in [(x, y), (y, x)] {
+                    for col in [u, CURSOR - 1 - u] {
+                        for row in [v, CURSOR - 1 - v] {
+                            px[row * CURSOR + col] = colour;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    px
+}
+
+#[test]
+fn destination_cursor_leaves_the_selected_art_visible() {
+    let px = destination_cursor();
+    assert_eq!(px.len(), CURSOR * CURSOR);
+    assert_eq!(px[px.len() / 2], 0);
+    for row in [1, CURSOR - 2] {
+        for col in [1, CURSOR - 2] {
+            assert_eq!(px[row * CURSOR + col], 0xffffdf38);
+        }
+    }
+    assert_ne!(px[0], 0);
+    assert_ne!(px[0], px[CURSOR + 1]);
+}
+
 /// Keep the stock anchor outside guided fields. Inside them, use the same
 /// HUD, objective and travel-hint lanes as wf-app's Legacy overlay.
 pub(super) fn position(b: &wf_view::BannerView, y: i32, x: i32, h: i32, vx: i32, vy: i32) -> Option<i32> {

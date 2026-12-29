@@ -83,7 +83,7 @@ pub struct RenderView {
     pub fade_black: u8,
     /// The dialogue box, if one is open (drawn above everything, like the game's priority-0 OBJs).
     pub dialog: Option<DialogView>,
-    /// The area-name banner shown on area entry (`ui/banner.json`), if one is up.
+    /// The area-name banner shown on area entry or the travel menu's destination.
     pub banner: Option<BannerView>,
     /// The game's palette fade (`0x08007074`: palette RAM = `(c * (256 - level) + target * level) >> 11` from the
     /// original RGB888 colours), used by area transitions (brightness 256 -> 0 by 8 per frame) and screen fades.
@@ -306,6 +306,8 @@ pub struct BannerView {
     pub t: u32,
     /// Guided campaign only. Keep the strip clear of both actors and the objective.
     pub guided: Option<BannerFocus>,
+    /// Travel menu only. Centre of the selected trigger in map pixels.
+    pub destination: Option<(i32, i32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

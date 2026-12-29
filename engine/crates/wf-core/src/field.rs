@@ -2794,6 +2794,14 @@ pub fn trigger_check(w: &mut World) {
     }
 }
 
+impl TriggerRt {
+    /// The travel menu and its cursor must use the same point on the map.
+    pub(crate) fn destination_centre(&self) -> (i32, i32) {
+        let r = self.rect;
+        ((r.x0 + r.x1 + 15) >> 1, (r.y0 + r.y1 + 7) >> 1)
+    }
+}
+
 /// the travel menu (`show_destination_label` 0xD9: label entity vt 0x0804BAF4, update 0x0803669E): the selection is
 /// one of the area's triggers. Pressed LEFT / RIGHT / UP / DOWN (checked in that order) move it (0x0803656C) to the
 /// trigger whose centre ((x0 + x1 + 15) >> 1, (y0 + y1 + 7) >> 1) lies in that direction: along >= |across|, the
@@ -2802,7 +2810,6 @@ pub fn dest_menu(w: &mut World) {
     let pressed = w.input[0].pressed;
     let Some(f) = w.field.as_ref() else { return };
     let trigs: Vec<TriggerRt> = f.triggers.clone();
-    let centre = |r: &Rect| ((r.x0 + r.x1 + 15) >> 1, (r.y0 + r.y1 + 7) >> 1);
     // (key, direction vector 0x0807268C)
     for (key, (dx, dy)) in [
         (crate::input::LEFT, (-1, 0)),
@@ -2817,13 +2824,13 @@ pub fn dest_menu(w: &mut World) {
         let Some(c) = trigs.get(cur as usize) else {
             continue;
         };
-        let (cx, cy) = centre(&c.rect);
+        let (cx, cy) = c.destination_centre();
         let mut best = i64::from(i32::MAX);
         for (k, t) in trigs.iter().enumerate() {
             if k as i32 == cur {
                 continue;
             }
-            let (tx, ty) = centre(&t.rect);
+            let (tx, ty) = t.destination_centre();
             let (ex, ey) = ((tx - cx) as i64, (ty - cy) as i64);
             let along = ex * dx + ey * dy;
             let across = (ex * dy + ey * dx).abs();
