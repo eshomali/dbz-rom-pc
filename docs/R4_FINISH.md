@@ -6,18 +6,17 @@
 
 | Evidence for the 78 | Count | How it was checked |
 | --- | ---: | --- |
-| Story | 49 | Replayed normal saves with alternate controller sequences, including the postgame |
+| Story | 51 | Includes [Gogeta's two flight actions](R4_MUSEUM.md) after collecting and donating every exhibit |
 | Launcher Battle | 12 | Native fights with the launcher's actual roster, gauges and rules |
 | Command-line Battle | 4 | Native fights using the command-line settings |
 | Balanced Dojo | 2 | Local two-player match using stock fighters and match rules |
-| Story with test inventory | 2 | Actual donations, lesson, dance and flight after supplying the missing exhibits in an isolated copy of a save |
 | No Story trigger | 9 | Encounter replays plus script, character and AI checks |
 | **Total** | **78** | **69 visible, nine campaign exclusions** |
 
 The review gives priority to a Story observation if another mode showed the same move. The [first cast checks](R4_CAST_A.md), [later cast checks](R4_CAST_B.md) and [roster routes](R4_ROSTER_FINISH.md) document individual runs before combining evidence. Examples include the Lich collapsing and recovering, the two shield changes, and both powered Gotenks forms at the ledge. One [level-up route](../tests/r4_fusion_level.py) skips the last training rotation so the level changes during the Janemba fight while fusion is still active.
 
 * The [Dojo test](../engine/crates/wf-native/src/replay_test/dojo.rs) uses the two local controller streams on the same simulation as a link match. Player one picked Uub. His dash and ki blast changed 270 and 306 pixels at ticks 147 and 158. A win at tick 1,842 ran through the round ending without selecting victory. Uub's guard also appeared as an AI opponent in a separate Battle. No network service was involved.
-* Gogeta's takeoff and banking on sheet 93, actions 15 and 17, require a separate qualification. The [test helper](../engine/crates/wf-native/src/third_test/exhibits.rs) filled missing entries in the 40-item collection on a copy of an earned postgame save. It checked the save round trip and left locations, flags and lessons alone. The player visited both curators, donated the items, learned the skill, completed the dance and flew. This verifies the animations in play. Collecting all 40 exhibits from scratch remains unverified.
+* Gogeta's takeoff and banking on sheet 93, actions 15 and 17, now have earned Story evidence. The [museum replay](R4_MUSEUM.md) starts with zero exhibits, earns and donates 40 and saves in West City. Both Goku and Vegeta completed the dance and flew after separate reloads. This supersedes the original inventory test.
 
 ## Nine campaign exclusions
 
@@ -48,17 +47,17 @@ No replacement art was needed for these four slots. Adding an idle sprite to the
 * **Dabura could stall in a Forest battle.** The scripted destination lay in blocked terrain. The [movement fix](../engine/crates/wf-core/src/nodes.rs) switches to a reachable corner for an invalid target in the affected battle mode. With identical inputs he now advances from state 123 to 124 at tick 1,319. The old run stayed stuck for more than 7,000 ticks. The Demon World comparison retained the same transitions and outcome. Field scripting and the launcher's arena rules stay unchanged.
 * **A powered knockout can outlast the form record.** Trunks reverted at zero health while his powered sheet still drew the reaction. A check based only on the form number had also excluded six valid knockdowns. All six appeared on sheets 109, 110, 115, 273, 274 and 276, raw 18. The corrected check joins the same actor across the HP drop and requires a visible draw on that exact tick. The first frames changed 237 to 322 pixels. These six are outside the 78.
 
-The [historical review](R4_MOTIONS.md) started with 1,052 gaps. The current totals are **432 visible** (357 earlier, 69 above, six corrected), **286** on 44 sheets with no campaign assignment, **330** with no matching campaign action (321 earlier and nine above), and **four** transparent slots. The 432 include the two inventory-assisted flights. The earlier static classifications were retained except for the corrected knockdowns.
+The [historical review](R4_MOTIONS.md) started with 1,052 gaps. The current totals are **432 visible** (357 earlier, 69 above, six corrected), **286** on 44 sheets with no campaign assignment, **330** with no matching campaign action (321 earlier and nine above), and **four** transparent slots. The two flights now count as Story observations within the same 432. The earlier static classifications were retained except for the corrected knockdowns.
 
 ## Local verification
 
-The final batch covers 73 controller plans and 71 alternate branches, totaling 2,226,898 simulation ticks per pass. The Windows observers compared controller results, selected actions and captured frames across two plays and a further confirmation. A visible sample must match the selected action, facing, cel and reflection. Removing only that sprite must change pixels in the 240 by 160 image. The game continues from controller input with no change to its simulation.
+The original batch covers 73 controller plans and 71 alternate branches, totaling 2,226,898 simulation ticks per pass. The Windows observers compared controller results, selected actions and captured frames across two plays and a further confirmation. A visible sample must match the selected action, facing, cel and reflection. Removing only that sprite must change pixels in the 240 by 160 image. The game continues from controller input with no change to its simulation.
 
 Four Forest fights were also repeated in the Crater to clear the foliage. Five glide captures now include a later frame with the entire fighter on screen. The [additional checks](../tests/r4_retakes.py) retain the first frame for comparison and use the same earned saves and controller prefixes for the glides.
 
-Open `checks/r4finish/review/index.html` for the 82 requested entries, `corrections.html` for the six additional knockdowns or `all.html` for all 1,052 rows. Search by character or sheet, filter by result and open the frame links. All captures, input saves, reports and binaries stay private.
+Open `checks/museumR4/rechecked/review/index.html` for the 82 requested entries or `all.html` in that directory for all 1,052 rows. See `checks/r4finish/review/corrections.html` for the six additional knockdowns. Search by character or sheet, filter by result and open the frame links. All captures, input saves, reports and binaries stay private.
 
-Run the following from the repository root with the archived local evidence. The [audit](../tools/audit/r4_finish.py) checks the baseline digest and fails for missing actions, changed witnesses or unresolved classifications. The executable paths refer to the local test builds used for these captures.
+To reproduce the original batch, run the following from the repository root with the archived local evidence. Then run the [museum verification](R4_MUSEUM.md#local-verification) to update the two flight results in a separate directory. The [audit](../tools/audit/r4_finish.py) checks the baseline digest and fails for missing actions, changed witnesses or unresolved classifications. The executable paths refer to the local test builds used for these captures.
 
 ~~~powershell
 python -B -m tools.audit.r4_finish --exe checks/r4next/actions9.exe --dojo-exe checks/r4next/dojo3.exe

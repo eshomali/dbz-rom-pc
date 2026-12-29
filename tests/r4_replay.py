@@ -7,7 +7,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
+if __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 from campaign import ROOT, check
 from replay_trace import commands, test_binary
 
@@ -27,7 +30,7 @@ def private(path):
     return path
 
 
-def capture(binary, output, controls, slot=None, expected=None, content=None, compare=None):
+def capture(binary, output, controls, slot=None, expected=None, content=None, compare=None, *, museum=False):
     output = private(output)
     output.mkdir(parents=True)
     if slot:
@@ -40,6 +43,11 @@ def capture(binary, output, controls, slot=None, expected=None, content=None, co
         check(frames == expected["frames"] and digest(script) == expected["buttons"]
               and digest(output / "start.sav") == expected["start"], "Unexpected route inputs")
     env = dict(os.environ, WF_REPLAY_DIR=str(output), WF_R4_PIXELS="1", WF_R4_SCRIPTS="routes")
+    # Final runs always log every frame. Never inherit exploratory bookmarks.
+    env.pop("WF_MUSEUM_PILOT", None)
+    env.pop("WF_MUSEUM", None)
+    if museum:
+        env["WF_MUSEUM"] = "1"
     env.pop("WF_CLASSIC", None)
     env.pop("WF_LEGACY_TEST_CONTENT", None)
     if content:
