@@ -42,6 +42,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R3** — [Follow the story changes and verification](docs/R3.md). Before Raditz, open Flight with **Backspace** and choose **Meet**. Hold **A** and tap **Backspace** to use Solar Flare once learned. [Install the optional conversations](docs/R3_I.md#import-and-check) to read with **A** at supported Legacy I prompts. Use the arrow keys at a group hand-in to deliver one item at a time. Legacy II now has 84 Journal outings, including 32 memories. Completing Roshi’s lessons unlocks charged attacks during II.
 
+**R4** — [Review the character and combat changes](docs/R4.md). Reimport the optional artwork to get the training mentor, corrected portraits and directional cues. Existing saves and revision 1 artwork still load. [Inspect the local inventory](docs/R4_INVENTORY.md) or play the [private gameplay clips](docs/R4.md#private-playback). Full visual approval is still open.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

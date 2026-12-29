@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Trilogy · Combat review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(12px,3vw,36px);max-width:1050px;background:#10181c;color:#f6f7f2;font:16px/1.5 system-ui;color-scheme:dark}
+h1{line-height:1.15;font-size:clamp(24px,3vw,34px);margin:4px 0 12px}
+small,output{font:600 13px/1.5 ui-monospace,monospace;color:#8bd4c3}
+header,.controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+button,select{font:inherit;border-radius:6px;border:1px solid #496171;padding:8px 12px;background:#1e303a;cursor:pointer;max-width:100%}
+button:hover,button:focus-visible,select:focus-visible{border-color:#8bd4c3}
+#stage{background:#0b1012;display:grid;place-items:center;min-height:325px;border-block:1px solid #344853;margin:14px 0}
+video,img{display:block;max-width:100%;height:auto;image-rendering:pixelated}
+p{color:#c1ccd0;margin:10px 0}
+#watch{color:#f1c47e}
+input{width:100%;accent-color:#8bd4c3}
+img{margin:16px auto}
+#play{background:#8bd4c3;color:#081918;font-weight:bold;min-width:92px}
+@media(max-width:540px){#stage{min-height:230px}button,select{padding:6px}}
+</style>
+<header><div><small>TRILOGY / R4 / PRIVATE CAPTURES</small><h1>Combat review</h1></div>
+<select id="encounter" aria-label="Encounter"></select></header>
+<p id="watch"></p>
+<div id="stage"><video muted playsinline preload="auto" id="clip" aria-label="Selected gameplay clip"></video></div>
+<div class="controls"><button id="play">Play</button>
+<button id="prev">Previous frame</button><button id="next">Next frame</button>
+<select id="scale" aria-label="Scale"><option value="1">1×</option><option value="2" selected>2×</option></select>
+<select id="rate" aria-label="Playback speed"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>Full speed</option></select>
+<output id="counter"></output></div>
+<input type="range" min="0" value="0" id="position" aria-label="Captured frame">
+<p>Native Windows gameplay from recorded inputs. Each silent clip shows every third game frame. The strip below samples eight moments from the same encounter.</p>
+<img id="strip" width="960" height="320" alt="Eight moments from the selected encounter">
+<script>
+const shots=[
+ ['raditz','I · Raditz','Watch the windup, the step into range and the impact flash.'],
+ ['bubbles','I · Bubbles','Follow the small target as it turns and reaches toward the player.'],
+ ['mallet','I · Gregory','Compare the gap between the mallet and the halo while turning and swinging.'],
+ ['mentor','II · Training','Check the young fighter and the mentor’s sleeve and striking arm before and after the fade.'],
+ ['landing','II · Mecha Frieza','Follow the jacket silhouette and the direction of each hit.'],
+ ['convoy','II · Convoy','Check which way the robot faces and where the shot begins.'],
+ ['nest','II · Nest rescue','Compare the larger body with the ledge, the ground shadow and the impact flashes.']
+]
+const el=id=>document.getElementById(id), v=el('clip'), pos=el('position')
+for(const [id,name] of shots)el('encounter').add(new Option(name,id))
+function update(){
+ if(!Number.isFinite(v.duration))return
+ const end=Math.max(0,Math.round(v.duration*20)-1)
+ pos.max=end
+ pos.value=Math.min(end,Math.floor(v.currentTime*20+.001))
+ el('counter').textContent=(Number(pos.value)+1)+' / '+(end+1)
+}
+function openClip(){
+ const [id,,note]=shots[el('encounter').selectedIndex]
+ v.pause()
+ el('watch').textContent=note
+ el('strip').src=id+'.png'
+ v.src=id+'-'+el('scale').value+'x.mp4'
+ v.playbackRate=Number(el('rate').value)
+}
+function jump(index){v.pause();v.currentTime=Math.min(Number(pos.max),Math.max(0,index))/20;update()}
+v.onloadedmetadata=v.ontimeupdate=v.onseeked=update
+v.onplay=()=>{el('play').textContent='Pause'}
+v.onpause=()=>{el('play').textContent='Play'}
+v.onerror=()=>{el('watch').textContent='This browser cannot play the clip. Open the local MP4 file in a video player.'}
+el('play').onclick=v.onclick=()=>v.paused?v.play():v.pause()
+el('next').onclick=()=>jump(Number(pos.value)+1)
+el('prev').onclick=()=>jump(Number(pos.value)-1)
+pos.oninput=()=>jump(Number(pos.value))
+el('encounter').onchange=openClip
+el('scale').onchange=()=>{const t=v.currentTime;openClip();v.currentTime=t}
+el('rate').onchange=()=>{v.playbackRate=Number(el('rate').value)}
+openClip()
+</script>
+</html>

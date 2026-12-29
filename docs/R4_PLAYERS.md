@@ -30,7 +30,7 @@ The [importer](../engine/crates/wf-cli/src/bin/legacy_art/portraits.rs) reads ea
 
 The two armor pairs have identical source graphics. The test requires those exact two pairs and eleven distinct pixel sets. Both sets of form records remain available. The other portraits are 56 for the mallet drill and 91 for compatibility with prior imports. Status retains Goku's identity while Ginyu's body is visible. Kid Trunks keeps his own later-era artwork.
 
-With an older 8B pack, the status screen uses the matching figure if a new portrait is unavailable. Without campaign art, the field, status, party figures and save list can use the basic Legacy II actors 753 and 828. Their idle poses match sheets 900 and 912 respectively in all four directions. They lack the outfit and transformation changes. The I-only installation does not contain either actor. If no corresponding figure exists, Status omits the portrait rather than substituting a different character.
+With an older 8B pack, the status screen uses the matching figure if a new portrait is unavailable. Without campaign art, the field, status, party figures and save list can use the basic Legacy II actors 753 and 828. Their idle poses match sheets 900 and 912 respectively in all four directions. They lack the outfit and transformation changes. The I-only installation does not contain either actor. If the figure is missing, Status leaves the portrait empty.
 
 ## Stance and attachments
 

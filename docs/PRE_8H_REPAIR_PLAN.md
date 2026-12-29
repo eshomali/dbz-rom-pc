@@ -81,6 +81,8 @@ Trace 291 known event lists, 1,811 steps, eight candidates and 121 additional re
 
 ### R4 · Finish sprites, animation and visual consistency
 
+[R4 implementation and results](R4.md) cover revision 2, the previous pack and the fallback. The [private inventory](R4_INVENTORY.md) separates route observations, staged poses and human review. The original scope below refers to revision 1. Full visual approval remains open.
+
 The [art pack](PHASE_8B.md) has 71 sheets and ten portraits. The 2,304 directional tracks and 8,284 steps passed structural checks. That leaves a visual and animation review. **New sprite frames are planned wherever an approved local pose cannot convey the action.** Keep source sheets, working files and new character art in the private art workspace. Publish converter logic, asset contracts and synthetic checks only.
 
 1. **Build a shot list.** Inventory all 109 I and 154 II source sprite references, the six II fighter records and 22 forms, and 297 III sheets and 54 forms. Cross-reference actual drawing in the field, encounters, cutscenes, portraits, menus and saves. Include every NPC and costume encountered during R2 and R3. Resolve dynamic guest form 45 separately from Hercule’s form 47. Record missing, borrowed, shared and approved frames. Test the installed pack and the fallback separately.
