@@ -138,6 +138,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
     let cameos = data.sprite(1000).is_some();
     let icon = |goal: &Step| if artwork { art::icon(goal, mentor, cameos) } else { goal.icon };
     combat::install(data)?;
+    roaming::install(data, pack, extended)?;
     let mut placements = vec![];
     for (i, base_goal) in steps.iter().enumerate() {
         for stage in 0..combat::stages(base_goal.id) {

@@ -30,14 +30,17 @@ def test_binary():
 
 
 class Trace:
-    def __init__(self, directory, start=None, binary=None):
+    def __init__(self, directory, start=None, binary=None, *, new_campaign=False):
         check(directory.resolve().is_relative_to((ROOT / "checks").resolve()), "Use a private checks folder")
         self.directory = directory
         directory.mkdir(parents=True)
         env = {k: v for k, v in os.environ.items()
                if k not in ("WF_CLASSIC", "WF_ROM", "WF_WINDOW")}
         env["WF_REPLAY_DIR"] = str(directory.resolve())
-        if start:
+        if new_campaign:
+            check(not start, "A new campaign cannot also load a save")
+            env["WF_R4_PIXELS"] = "1"
+        elif start:
             shutil.copyfile(start, directory / "start.sav")
         else:
             env["WF_CLASSIC"] = "1"

@@ -10,15 +10,16 @@ use std::hash::{Hash, Hasher};
 pub struct Contact {
     health: i32,
     read: u16,
+    pub(in crate::legacy) encountered: bool,
 }
 // Postcard signed varints retain exactly the old i32 encoding when
 // only health is present. The upper bits track this map's consumed calls.
 impl From<Contact> for i64 {
     fn from(c: Contact) -> Self {
-        if c.read == 0 {
+        if c.read == 0 && !c.encountered {
             return c.health as i64;
         }
-        ((c.read as i64) << 32) | c.health as u32 as i64
+        (i64::from(c.encountered) << 48) | ((c.read as i64) << 32) | c.health as u32 as i64
     }
 }
 impl From<i64> for Contact {
@@ -26,12 +27,13 @@ impl From<i64> for Contact {
         Self {
             health: n as i32,
             read: if n < 0 { 0 } else { (n >> 32) as u16 },
+            encountered: n >= 0 && n & (1 << 48) != 0,
         }
     }
 }
 impl Contact {
     pub fn clear(&self) -> bool {
-        self.health == 0 && self.read == 0
+        self.health == 0 && self.read == 0 && !self.encountered
     }
 }
 // Ordinary worlds have no Legacy I contacts. Preserve their replay hashes.
@@ -41,6 +43,9 @@ impl Hash for Contact {
             self.health.hash(state);
             if self.read != 0 {
                 self.read.hash(state);
+            }
+            if self.encountered {
+                self.encountered.hash(state);
             }
         }
     }
@@ -612,13 +617,15 @@ mod tests {
                 old,
                 Contact {
                     health: hp,
-                    read: 0
+                    read: 0,
+                    encountered: false,
                 }
             );
             assert_eq!(postcard::to_allocvec(&old).unwrap(), bytes);
             let new = Contact {
                 health: hp,
                 read: 0x1ff,
+                encountered: false,
             };
             assert_eq!(
                 postcard::from_bytes::<Contact>(&postcard::to_allocvec(&new).unwrap()).unwrap(),

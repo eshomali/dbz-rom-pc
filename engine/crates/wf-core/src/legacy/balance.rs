@@ -102,8 +102,12 @@ pub(crate) fn training_xp(w: &super::World, ty: i32, base: i64) -> i64 {
     }
 }
 
+pub fn upcoming(s: &Story, key: &str) -> Option<Training> {
+    training(super::chase::training_key(s, key))
+}
+
 pub(super) fn grant(s: &mut Story, key: &str, data: &GameData, rng: &mut Rng) {
-    let Some(award) = training(key) else { return };
+    let Some(award) = upcoming(s, key) else { return };
     for id in [Goku, Gohan, Vegeta, FutureTrunks, Piccolo] {
         let gain = match award {
             Training::Team(gain) => gain,

@@ -7,6 +7,7 @@ use super::{
 use crate::campaign::Fighter::{self, *};
 
 mod tactics;
+pub mod island;
 pub(crate) use tactics::action_pose;
 
 const NEXT: i32 = 10102;
@@ -166,6 +167,9 @@ pub(super) fn advance(w: &mut World) -> bool {
     }
     let Some(i) = current(&w.story) else { return false };
     let goal = all_steps().nth(i).unwrap();
+    if goal.id == "ii.seventeen" && phase(&w.story) == 0 && island::crossing(w) {
+        return true;
+    }
     let n = extra(goal.id, phase(&w.story) + 1).unwrap();
     let lab = w.data.field.as_ref().unwrap().lab.as_ref().unwrap();
     let point = lab.legacy.as_ref().unwrap().rounds[n].landing;

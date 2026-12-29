@@ -37,7 +37,8 @@ pub(super) fn convert(one: &[u8], two: &[u8], base: &Path) -> Result<()> {
         .chunks_exact(3)
         .map(|p| [p[0], p[1], p[2]])
         .collect();
-    for &actor in II {
+    // No. 16 appears only as a witness during the crossing in ALFE 297.
+    for actor in II.iter().copied().chain([8]) {
         let meta = ptr(two, 0x3b4e74 + actor * 4);
         export(
             base,
@@ -344,6 +345,8 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
         ("charge", 24, false, &[8, 8]),
         ("release", 25, false, &[4; 4]),
     ];
+    let cameo = number == 1208;
+    let tracks = if cameo { &tracks[..2] } else { &tracks[..] };
     const CELL: usize = 72; // a 64 px OBJ and up to four pixels of motion on each side
     let width = CELL * 4;
     let height = tracks.iter().map(|t| t.3.len()).sum::<usize>() * CELL;
@@ -355,10 +358,15 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
         idle.push(source.read(dir, 0, 0)?);
     }
     let mut row = 0;
-    for (key, raw, looped, times) in tracks {
+    for &(key, raw, looped, times) in tracks {
         let mut directions = json!({});
         for (dir, name) in DIRS.iter().copied().enumerate() {
-            let poses = source.sequence(dir, key, &idle[dir])?;
+            let poses = if cameo {
+                // Preserve the original ALFE row even where idle frames coincide.
+                (0..times.len()).map(|i| source.read(dir, raw - 1, i)).collect::<Result<Vec<_>>>()?
+            } else {
+                source.sequence(dir, key, &idle[dir])?
+            };
             if poses.len() != times.len() {
                 return Err(format!("Invalid {key} step count for {number}"));
             }
@@ -395,14 +403,20 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
         encode_png_indexed(width as u32, height as u32, &pixels, palette, true),
     )
     .map_err(|e| e.to_string())?;
+    let mut origin = json!({
+        "game":if source.second {"ALFE"}else{"ALGE"},"actor":source.actor,"footprint":source.footprint
+    });
+    if cameo {
+        origin["role"] = json!("cameo");
+    }
     put(
         &dir,
         "sprite.json",
         &json!({
-            "id":id,"sprite_index":number,"category":"enemy","sheet":"sheet.png",
-            "source":{"game":if source.second {"ALFE"}else{"ALGE"},"actor":source.actor,"footprint":source.footprint},
+            "id":id,"sprite_index":number,"category":if cameo {"npc"}else{"enemy"},"sheet":"sheet.png",
+            "source":origin,
             "frames":frames,"animations":animations,"footprint":[16,8],"shadow":"shadow_10x4",
-            "body_box":source.body()?,"header":{"nanims":26,"flags3":4,"shadow":[16,8,10,4]}
+            "body_box":source.body()?,"header":{"nanims":if cameo {3}else{26},"flags3":4,"shadow":[16,8,10,4]}
         }),
     )
 }

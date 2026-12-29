@@ -55,7 +55,7 @@ pub(super) fn journal_lock(s: &Story, id: u16) -> Option<&'static str> {
         .then_some(reason)
 }
 
-const PASSAGES: usize = NAMES.len() + second::AREAS.len();
+pub(super) const PASSAGES: usize = NAMES.len() + second::AREAS.len();
 pub fn passage(room: usize) -> bool {
     room >= PASSAGES
 }
@@ -199,10 +199,12 @@ pub(super) fn install(
     network.terrain = first::terrain::read(pack)?;
     hops::append(&mut exits);
     let routes = passages::routes(pack)?;
-    for id in routes.rooms() {
+    // 297 is an event-only crossing. No door, travel list entry or save pad.
+    let crossing = field.maps.contains_key("l2_297").then_some(297);
+    for id in routes.rooms().filter(|&id| id != 297).chain(crossing) {
         let map = format!("l2_{id:03}");
         let key = format!("ii.passage.{id:03}");
-        let title = passages::title(id);
+        let title = if id == 297 { "Island pursuit".to_owned() } else { passages::title(id) };
         let area = (PASSAGES + id + 1) as i32;
         let name_id = strings.len() as i64;
         strings.push(title.encode_utf16().collect());

@@ -292,7 +292,7 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
                 text(fb, x + 7, note + 4, "S+X  Finish here and walk", ICE);
                 note += if y == 26 { 16 } else { -16 };
             }
-            if let Some(award) = legacy::balance::training(goal.id) {
+            if let Some(award) = legacy::balance::upcoming(&world.story, goal.id) {
                 let award = if goal.id == "i.fruit" && wf_core::eras::has(&world.story, "i.palace.escape") {
                     legacy::balance::Training::Personal(wf_core::campaign::Fighter::Goku, 80)
                 } else { award };
@@ -320,6 +320,8 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
                 "i.island.return" => "Give the three magazines\nto Master Roshi?",
                 "i.bridge.cross" => "Place the three stones\nto repair the crossing?",
                 "i.spirit.guide" => "Bring the three spirits\nback to their guide?",
+                "ii.trail" if legacy::balance::upcoming(&world.story, goal.id).is_none() =>
+                    "Gero took the mountain trail.\nCut him off before the ice!",
                 "i.detour.lab" => "Hand in both capsules\nat the lab?",
                 _ => goal.line,
             };
@@ -330,6 +332,11 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
         return;
     }
     if info.won {
+        if info.goal.is_some_and(|g| g.id == "ii.track") {
+            frame(fb, width / 2 - 111, top, 222, 14, GOLD);
+            text(fb, width / 2 - 103, top + 4, "X  Ice shelf     A+X  Mountain trail", GOLD);
+            return;
+        }
         if legacy::travel::can_walk_next(world, &info) {
             let note = if top == 28 { top + 16 } else { top - 16 };
             frame(fb, width / 2 - 80, note, 160, 14, ICE);
@@ -340,6 +347,13 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
         return;
     }
     if info.combat {
+        if let Panel::Island { tick } = info.panel {
+            if tick == legacy::combat::island::READY {
+                frame(fb, width / 2 - 76, height - 19, 152, 14, GOLD);
+                text(fb, width / 2 - 68, height - 15, "X  Fly after No. 17", PAPER);
+            }
+            return;
+        }
         if let Some(goal) = info.goal {
             let count = legacy::combat::stages(goal.id);
             if count > 1 {

@@ -178,7 +178,22 @@ fn details(app: &App, mut row: Value) -> Value {
 
 fn inventory(app: &App, mut row: Value) -> Value {
     let sim = app.sim.as_any().unwrap().downcast_ref::<StorySim>().unwrap();
-    let s = &sim.world().story;
+    let w = sim.world();
+    let s = &w.story;
+    // A transformed fighter may spend from a different gauge while the
+    // ordinary EP record remains full. Report the active gauge separately.
+    if let Some(i) = w.player_idx(0) {
+        let p = w.pl_ref(i);
+        let (ss, ss3) = p.gauge_kind(w);
+        let (kind, value) = if ss3 {
+            ("ss3", p.ss3_gauge >> 16)
+        } else if ss {
+            ("ss", i64::from(p.ss_gauge))
+        } else {
+            ("ep", i64::from(p.rec.ep))
+        };
+        row["energy"] = json!([kind, value]);
+    }
     row["supplies"] = json!(&s.supplies);
     row["equipment"] = json!(&s.equipment);
     row["zenie"] = json!(s.zenie);

@@ -51,7 +51,7 @@ fn expected_xp(goal: &legacy::Step, n: usize) -> i64 {
     }
 }
 
-fn check_spawn(w: &World, goal: &legacy::Step, n: usize, initial: i32) -> usize {
+pub(super) fn check_spawn(w: &World, goal: &legacy::Step, n: usize, initial: i32) -> usize {
     let id = goal.id;
     let h = legacy::hud(w).unwrap();
     assert!(h.combat && !h.won, "early win at {id}/{n}");
@@ -86,6 +86,10 @@ fn check_spawn(w: &World, goal: &legacy::Step, n: usize, initial: i32) -> usize 
     assert_eq!(foe.ty, enemy_type(index, n), "{id}/{n}");
     assert_eq!(w.data.enemy(foe.ty).unwrap().exp, expected_xp(goal, n), "{id}/{n}");
     assert_eq!(foe.hp1024, foe.max_hp1024, "wounded opponent at {id}/{n}");
+    let mut view = wf_view::RenderView::default();
+    wf_core::view::render_view(w, &mut view);
+    assert_eq!(view.boss_bars.len(), 1, "meter at {id}/{n}");
+    assert_eq!(view.boss_bars[0].fill, 53, "empty meter at {id}/{n}");
     if w.data.sprite(900).is_some() {
         let sheet = match id {
             "i.vegeta" => Some([1103, 1104][n]),
@@ -211,7 +215,7 @@ impl Run {
 
     // Let the enemy attack without interference. Exercise an actual KO at
     // Raditz, then restore the fighter, enemy, ledger and random stream.
-    fn win_stage(&mut self, id: &str, n: usize, i: usize) -> (bool, bool, usize) {
+    pub(super) fn win_stage(&mut self, id: &str, n: usize, i: usize) -> (bool, bool, usize) {
         let start = self.app.sim.snapshot().unwrap();
         let hash = self.app.sim.state_hash();
         let offset = self.buttons.len();
@@ -282,13 +286,26 @@ impl Run {
         panic!("No winning inputs at {id}/{n}")
     }
 
-    fn settle(&mut self, id: &str, n: usize) {
+    pub(super) fn settle(&mut self, id: &str, n: usize) {
         self.hold(0, 36);
         // Allow the next phase to arrive and dismiss the stock level-up
         // messages. Never acknowledge a victory while waiting for the fade.
-        for _ in 0..600 {
+        for _ in 0..if id == "ii.seventeen" && n == 0 { 1200 } else { 600 } {
             let w = self.world();
             let field = w.field.as_ref().unwrap();
+            if field.journey == (Panel::Island { tick: legacy::combat::island::READY }) {
+                assert_eq!((id, n), ("ii.seventeen", 0));
+                assert!(w.live_enemies().is_empty());
+                let before = (w.story.current, w.story.chars[10].rec.clone());
+                self.hold(0, 90);
+                self.hold(RIGHT, 8);
+                assert_eq!(self.hud().hero, (336, 88));
+                assert_eq!(self.hud().room, legacy::combat::island::ROOM);
+                assert_eq!(before, (10, self.world().story.chars[10].rec.clone()));
+                self.press(A);
+                eprintln!("R5 Island pursuit launched {id} at {}", self.buttons.len());
+                continue;
+            }
             let busy = field.busy || wf_core::menu::active(w);
             if !busy
                 && matches!(field.mode, Mode::Normal)

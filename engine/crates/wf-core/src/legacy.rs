@@ -2,12 +2,14 @@
 //! temporary panel holds only input focus and a proposed fade transition.
 pub mod art;
 pub mod balance;
+mod chase;
 pub mod combat;
 pub mod delivery;
 pub mod encounters;
 mod install;
 mod journey;
 pub mod optional;
+mod roaming;
 mod route;
 pub mod second;
 pub mod third;
@@ -117,6 +119,7 @@ pub enum Panel {
     Piece { choice: usize, page: usize },
     Flare { since: u32 },
     Dialogue { step: usize, complete: bool, page: usize },
+    Island { tick: u16 },
 }
 pub fn enabled(d: &GameData) -> bool {
     d.field
@@ -151,9 +154,9 @@ fn done(s: &Story, key: &str) -> bool {
 }
 fn next(s: &Story) -> Option<usize> {
     let (base, main, _) = series(s);
-    main.iter()
-        .position(|q| !done(s, q.id) && !journey::historical(s, q.id))
-        .map(|i| base + i)
+    chase::order(s, main)
+        .find(|(_, q)| !done(s, q.id) && !journey::historical(s, q.id))
+        .map(|(i, _)| base + i)
 }
 fn current(s: &Story) -> Option<usize> {
     let l = s.ledger()?;
@@ -272,7 +275,9 @@ fn following(s: &Story, i: usize) -> Option<usize> {
     };
     let mut end = base + main.len();
     if i < end {
-        return (i + 1 < end).then_some(i + 1);
+        let mut line = chase::order(s, main);
+        line.find(|(n, _)| base + n == i)?;
+        return line.next().map(|(n, _)| base + n);
     }
     for side in sides {
         end += side.steps.len();
@@ -353,7 +358,7 @@ pub fn valid(s: &Story, room: usize, xp: &[i64]) -> bool {
     {
         for (line, path) in std::iter::once(main).chain(sides.iter().map(|p| p.steps)).enumerate() {
             let mut gap = false;
-            for step in path {
+            for (_, step) in chase::order(s, path) {
                 if journey::historical(s, step.id) {
                     continue;
                 }
@@ -403,10 +408,14 @@ fn heal(s: &mut Story) {
     r.hp = r.max_hp;
     r.ep = r.max_ep;
 }
-fn reward(w: &mut World, i: usize) {
+fn reward(w: &mut World, i: usize, destination: i32) {
     let goal = all_steps().nth(i).unwrap();
     let s = &mut w.story;
-    let after = following(s, i);
+    let after = if goal.id == "ii.track" && destination == chase::TRAIL as i32 + 1 {
+        all_steps().position(|q| q.id == "ii.trail")
+    } else {
+        following(s, i)
+    };
     if !s.ledger_mut().unwrap().finish(goal.id, Quest::Complete) {
         return;
     }
@@ -537,7 +546,7 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
             if let Some(i) = active.filter(|&i| all_steps().nth(i).unwrap().id == "i.princess") {
                 if from.area == 12 && to.area == 13 && safe(s) {
                     s.event("i.palace.escape");
-                    reward(w, i);
+                    reward(w, i, to.area);
                 }
             }
         }
@@ -570,6 +579,13 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
             let Some(i) = active else { return };
             let goal = all_steps().nth(i).unwrap();
             let stage = combat::phase(s) + 1;
+            if goal.id == "ii.seventeen" && stage == 1 && s.flag(COMBAT)
+                && from.area == second::room(296) as i32 + 1
+                && to.area == combat::island::ROOM as i32 + 1
+            {
+                f.journey = Panel::Island { tick: 0 };
+                return;
+            }
             if s.flag(COMBAT) && stage < combat::stages(goal.id)
                 && to.area == combat::step(goal, stage).room as i32 + 1
             {
@@ -584,7 +600,7 @@ fn arrive_in_campaign(w: &mut World, from: AreaId, to: AreaId) {
                 return;
             }
             if change == Change::Next && (goal.level == 0 || s.flag(WON)) {
-                reward(w, i);
+                reward(w, i, to.area);
             } else if change == Change::Fight && goal.level > 0 && to.area == from.area {
                 combat::start(w, i, 0);
             }
@@ -748,6 +764,8 @@ fn fade(w: &mut World, change: Change, room: usize, point: Point) {
     crate::field::warp_fade_slow(w, WORLD, room as i32 + 1, 1, point.0, point.1);
 }
 fn advance(w: &mut World, h: &Hud) {
+    let trail_first = h.won && h.goal.is_some_and(|q| q.id == "ii.track")
+        && w.input[0].held & input::L != 0;
     let walk = w.input[0].held & input::R != 0 && travel::can_walk_next(w, h);
     w.input[0] = Default::default();
     let Some(i) = current(&w.story) else { return };
@@ -760,11 +778,15 @@ fn advance(w: &mut World, h: &Hud) {
         let p = lab.legacy.as_ref().unwrap().targets[i].landing;
         fade(w, Change::Fight, h.room, p);
     } else {
-        let room = following(&w.story, i)
-            .filter(|_| !walk)
-            .map(|j| focus_step(&w.story, j, Some(i)))
-            .and_then(|j| all_steps().nth(j))
-            .map_or(h.room, |q| q.room);
+        let room = if trail_first {
+            chase::TRAIL
+        } else {
+            following(&w.story, i)
+                .filter(|_| !walk)
+                .map(|j| focus_step(&w.story, j, Some(i)))
+                .and_then(|j| all_steps().nth(j))
+                .map_or(h.room, |q| q.room)
+        };
         let p = if room == h.room { h.hero } else { lab.pads[room] };
         fade(w, Change::Next, room, p);
     }
@@ -784,6 +806,7 @@ pub(crate) fn tick(w: &mut World) {
         return;
     }
     travel::touch(w);
+    roaming::approach(w);
     let k = w.input[0].pressed;
     if k == 0 && w.field.as_ref().is_some_and(|f| f.journey == Panel::Closed) {
         return;
@@ -848,7 +871,7 @@ pub(crate) fn tick(w: &mut World) {
         Panel::Inspect { .. } => panel = travel::turn_page(w, &h, k),
         Panel::Closed if k & input::A != 0 && travel::take(w, &h) => return,
         Panel::Closed if h.near && k & input::A != 0 => panel = Panel::Talk,
-        Panel::Closed | Panel::Fade(_) => return,
+        Panel::Closed | Panel::Fade(_) | Panel::Island { .. } => return,
         Panel::Deliver { choice } => {
             let Some(next) = delivery::tick(w, &h, choice, k) else { return };
             panel = next;

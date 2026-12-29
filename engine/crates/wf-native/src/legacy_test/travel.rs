@@ -382,6 +382,11 @@ pub(super) fn check(world: &World, lab: &lab::Lab) {
             continue;
         }
         let room = area as usize - 1;
+        if room == legacy::combat::island::ROOM {
+            // Scripted transfer. The three-round encounter tests its controls.
+            assert_eq!(fd.area(id, area).unwrap().maps, ["l2_297"]);
+            continue;
+        }
         if legacy::optional::is_field(room) {
             continue; // Journal fields are checked in optional::probe.
         }

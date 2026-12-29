@@ -32,7 +32,7 @@ def frame(image, meta, label):
 def scan(root):
     pack = root / "legacy-art"
     revision = json.loads((pack / "pack.json").read_bytes())["revision"]
-    check(revision in (1, 2, 3), revision)
+    check(revision in (1, 2, 3, 4), revision)
     enhanced = revision >= 2
     counts = Counter()
     gestures = []
@@ -63,7 +63,7 @@ def scan(root):
         raws = {a["raw_index"] for a in anims.values()}
         expected = set(range(1, 23)) if player else {1, 2, 5, 8, 10}
         if cameo:
-            expected = {1}
+            expected = {1, 2} if index == 1208 else {1}
         elif enhanced and not player:
             expected.update({23, 24, 25})
         check(raws == expected and len(raws) == len(anims), path)
@@ -84,7 +84,17 @@ def scan(root):
                     check([s["duration_frames"] for s in steps] == [4] * 4 and not anim["loop"], label)
         check(seen == set(range(len(frames))), f"Unused atlas records in {path}")
         if cameo:
-            check(len(frames) == 4 and set(anims) == {"idle"}, path)
+            if index == 1208:
+                check(meta["category"] == "npc" and meta["source"]["game"] == "ALFE"
+                      and meta["source"]["actor"] == 8 and len(frames) == 24, path)
+                for name, row, count in (("idle", 0, 2), ("walk", 1, 4)):
+                    for direction in DIRS:
+                        steps = anims[name]["directions"][direction]
+                        poses = [meta["frames"][step["frame"]]["source"] for step in steps]
+                        check([(p["row"], p["step"], p["direction"]) for p in poses] ==
+                              [(row, i, direction) for i in range(count)], (path, name, direction))
+            else:
+                check(len(frames) == 4 and set(anims) == {"idle"}, path)
             continue
         for direction in DIRS:
             def poses(name):
@@ -136,7 +146,8 @@ def scan(root):
             check(portrait.size == (64, 64) and portrait.convert("RGBA").getbbox(), face)
         counts["portraits"] += 1
     check(counts["players"] == 13 and counts["actors"] == 58 + enhanced, counts)
-    check(counts["cameos"] == (12 if revision == 3 else 0), counts)
+    check(counts["cameos"] == {1: 0, 2: 0, 3: 12, 4: 13}[revision], counts)
+    check((1208 in sheets) == (revision >= 4), revision)
     expected = FORMER_LUNGES | ({1254} if enhanced else set())
     check(Counter(gestures) == Counter({i: 4 for i in expected}), gestures)
     print("PASS", dict(counts))

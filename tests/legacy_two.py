@@ -40,10 +40,15 @@ def check_rounds(rows):
                 (640, 325, 1), (840, 325, 10), (1040, 325, 4), (1240, 325, 9),
                 (642, 325, 1), (644, 325, 1)]
     sequence = []
+    island = []
     for row in rows:
         field = row["field"]
         if not field or field["transition"] or 10100 not in row["story"]["flags"]:
             continue
+        if field["area"] == "ii.passage.297":
+            check(sequence and sequence[-1] == (620, 296, 10), "Wrong approach to No. 17 pursuit")
+            check(row["story"]["current"] == 10 and not row["enemies"], "Island spawned a fourth fight")
+            island.append(row)
         for enemy in row["enemies"]:
             if enemy["ty"] not in {x[0] for x in expected}:
                 continue
@@ -51,6 +56,12 @@ def check_rounds(rows):
             if not sequence or sequence[-1] != phase:
                 sequence.append(phase)
     check(sequence == expected, f"Wrong sequence of staged fights {sequence}")
+    check(len(island) >= 5, "Missing playable island pursuit")
+    first, last = (r["players"][0] for r in (island[0], island[-1]))
+    check(last["x"] > first["x"] and last["y"] > first["y"], "No southeast flight")
+    check(len({str(r["camera"]) for r in island}) >= 3, "Camera did not follow the pursuit")
+    check(len({(p["hp"], p["ep"], p["form"]) for r in island for p in r["players"]}) == 1,
+          "Island changed Piccolo's condition")
 
 
 def main(controls, source=None):

@@ -18,8 +18,8 @@ from tools.inventory.rom import require
 PRIVATE = ROOT / "checks"
 MODES = {"installed": "resolved", "fallback": "noart"}
 ROUTES = ("one", "two")
-CAST = {"Skirmish", "Volley", "Duel", "Pressure", "Final"}
-BLOCK = {"Counter", "Duel", "Final"}
+CAST = {"Skirmish", "Volley", "Duel", "Pressure", "Final", "Frieza"}
+BLOCK = {"Counter", "Duel", "Final", "Frieza"}
 STYLES = CAST | BLOCK | {"Spar", "Rush", "Heavy"}
 
 
@@ -122,7 +122,7 @@ def branches(first, roster, mode):
             add("close", [(0, 65), (64, 13), (16, 24), (128, 14), (0, 240)])
         if style == "Counter":
             add("blast", [(0, 66)] + [(18, 3), (0, 34)] * 5 + [(0, 55)])
-        if style in ("Duel", "Final"):
+        if style in ("Duel", "Final", "Frieza"):
             # Attack perpendicular to the approach so defence can trigger
             # before a hit interrupts the opponent's own attack.
             add("feint", [(0, 65), (16, 24)] + [(65, 2), (16, 9)] * 10 + [(0, 40)])
@@ -157,7 +157,8 @@ def check_selectors():
     """Fail closed when the reviewed tactical choices or special pose gates change."""
     files = {
         "combat/tactics.rs": [
-            "matches!(s, Counter | Duel | Final)", "matches!(s, Skirmish | Volley | Duel | Pressure | Final)",
+            "matches!(s, Counter | Duel | Final | Frieza)",
+            "matches!(s, Skirmish | Volley | Duel | Pressure | Final | Frieza)",
             "if s == Heavy", "attack.push(action(HeavyStrike))",
             "vec![action(Block), wait(20)]", "wait(windup), action(MeleeAttack)",
             "(K::KiBlast, 8) => Some((24,", "(K::KiBlast, 5) => Some((25, pose.frame))",

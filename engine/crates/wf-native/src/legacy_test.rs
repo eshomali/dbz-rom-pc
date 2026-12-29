@@ -13,11 +13,13 @@ use wf_view::buttons::{A, B, DOWN, LEFT, RIGHT, SELECT, UP};
 mod art;
 mod combat;
 mod economy;
+mod gero;
 mod side_paths;
 mod optional;
 mod lesson;
 mod story;
 mod travel;
+mod trials;
 
 struct Run {
     app: App,
@@ -122,6 +124,9 @@ impl Run {
         levels(self.world(), "in");
         if goal.level > 0 {
             self.fly(1, 0);
+            if route == "full" && std::env::var_os("WF_R5_RETRY").is_some() {
+                trials::retry(self, goal, lab);
+            }
         }
         self.fly(0, 0);
         assert_eq!(self.hud().room, goal.room);
@@ -245,6 +250,8 @@ impl Run {
                 (A, 'A'),
                 (B, 'B'),
                 (SELECT, 'E'),
+                (wf_view::buttons::L, 'l'),
+                (wf_view::buttons::R, 'r'),
             ] {
                 if group[0] & bit != 0 {
                     word.push(key)
@@ -430,6 +437,9 @@ fn play(extend: bool) {
             continue;
         }
         visits.insert(goal.room);
+        if goal.id == "ii.track" && std::env::var_os("WF_R5_GERO").is_some() {
+            gero::both(&mut sim, lab);
+        }
         sim.complete(goal, lab, "full");
         wins += usize::from(goal.level != 0);
         goals += 1;

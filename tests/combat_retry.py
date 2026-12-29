@@ -19,7 +19,9 @@ def route(controls):
     rests = list(re.finditer(r"(?:^|,)E2,N5,D2,N5,A2,N\d+,", text))
     check(len(rests) >= 10, "Expected a full Legacy I recording")
     split = rests[9].end()
-    approach = re.match(r"E2,N5,A2,N\d+,(?:R\d+,N6,)?A2,N5,A2,N\d+", text[split:])
+    # The current full route opens and cancels the conversation before
+    # committing. Older recordings launch the fight on the first visit.
+    approach = re.match(r"E2,N5,A2,N\d+,(?:R\d+,N6,)?(?:A2,N5,B2,N5,)?A2,N5,A2,N\d+", text[split:])
     check(approach, "Missing Plateau approach")
     return text[:split], "N180," + approach.group()
 

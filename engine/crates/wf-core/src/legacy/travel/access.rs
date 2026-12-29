@@ -68,10 +68,10 @@ pub(super) fn region(s: &Story, target: usize) -> Option<bool> {
         173..=174 => "ii.ship",
         180..=206 => "ii.south",
         207..=241 => "ii.track",
-        // The pre-chase paths to 245 and 247 disappear on completing
-        // ii.trail. Make their approach available at the trail objective.
-        243..=247 => "ii.cliff",
-        248..=260 => "ii.trail",
+        // Open the approach when the mountain ambush is available.
+        // Both victories open the final route to the lab.
+        243..=247 => return Some(s.ledger().is_some_and(|l| l.quests.contains_key("ii.trail"))),
+        248..=260 => return Some(chase::finished(s)),
         268..=271 => "ii.union",
         272..=292 => "ii.shell",
         299..=301 | 305..=312 => "ii.absorb17",
@@ -247,7 +247,7 @@ pub(super) fn selected(s: &Story, condition: Option<u32>, dest: usize) -> bool {
         64 => done(s, "ii.camp"),
         77 => done(s, "ii.gero"),
         85 => done(s, "ii.nineteen"),
-        113 => done(s, "ii.trail"),
+        113 => chase::finished(s),
         126 => done(s, "ii.pod"),
         129 => done(s, "ii.union"),
         136 => done(s, "ii.imperfect"),
@@ -397,6 +397,24 @@ mod tests {
     }
 
     #[test]
+    fn both_gero_orders_require_two_wins_for_the_lab() {
+        for (first, second) in [("ii.trail", "ii.cliff"), ("ii.cliff", "ii.trail")] {
+            let mut s = story();
+            s.event(second::JOURNEY);
+            complete(&mut s, "ii.depart.future");
+            complete(&mut s, "ii.track");
+            for (n, goal) in [first, second, "ii.wake"].into_iter().enumerate() {
+                s.ledger_mut().unwrap().begin(goal);
+                assert_eq!(selected(&s, Some(0x10000 | 113), room(253)), n == 2);
+                assert_eq!(selected(&s, Some(0x20000 | 113), room(245)), n < 2);
+                assert_eq!(region(&s, room(250)), Some(n == 2));
+                assert_eq!(region(&s, room(243)), Some(n > 0 || first == "ii.trail"));
+                complete(&mut s, goal);
+            }
+        }
+    }
+
+    #[test]
     fn only_completed_objectives_change_story_selectors() {
         for (flag, quest) in [
             (9, "ii.dream"),
@@ -406,7 +424,6 @@ mod tests {
             (64, "ii.camp"),
             (77, "ii.gero"),
             (85, "ii.nineteen"),
-            (113, "ii.trail"),
             (126, "ii.pod"),
             (129, "ii.union"),
             (136, "ii.imperfect"),

@@ -8,15 +8,21 @@ pub(super) fn verify(w: &World, goal: &legacy::Step) {
         return;
     }
     // Independent expected portraits, including both ages of Future Trunks.
+    let current = w.story.current;
+    let form = w.story.chars[current as usize].form;
     let (sheet, face) = match goal.id {
         "i.gregory" => (1053, 56),
         "ii.training" => (918, 95),
-        "ii.frieza" => (912, 90),
+        // The direct route can reach Frieza before the form earned in the
+        // scout fight expires. Check the exact art for the retained form.
+        "ii.frieza" => match (current, form) {
+            (9, 55) => (912, 90),
+            (9, 56) => (917, 94),
+            _ => panic!("unexpected fighter {current} form {form} at Frieza"),
+        },
         "ii.pass" => (905, 54),
         _ => return,
     };
-    let current = w.story.current;
-    let form = w.story.chars[current as usize].form;
     assert_eq!(legacy::art::look(&w.story, form), Some(sheet), "{}", goal.id);
     let record = |role: &str, sheet: i32, frame: u16| {
         let row = serde_json::json!({

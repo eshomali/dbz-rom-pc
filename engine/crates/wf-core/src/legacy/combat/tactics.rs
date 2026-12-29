@@ -17,9 +17,10 @@ enum Style {
     Duel,
     Pressure,
     Final,
+    Frieza,
 }
 use Style::*;
-const ALL: &[Style] = &[Spar, Rush, Heavy, Counter, Skirmish, Volley, Duel, Pressure, Final];
+const ALL: &[Style] = &[Spar, Rush, Heavy, Counter, Skirmish, Volley, Duel, Pressure, Final, Frieza];
 const BASE: u16 = 3000;
 const STRIDE: u16 = 6;
 
@@ -50,7 +51,8 @@ fn style(id: &str, phase: usize) -> Style {
         ("i.frieza.second" | "ii.future.cell", _) | ("i.vegeta" | "ii.perfect", 1) | ("ii.seventeen", 2) => {
             Pressure
         }
-        ("i.frieza.final" | "ii.victory", _) => Final,
+        ("i.frieza.final", _) => Frieza,
+        ("ii.victory", _) => Final,
         _ => panic!("missing tactics for {id}/{phase}"),
     }
 }
@@ -140,11 +142,14 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
         Volley => (248, 10, 24),
         Duel => (272, 8, 28),
         Pressure => (335, 5, 21),
+        // The final Frieza approach is visibly faster than the preceding
+        // three forms. Keep Cell's finish on its own cadence.
+        Frieza => (356, 7, 23),
         Final => (288, 7, 23),
     };
     let (strike, shoot, guard, retreat, combo) = (base + 1, base + 2, base + 3, base + 4, base + 5);
     let mut decisions = vec![];
-    if matches!(s, Counter | Duel | Final) {
+    if matches!(s, Counter | Duel | Final | Frieza) {
         let threat = if s == Counter {
             IfPlayerBlastIncoming
         } else {
@@ -152,11 +157,11 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
         };
         decisions.push(test(IfCooldown2Over, test(threat, go(guard))).with(P::Frames, 100));
     }
-    if matches!(s, Pressure | Final) {
+    if matches!(s, Pressure | Final | Frieza) {
         decisions.push(test(IfHpBelow, test(IfPlayerInMeleeRange, go(combo))).with(P::Frac, 32768));
     }
     decisions.push(test(IfPlayerInMeleeRange, go(strike)));
-    if matches!(s, Skirmish | Volley | Duel | Pressure | Final) {
+    if matches!(s, Skirmish | Volley | Duel | Pressure | Final | Frieza) {
         let gap = if s == Skirmish { 100 } else { 145 };
         decisions.push(
             test(
@@ -177,7 +182,7 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
     }
     attack.extend([wait(recovery), go(if s == Skirmish { retreat } else { base })]);
     let mut cast = vec![action(MarkTime), action(KiBlast)];
-    if matches!(s, Volley | Final) {
+    if matches!(s, Volley | Final | Frieza) {
         cast.extend([wait(6), action(KiBlast)]);
     }
     cast.extend([wait(16), go(base)]);

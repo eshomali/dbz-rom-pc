@@ -1031,6 +1031,22 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
     if out.timer.is_none() {
         out.timer = crate::battle::survive_left(w).map(|f| f as i32);
     }
+    // Guided encounters are field enemies, without a stock boss-bar script.
+    // Use the same 53-pixel meter. Keep the last sliver until the actual KO.
+    if out.timer.is_none() && w.scene.boss_bar.is_none() && w.scene.boss_bar_out.is_none()
+        && w.field.as_ref().is_some_and(|f| f.area.world == crate::lab::WORLD)
+    {
+        if let Some(i) = w.live_enemies().into_iter().find(|&i| crate::legacy::combat::casting(w, i)) {
+            let foe = w.en_ref(i);
+            let max = foe.max_hp1024;
+            if max > 0 && foe.hp1024 > 0 {
+                out.boss_bars.push(wf_view::BossBarView {
+                    y: 8,
+                    fill: ((foe.hp1024.min(max) * 53 + max - 1) / max) as u8,
+                });
+            }
+        }
+    }
     // boss HP bars (the shown one, one sliding out)
     if let Some(b) = &w.scene.boss_bar {
         out.boss_bars.push(wf_view::BossBarView {
@@ -1800,6 +1816,7 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
         }
     }
     crate::legacy::encounters::draw(w, out);
+    crate::legacy::combat::island::draw(w, out);
     // cutscene presentation: fade, dialog box
     out.fade_black = crate::scene::fade_black(w);
     script_fade(w, out);

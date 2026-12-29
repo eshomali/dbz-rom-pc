@@ -23,6 +23,8 @@ class OpponentActions(unittest.TestCase):
         self.assertEqual(len(enemies), 64)
         self.assertEqual(enemies[581]["goal"], "i.detour.wing")
         self.assertEqual(enemies[584]["goal"], "ii.spar")
+        self.assertEqual(enemies[562]["style"], "Frieza")
+        self.assertEqual(enemies[644]["style"], "Final")
         self.assertEqual([enemies[640+200*i]["style"] for i in range(4)],
                          ["Duel", "Rush", "Skirmish", "Heavy"])
         self.assertEqual(enemies[734]["installed"], 1104)
@@ -32,6 +34,7 @@ class OpponentActions(unittest.TestCase):
         tracks = {1, 2, 5, 8, 10, 23, 24, 25}
         self.assertEqual(review.selected("Skirmish", 1200, tracks), tracks - {8})
         self.assertEqual(review.selected("Duel", 1200, tracks), tracks)
+        self.assertEqual(review.selected("Frieza", 1200, tracks), tracks)
         self.assertEqual(review.selected("Counter", 1200, tracks), tracks - {24, 25})
         self.assertEqual(review.selected("Skirmish", 700, tracks), {1, 2, 5, 8, 10})
         self.assertEqual(review.selected("Heavy", 270, tracks | {6, 7}), {1, 2, 5, 10})

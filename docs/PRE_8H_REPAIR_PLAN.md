@@ -94,6 +94,8 @@ The [art pack](PHASE_8B.md) has 71 sheets and ten portraits. The 2,304 direction
 
 ### R5 · Restore encounter behavior, combat readability and retry
 
+**In progress.** [Windows results and remaining checks](R5.md) cover all 64 guided phases and 56 sampled Buu’s Fury combat windows. [Source observations](R5_SOURCES.md) distinguish records, repeated placements, staged comparisons and actual control paths. Keep R6 on hold.
+
 Use [encounter evidence](../tools/audit/encounters.py), [combat tactics](../engine/crates/wf-core/src/legacy/combat/tactics.rs) and [input tests](../engine/crates/wf-native/src/legacy_test/combat.rs). Compare the I enemy templates and 18 boss records, 666 II enemy placements and 109 classes, then 1,559 III placements, 150 definitions and 71 boss records. Classify repeated and conditional appearances separately. Cover ordinary roaming enemies, sight lines, aggression, collision, respawns and drops on connector maps.
 
 - The original nine unmatched II boss placements have narrowed to 29 linked placements and the transit record 297.0. Trace it between 296 and 298. Restore its transition and camera behavior if required. Test Gero’s two legal orders, the extra no-XP No. 19 defense, No. 17, Trunks against Cell, all Juniors, both sides of the sacrifice and Cooler. Preserve leader, health, transformation and XP ownership across rounds.
