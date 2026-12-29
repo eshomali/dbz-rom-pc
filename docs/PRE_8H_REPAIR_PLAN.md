@@ -81,7 +81,7 @@ Trace 291 known event lists, 1,811 steps, eight candidates and 121 additional re
 
 ### R4 · Finish sprites, animation and visual consistency
 
-The [motion audit](R4_MOTIONS.md) tracks the remaining R4 actions. The [revision 3 follow-up](R4_CLOSEOUT.md) preserves the original baseline. [Earlier results](R4.md) cover revision 2. The [private inventory](R4_INVENTORY.md) separates route observations, staged poses and human review. The original scope below refers to revision 1.
+The [final motion review](R4_FINISH.md) records gameplay results, campaign exclusions and transparent frames. The [revision 3 follow-up](R4_CLOSEOUT.md) preserves the original baseline. [Earlier results](R4.md) cover revision 2. The [private inventory](R4_INVENTORY.md) separates route observations, staged poses and human review. The original scope below refers to revision 1.
 
 The [art pack](PHASE_8B.md) has 71 sheets and ten portraits. The 2,304 directional tracks and 8,284 steps passed structural checks. That leaves a visual and animation review. **New sprite frames are planned wherever an approved local pose cannot convey the action.** Keep source sheets, working files and new character art in the private art workspace. Publish converter logic, asset contracts and synthetic checks only.
 

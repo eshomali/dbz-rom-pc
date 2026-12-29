@@ -132,8 +132,8 @@ def fighter(sheet, raw):
         return "unused", "Videl is a tournament guest. No world flight or ID 15 glide for this guest."
     if raw == 16:
         return "open", "Check straight flight in 0-50 and scripted glides. Departure can revert a powered form."
-    if raw == 18 and sheet in (109, 110, 115, 273, 274, 276):
-        return "unused", "This powered form reverts before KO. The scripted knockdowns do not select this form."
+    # A form record can revert while the actor still draws its powered
+    # sheet. Leave raw 18 open until a knockdown is checked on screen.
     if (sheet, raw) == (276, 11):
         return "unused", "Form 40 has no higher transformation or scripted power-up. Its entry uses form 39."
     if (sheet, raw) == (120, 19):
@@ -269,15 +269,20 @@ def page(report, report_dir):
         return f'<option value="{value}">{label}</option>'
 
     summary = report["summary"]
-    filters = "".join(option(k, f"{k.title()} ({summary['status'].get(k, 0)})")
-                      for k in ("open", "visible", "unbound", "unused", "transparent"))
+    statuses = ("open", "visible", "unbound", "unused", "transparent", "story", "launcher",
+                "command", "dojo", "fixture", "excluded", "hidden", "inactive")
+    filters = "".join(option(k, f"{k.title()} ({summary['status'][k]})")
+                      for k in statuses if summary["status"].get(k))
     body = []
     for row in report["rows"]:
         shot = row["shot"]
         detail = ""
         if shot:
             link = quote(os.path.relpath(private(ROOT/shot["file"]), report_dir).replace(os.sep, "/"))
-            detail = f'<a href="{link}" target="_blank" rel="noopener">Frame {shot["tick"]}</a>'
+            detail = f'<a href="{link}" target="_blank" rel="noopener">Frame {shot["tick"]}</a><br>'
+        for caption, image in row.get("controls", []):
+            link = quote(os.path.relpath(private(ROOT/image["file"]), report_dir).replace(os.sep, "/"))
+            detail += f'<a href="{link}" target="_blank" rel="noopener">{escape(caption)} {image["tick"]}</a><br>'
         fields = (row["group"], f'{row["sheet"]} · {row["actor"]}', f'{row["raw"]} · {row["action"]}',
                   row["status"], row["reason"])
         cells = "".join(f"<td>{escape(t)}</td>" for t in fields)
@@ -293,12 +298,15 @@ section{overflow:auto}table{border-collapse:collapse;width:100%;min-width:760px}
 th,td{padding:.6rem;text-align:left;border-bottom:1px solid #344155}
 th{color:#a7c6e8}td:nth-child(4){font-weight:600}td:last-child{white-space:nowrap}
 tr[data-status=open] td:nth-child(4){color:#fcd385}
-a,tr[data-status=visible] td:nth-child(4){color:#87e6cf}
+a,tr[data-status=visible] td:nth-child(4),tr[data-status=story] td:nth-child(4){color:#87e6cf}
+tr[data-status=fixture] td:nth-child(4){color:#fcd385}
+@media(max-width:600px){header{display:grid;gap:.4rem}}
 </style><main><h1>R4 motion evidence</h1>
+""" + (f"<p>{escape(report['legend'])}</p>" if "legend" in report else """
 <p>One row per previously unmatched action. Visible means an exact repeated draw.
 Unbound indicates no campaign assignment found for the sheet. Unused indicates a controller
 or script excludes the action on an assigned sheet. Transparent means all authored frames are blank.
-Open means there is no decisive evidence yet.</p>
+Open means there is no decisive evidence yet.</p>""") + """
 <header><input id="q" type="search" aria-label="Filter rows" placeholder="Actor, sheet or move">
 <select id="status" aria-label="Status"><option value="">All statuses</option>""" + filters + """
 </select> <output id="count" aria-live="polite"></output></header>

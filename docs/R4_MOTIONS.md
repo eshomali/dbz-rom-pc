@@ -1,5 +1,7 @@
 # R4 motion follow-up
 
+**Historical baseline.** See the [final review](R4_FINISH.md) for the remaining actions, transparent frames and six corrected knockdowns. The original counts below are preserved for comparison. Regenerating this baseline with the corrected KO rule leaves 84 open and 321 unused. The final audit checks both versions.
+
 **R5 remains on hold.** This review starts with the 1,052 actions without a gameplay match in the [original inventory](R4_CLOSEOUT.md). The denominator is a unique sheet and raw action pair, counted once even when several characters, variants or roles share the art.
 
 | Campaign scope | Visible in play | No sheet assignment | Action excluded | Transparent | Open | Total |

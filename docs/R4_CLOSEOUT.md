@@ -1,6 +1,6 @@
 # R4 gameplay and visual evidence
 
-The [motion follow-up](R4_MOTIONS.md) reconciles the 1,052 unmatched actions below. This page preserves the original baseline.
+The [final review](R4_FINISH.md) reconciles the 1,052 unmatched actions below. This page preserves the original baseline.
 
 **Keep R5 on hold.** The guided campaign has a visual check for every required player, marker and opponent binding in the two art modes. Unseen actions, the visual quality of derived poses and full start-to-finish coverage remain separate questions. The [original criteria](PRE_8H_REPAIR_PLAN.md) require more than a successful build.
 

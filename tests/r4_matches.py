@@ -6,7 +6,7 @@ import sys
 
 if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from r4_branches import ROOT, check, commands, private, run
+from r4_branches import check, private, run
 
 
 def trials():
@@ -49,14 +49,25 @@ def check_corner(rows):
     check(123 in states and 124 in states[states.index(123)+1:], "Boss stalled before stone spit")
 
 
+def knockdowns():
+    # Recheck the other six powered reactions excluded by the old
+    # record-only rule. A form number is insufficient to identify an atlas.
+    for sheet, fighter, form in ((109, "goku", 3), (110, "goku", 4), (115, "goten", 20),
+                                 (273, "vegeta", 28), (274, "vegeta", 29), (276, "vegito", 40)):
+        config = dict(fighter=fighter, form=form, enemy="t18", level=110, seed=1,
+                      launcher=True, arena="crater")
+        yield f"m{sheet}_18", config, "R24,"+"A3,r62,R6,"*7+"N3500", (sheet, 18)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--exe", type=Path)
+    parser.add_argument("--knockdowns", action="store_true")
     args = parser.parse_args()
     root = private(args.output)
     root.mkdir(parents=True)
-    for name, config, controls, pair in plans():
+    for name, config, controls, pair in (knockdowns() if args.knockdowns else plans()):
         source = root/"inputs"/name
         source.mkdir(parents=True)
         (source/"buttons.txt").write_text(controls, encoding="ascii")

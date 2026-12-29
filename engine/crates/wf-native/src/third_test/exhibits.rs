@@ -17,6 +17,44 @@ fn display(item: i32) -> i32 {
     item + if item < 68 { 173 } else { 174 }
 }
 
+// A separate prerequisite fixture, never a campaign progression witness.
+// Supply only the uncollected exhibits. Leave the party, scripts, position,
+// counters, flags and lessons alone. Both visits and all play use the pad.
+#[test]
+#[ignore = "requires private postgame replay data"]
+fn bag() {
+    use std::io::Write;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
+    let dir = std::path::PathBuf::from(std::env::var_os("WF_REPLAY_DIR").unwrap()).canonicalize().unwrap();
+    assert!(dir.starts_with(root.join("checks/r4finish")));
+    let mut a = default_args(dir.clone());
+    a.content = root.join("userdata/content");
+    a.campaign = legacy::ID.into();
+    a.story_launch = Some(Some(0));
+    lab::configure(&mut a).unwrap();
+    let lab = a.profile.lab.as_ref().unwrap();
+    let input = dir.join("earned.sav").canonicalize().unwrap();
+    assert!(input.starts_with(&dir));
+    let mut slots = Saves::default();
+    slots.set_slot_bytes(0, &lab.decode(&std::fs::read(input).unwrap()).unwrap());
+    let mut data = slots.slot(0).unwrap().clone();
+    let mut original = data.clone();
+    lessons(&data.story, 0);
+    for id in 43..=82 {
+        assert!(!data.story.flag(display(id)));
+        if data.story.supply(id) == 0 {
+            data.story.add_supply(id, 1);
+        }
+    }
+    original.story.supplies = data.story.supplies.clone();
+    slots.set(0, Some(data));
+    let bytes = lab.encode(&slots.slot_bytes(0)).unwrap();
+    let mut decoded = Saves::default();
+    decoded.set_slot_bytes(0, &lab.decode(&bytes).unwrap());
+    assert_eq!(decoded.slot(0), Some(&original));
+    std::fs::File::create_new(dir.join("start.sav")).unwrap().write_all(&bytes).unwrap();
+}
+
 fn count(s: &Story, bit: i32, width: i32) -> i32 {
     (0..width).fold(0, |n, k| n | ((s.flag(bit + k) as i32) << k))
 }

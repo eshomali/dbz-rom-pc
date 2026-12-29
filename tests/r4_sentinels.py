@@ -30,4 +30,4 @@ if __name__ == "__main__":
     for index in (32, 13):
         plan = recipe(index)
         run(fixture(index), plan, args.output/f"run{index:03}", binary=args.exe, each=True,
-            everything=True, stop=plan[-1]["at"], watch=[141, 142, 192], blank=BLANK)
+            everything=True, frames=True, stop=plan[-1]["at"], watch=[141, 142, 192], blank=BLANK)
