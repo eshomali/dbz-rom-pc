@@ -4607,7 +4607,19 @@ fn pvp_hit(w: &World, i: usize, msg: &HitMsg) -> bool {
             .is_some_and(|k| matches!(w.ents[k].body, Body::Player(_)))
 }
 
+#[inline]
 pub fn on_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
+    #[cfg(feature = "travel-trace")]
+    let start = crate::contact_trace::before(w, i, msg);
+    let accepted = receive_message(w, i, msg);
+    #[cfg(feature = "travel-trace")]
+    if let Some(start) = start {
+        crate::contact_trace::after(w, start, accepted);
+    }
+    accepted
+}
+
+fn receive_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
     {
         let pl = pr(w, i);
         if msg.team == 1 && !pvp_hit(w, i, msg) || msg.team == crate::shots::TEAM_NONE {
@@ -4678,6 +4690,7 @@ pub fn on_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
         dmg,
         crit: res.crit,
     });
+    crate::legacy::combat::show_impact(w, i, msg, blocking);
     crate::vram::damage_number_shown(w, w.ents[i].id, dmg, res.crit);
     if msg.team == 1 {
         // PvP: the attacker's hit cue and on-hit hooks, as when it hits an enemy

@@ -3368,7 +3368,19 @@ pub fn worm_body_step(w: &mut World, i: usize) {
 
 /// enemy message handler (0x0800FAFA kind 0): ComputeDamage on every accepted hit, the player's melee hooks, then
 /// the top state's on-hit tree (whose ApplyDamage takes the HP)
+#[inline]
 pub fn on_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
+    #[cfg(feature = "travel-trace")]
+    let start = crate::contact_trace::before(w, i, msg);
+    let accepted = receive_message(w, i, msg);
+    #[cfg(feature = "travel-trace")]
+    if let Some(start) = start {
+        crate::contact_trace::after(w, start, accepted);
+    }
+    accepted
+}
+
+fn receive_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
     // Janemba's parts are enemy objects too - a hit under one computes its damage (crit chance + roll) and nothing
     // else (sc_janemba: a punch under the lowered arm in the ascent)
     if msg.team != 0
@@ -3432,6 +3444,7 @@ pub fn on_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
         dmg: res.dmg,
         crit: res.crit,
     });
+    crate::legacy::combat::show_impact(w, i, msg, blocking);
     if msg.att_is_player {
         w.events.push(Event::Hit);
         if res.dmg > 0 {

@@ -141,6 +141,10 @@ impl Session {
     pub fn step_begin(&mut self, inputs: [InputFrame; MAX_PLAYERS]) {
         let w = &mut self.world;
         w.events.clear();
+        w.guided_impacts.retain_mut(|hit| {
+            hit.age += 1;
+            hit.age < 4
+        });
         w.g.shake_ended = false;
         w.input = inputs;
         w.menu.closing_iter = false;

@@ -54,6 +54,8 @@ pub struct RenderView {
     /// OBJ layer: every sprite to draw this frame, in OAM order (index 0 is drawn on top among equal
     /// priorities — the renderer draws the list back to front).
     pub sprites: Vec<SpriteDraw>,
+    /// Short, procedural contact marks for the guided fighters, in world pixels.
+    pub guided_impacts: Vec<GuidedImpact>,
     /// One logical 240x160 camera per local player (index = player slot). Each local viewport is centred on
     /// its player's camera; zoomed-out views show more around it, the game logic only ever sees this rectangle.
     pub cameras: Vec<CameraView>,
@@ -348,6 +350,14 @@ pub enum DialogPos {
     Bottom,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GuidedImpact {
+    pub from: (i32, i32),
+    pub at: (i32, i32),
+    pub guard: bool,
+    pub age: u8,
+}
+
 impl RenderView {
     pub fn clear(&mut self) {
         self.frame = 0;
@@ -355,6 +365,7 @@ impl RenderView {
         self.see_through.clear();
         self.map = None;
         self.sprites.clear();
+        self.guided_impacts.clear();
         self.cameras.clear();
         self.hud.clear();
         self.fade_black = 0;

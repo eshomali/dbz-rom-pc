@@ -634,6 +634,8 @@ pub struct World {
     pub arena: ArenaRt,
     pub stats: Stats,
     pub events: Vec<Event>,
+    /// Presentation only. Not part of state hashes, saves or snapshots.
+    pub(crate) guided_impacts: Vec<wf_view::GuidedImpact>,
     /// player entities by slot
     pub players: Vec<EntityId>,
     /// enemies in spawn order (the reference's ctx.enemies; primary ones stay after removal)
@@ -829,6 +831,7 @@ impl World {
             arena,
             stats: Stats::default(),
             events: Vec::new(),
+            guided_impacts: Vec::new(),
             players: Vec::new(),
             enemies: Vec::new(),
             serial: 0,

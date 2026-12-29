@@ -13,6 +13,8 @@ pub mod eras;
 pub mod era_test;
 pub mod samples;
 pub mod content;
+#[cfg(feature = "travel-trace")]
+pub mod contact_trace;
 pub mod coverage;
 pub mod damage;
 pub mod eanim;

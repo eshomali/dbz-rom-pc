@@ -12,6 +12,7 @@
 
 pub mod banner;
 pub mod font;
+mod guided_impact;
 mod legacy_palette;
 pub mod menu;
 pub mod mode7;
@@ -764,6 +765,11 @@ impl Renderer {
             }
             if let Some(f) = &m7 {
                 self.draw_mode7_objs(f, prio, ox, oy);
+            }
+            if prio == 2 {
+                for hit in &view.guided_impacts {
+                    self.guided_impact(hit, vx, vy);
+                }
             }
             for (p, x, y, sw, sh, px) in &screen {
                 if *p == prio {

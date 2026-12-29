@@ -11,6 +11,7 @@ use wf_app::story::StorySim;
 use wf_core::{content::GRID, legacy};
 mod atlas;
 mod branches;
+mod impacts;
 mod dojo;
 mod pixels;
 
@@ -221,16 +222,18 @@ fn trace_story() {
     let mut a = default_args(dir.clone());
     a.no_mods = true;
     a.content = root.join("userdata/content");
-    let mut pixels = std::env::var_os("WF_R4_PIXELS").map(|_| pixels::Sample::new(&dir));
+    let mut impacts = std::env::var_os("WF_R5_IMPACTS").map(|_| impacts::Sample::new(&dir));
+    let pixel_mode = std::env::var_os("WF_R4_PIXELS").is_some();
+    let mut pixels = (pixel_mode && impacts.is_none()).then(|| pixels::Sample::new(&dir));
     if std::env::var_os("WF_CLASSIC").is_some() {
         a.profile.root = dir.join("saves");
         fs::create_dir_all(&a.profile.root).unwrap();
         a.title_launch = true;
     } else {
         a.campaign = legacy::ID.into();
-        let cold_start = pixels.is_some() && !dir.join("start.sav").exists();
+        let cold_start = pixel_mode && !dir.join("start.sav").exists();
         a.story_launch = Some((!cold_start).then_some(0));
-        if pixels.is_some() {
+        if pixel_mode {
             if let Some(content) = std::env::var_os("WF_LEGACY_TEST_CONTENT") {
                 a.content = content.into();
             }
@@ -258,7 +261,9 @@ fn trace_story() {
     io::stdout().flush().unwrap();
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
-        if pilot && line.starts_with("mark ") {
+        if let Some(label) = line.strip_prefix("impact ") {
+            impacts.as_mut().expect("Enable WF_R5_IMPACTS").select(label);
+        } else if pilot && line.starts_with("mark ") {
             bookmarks.insert(line[5..].to_owned(), (app.sim.snapshot().unwrap(), frame, prev, row.clone()));
         } else if pilot && line.starts_with("back ") {
             let (snapshot, t, p, state) = &bookmarks[&line[5..]];
@@ -284,9 +289,15 @@ fn trace_story() {
                 let count: usize = count.parse().unwrap();
                 assert!(mask < 1024 && count > 0 && count <= 100_000 && frame + count <= 6_000_000);
                 for _ in 0..count {
+                    if let Some(sample) = impacts.as_ref() {
+                        sample.start_step(&app);
+                    }
                     app.sim.step(&[mask], &mut Vec::new());
                     frame += 1;
                     writer.flush(&a.profile, &app).unwrap();
+                    if let Some(sample) = impacts.as_mut() {
+                        sample.observe(&mut app, frame, mask);
+                    }
                     if let Some(sample) = pixels.as_mut() {
                         sample.observe(&mut app, frame);
                     }

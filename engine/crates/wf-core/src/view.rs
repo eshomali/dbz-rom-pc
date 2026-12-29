@@ -1942,6 +1942,11 @@ fn obj_shake_baked(w: &World, local: usize, out: &mut RenderView) {
     let Some(c) = w.cameras.get(local).or(w.cameras.first()) else { return };
     let (ox, oy) = w.g.shake_off;
     let (dx, dy) = (((c.x + ox) >> 10) - (c.x >> 10), ((c.y + oy) >> 10) - (c.y >> 10));
+    for mut hit in w.guided_impacts.iter().copied() {
+        hit.from = (hit.from.0 - dx, hit.from.1 - dy);
+        hit.at = (hit.at.0 - dx, hit.at.1 - dy);
+        out.guided_impacts.push(hit);
+    }
     for s in out.sprites.iter_mut() {
         // (the generic effect objects - Fx::Anim / Loop, class 0x0802A81C - draw from the camera's unshaken rect:
         // the puffs, explosions; board 105 frames fewer px, 17 more - sc_janemba / rj_049 / sb_041 / rkb_168)

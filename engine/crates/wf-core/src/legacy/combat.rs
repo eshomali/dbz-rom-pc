@@ -110,6 +110,33 @@ pub(crate) fn casting(w: &World, i: usize) -> bool {
     w.story.flag(COMBAT) && super::enabled(&w.data) && w.en_ref(i).ty >= 500
 }
 
+/// The imported hurt box can be wider than a fighter's current cel.
+/// Bridge the last few pixels only when the damage receiver accepted
+/// the attack. A ranged attack starts at its projectile, never its owner.
+pub(crate) fn show_impact(w: &mut World, i: usize, msg: &crate::world::HitMsg, guard: bool) {
+    use crate::world::Body;
+    if !w.story.flag(COMBAT) || (msg.dmg <= 0 && !guard) {
+        return;
+    }
+    let Some(j) = w.find(msg.attacker) else { return };
+    let (to, from) = match (&w.ents[i].body, &w.ents[j].body) {
+        (Body::Enemy(e), Body::Player(p)) if casting(w, i) => (&e.a, &p.a),
+        (Body::Player(p), Body::Enemy(e)) if casting(w, j) => (&p.a, &e.a),
+        _ => return,
+    };
+    let at = (to.px(), to.py() + to.z - 13);
+    let from = match w.find(msg.source).map(|k| &w.ents[k].body) {
+        Some(Body::Shot(s)) => (s.px(), s.py()),
+        _ => (from.px(), from.py() + from.z - 13),
+    };
+    let from = if (at.0 - from.0).abs().max((at.1 - from.1).abs()) > 48 {
+        msg.rect.center()
+    } else {
+        from
+    };
+    w.guided_impacts.push(wf_view::GuidedImpact { from, at, guard, age: 0 });
+}
+
 pub(super) fn start(w: &mut World, i: usize, stage: usize) {
     let q = all_steps().nth(i).unwrap();
     let s = &mut w.story;
