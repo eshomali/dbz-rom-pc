@@ -59,7 +59,8 @@ def play(binary, fixture, dest, plan, content):
 
 
 def run(fixture, branches, output, binary=None, content=None, each=False, frames=False,
-        everything=False, repeat=True, inventory=INVENTORY, stop=None, special=False):
+        everything=False, repeat=True, inventory=INVENTORY, stop=None, special=False,
+        watch=None, blank=None, battle=None):
     fixture, output = private(fixture), private(output)
     if binary is None:
         binary = test_binary()
@@ -82,6 +83,14 @@ def run(fixture, branches, output, binary=None, content=None, each=False, frames
     plan = dict(base=base, branches=branches, targets=sorted(names), frames=frames, each=each)
     if special:
         plan["special"] = True
+    if battle is not None:
+        check(not special and not (fixture/"start.sav").exists(), "Battle must start from the launcher")
+        plan["battle"] = battle
+    if watch:
+        plan["watch"] = sorted(set(watch))
+    if blank:
+        check(watch and all(s in watch and (s,r) in names for s,r in blank), "Missing blank target")
+        plan["blank"] = sorted(blank)
     play(binary, fixture, output, plan, content)
     rows = list(map(json.loads, (output/"pixels.jsonl").read_bytes().splitlines()))
     results = list(map(json.loads, (output/"results.jsonl").read_bytes().splitlines()))
@@ -95,7 +104,16 @@ def run(fixture, branches, output, binary=None, content=None, each=False, frames
         play(binary, fixture, second, plan, content)
         for name in ("plan.json", "pixels.jsonl", "results.jsonl"):
             check(digest(output/name) == digest(second/name), f"Divergence in {name}")
-        for name in {r["file"] for r in rows if r["file"]}:
+        images = {r["file"] for r in rows if r["file"]}
+        if watch:
+            check(digest(output/"transitions.jsonl") == digest(second/"transitions.jsonl"), "Transition drift")
+            for line in (output/"transitions.jsonl").read_bytes().splitlines():
+                row = json.loads(line).get("zero")
+                if row:
+                    check(blank and (row["sheet"], row["raw"]) in blank and row["pixels"] == 0, "Bad zero draw")
+                    if row["file"]:
+                        images.add(row["file"])
+        for name in images:
             check(digest(output/name) == digest(second/name), f"Image changed in {name}")
     counts = dict(schema=1, repeated=repeat, frames=total+sum(n for b in branches for _, n in b["steps"]),
                   base=total, branches=len(branches), records=len(rows),
@@ -103,6 +121,8 @@ def run(fixture, branches, output, binary=None, content=None, each=False, frames
                   plan=digest(output/"plan.json"), observer=digest(binary), buttons=digest(buttons),
                   slot=digest(output/"start.sav") if (output/"start.sav").exists() else None,
                   samples=digest(output/"pixels.jsonl"), results=digest(output/"results.jsonl"))
+    if watch:
+        counts["transitions"] = digest(output/"transitions.jsonl")
     (output/"proof.json").write_text(json.dumps(counts), encoding="ascii")
     print(output.name, {k:counts[k] for k in ("frames","branches","records","actions","repeated")}, flush=True)
     return counts

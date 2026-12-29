@@ -1061,7 +1061,19 @@ fn leaf_enter(w: &mut World, c: &C, n: u16, r: &mut NodeRt) {
             // Battle mode's arena rules: the point is a spot of the story's own room (Yakon's corner at (216, 96)) -
             // in another arena it was off the ground and the enemy stood trying to reach it for ever; there it is
             // the enemy's corner of this arena (`arena_corner`)
-            if w.opts.arena {
+            // Direct battles can also pair an opponent with a different map.
+            // Keep valid scripted points. Dabura's (192, 80) is blocked in
+            // Forest, so state 0x7B never finished there. Test static terrain
+            // only: a temporary actor blocking the spot must not redirect it.
+            let blocked = w.field.is_none() && !w.opts.arena && w.col.as_ref().is_some_and(|c| {
+                let a = &w.en_ref(i).a;
+                let goal = (r.path.gx >> 8, r.path.gy >> 8);
+                c.free_spot(
+                    crate::world::Layer::Walk, goal.0, goal.1, a.foot_w, a.foot_h,
+                    Some(&w.arena.bounds), w.arena.region.as_deref().map(|v| v.as_slice()),
+                ) != goal
+            });
+            if w.opts.arena || blocked {
                 let (x, y) = arena_corner(w, i);
                 r.path.gx = x << 8;
                 r.path.gy = y << 8;

@@ -20,6 +20,48 @@ fn story(app: &App) -> &StorySim {
     app.sim.as_any().unwrap().downcast_ref().unwrap()
 }
 
+fn world(app: &App) -> &wf_core::world::World {
+    if let Some(session) = wf_app::battle::CoreSim::of(&*app.sim) {
+        &session.world
+    } else {
+        story(app).world()
+    }
+}
+
+// Keep transition diagnostics and zero-difference tests OUT of the positive
+// witness stream. A selected action need never affect the displayed screen.
+struct Watch {
+    sheets: HashSet<i32>,
+    blank: HashSet<(i32, i32)>,
+    previous: HashMap<u32, (Cel, i32, Option<u16>, i64, bool, i32, Option<i32>)>,
+    log: io::BufWriter<fs::File>,
+}
+
+impl Watch {
+    fn sample(&mut self, app: &App, label: &str, tick: usize, i: usize, c: Cel, controller: i32) {
+        if !self.sheets.contains(&c.sheet) {
+            return;
+        }
+        let w = world(app);
+        let e = &w.ents[i];
+        let a = w.actor(i).unwrap();
+        let (state, hp, drawn) = match &e.body {
+            Body::Enemy(n) => (n.ai.top_state(), n.hp1024, n.drawn_sprite.0),
+            Body::Player(p) => (None, i64::from(p.rec.hp) * 1024, None),
+            _ => (None, 0, None),
+        };
+        let now = (c, controller, state, hp, a.hittable, a.alpha, drawn);
+        if self.previous.insert(e.id, now) == Some(now) {
+            return;
+        }
+        let row = json!({"label":label,"tick":tick,"id":e.id,"sheet":c.sheet,"raw":c.raw,
+            "controller":controller,"dir":c.dir,"frame":c.frame,"kind":c.kind,"ty":c.ty,
+            "state":state,"hp1024":hp,"sprite":a.sprite,"drawn":drawn,"alpha":a.alpha,
+            "hittable":a.hittable,"x":a.x>>8,"y":a.y>>8});
+        writeln!(self.log, "{row}").unwrap();
+    }
+}
+
 struct Audit {
     target: HashSet<(i32, i32)>,
     seen: HashSet<Cel>,
@@ -31,6 +73,7 @@ struct Audit {
     per_branch: bool,
     frames: bool,
     special: bool,
+    watch: Option<Watch>,
     written: HashSet<(i32, i32)>,
     todo: Vec<(u32, Cel, i32)>,
 }
@@ -105,7 +148,7 @@ impl Audit {
     fn step(&mut self, app: &mut App, label: &str, tick: usize, mask: u16) {
         // Presenter::before_step queues these sprites for the next screen.
         // Never look up their action after physics has already advanced.
-        let w = story(app).world();
+        let w = world(app);
         let area = w
             .field
             .as_ref()
@@ -114,7 +157,7 @@ impl Audit {
         if !self.special
             && w.field
                 .as_ref()
-                .is_some_and(|f| f.mode == wf_core::field::Mode::Normal)
+                .is_none_or(|f| f.mode == wf_core::field::Mode::Normal)
         {
             for (i, e) in w.ents.iter().enumerate() {
                 if e.removed {
@@ -162,9 +205,6 @@ impl Audit {
                 else {
                     continue;
                 };
-                if !self.target.contains(&(sheet, raw)) {
-                    continue;
-                }
                 let cel = Cel {
                     sheet,
                     raw,
@@ -174,7 +214,10 @@ impl Audit {
                     kind,
                     ty,
                 };
-                if self.seen.contains(&cel) {
+                if let Some(watch) = &mut self.watch {
+                    watch.sample(app, label, tick, i, cel, controller);
+                }
+                if !self.target.contains(&(sheet, raw)) || self.seen.contains(&cel) {
                     continue;
                 }
                 let n = self.attempts.entry(cel).or_default();
@@ -186,11 +229,9 @@ impl Audit {
             }
         }
         app.sim.step(&[mask], &mut Vec::new());
-        assert!(
-            story(app).errors.is_empty(),
-            "{label} tick {tick}: {:?}",
-            story(app).errors
-        );
+        if let Some(s) = app.sim.as_any().unwrap().downcast_ref::<StorySim>() {
+            assert!(s.errors.is_empty(), "{label} tick {tick}: {:?}", s.errors);
+        }
         if self.special {
             self.projected(app, tick);
         }
@@ -260,7 +301,13 @@ impl Audit {
                     pixels += 1;
                 }
             }
-            if pixels == 0 {
+            let blank = self
+                .watch
+                .as_ref()
+                .is_some_and(|w| w.blank.contains(&(c.sheet, c.raw)));
+            if blank {
+                assert_eq!(pixels, 0, "Blank action changed the screen");
+            } else if pixels == 0 {
                 continue;
             }
             let file = if self.frames || self.written.insert((c.sheet, c.raw)) {
@@ -277,7 +324,12 @@ impl Audit {
             let row = json!({"tick":tick,"label":label,"area":area,"kind":c.kind,"ty":c.ty,
                 "sheet":c.sheet,"raw":c.raw,"controller":controller,"dir":c.dir,"frame":c.frame,
                 "flip":c.flip,"pixels":pixels,"bounds":bounds,"file":file});
-            writeln!(self.log, "{row}").unwrap();
+            if blank {
+                let watch = self.watch.as_mut().unwrap();
+                writeln!(watch.log, "{}", json!({"zero":row,"id":id})).unwrap();
+            } else {
+                writeln!(self.log, "{row}").unwrap();
+            }
             self.seen.insert(c);
         }
         if let Some(fb) = full {
@@ -286,8 +338,16 @@ impl Audit {
     }
 
     fn end(&mut self, app: &App, label: &str, tick: usize) {
-        let row = json!({"label":label,"tick":tick,"hash":app.sim.state_hash(),
-            "end":super::observe(app,tick,0,0)});
+        if let Some(watch) = &mut self.watch {
+            watch.previous.clear();
+            watch.log.flush().unwrap();
+        }
+        let end = if let Some(s) = wf_app::battle::CoreSim::of(&*app.sim) {
+            json!({"battle":format!("{:?}",s.outcome),"frame":s.world.frame})
+        } else {
+            super::observe(app, tick, 0, 0)
+        };
+        let row = json!({"label":label,"tick":tick,"hash":app.sim.state_hash(),"end":end});
         writeln!(self.results, "{row}").unwrap();
         self.log.flush().unwrap();
         self.results.flush().unwrap();
@@ -321,10 +381,43 @@ fn play() {
     a.content = std::env::var_os("WF_LEGACY_TEST_CONTENT")
         .map(Into::into)
         .unwrap_or_else(|| root.join("userdata/content"));
-    a.campaign = legacy::ID.into();
     let start = dir.join("start.sav");
-    a.story_launch = Some(start.exists().then_some(0));
-    lab::configure(&mut a).unwrap();
+    if let Some(cfg) = plan["battle"].as_object() {
+        // The same options as --fighter, --form, --enemy, --level and --seed.
+        // No story data or progression claims for these matches.
+        assert!(!start.exists() && plan["special"] != true);
+        a.fighter = cfg["fighter"].as_str().unwrap().into();
+        a.form = Some(cfg["form"].as_i64().unwrap().try_into().unwrap());
+        a.enemy = cfg["enemy"].as_str().unwrap().into();
+        a.level = Some(cfg["level"].as_i64().unwrap().try_into().unwrap());
+        a.seed = cfg["seed"].as_u64().unwrap().try_into().unwrap();
+        a.arena = cfg["arena"].as_str().unwrap().into();
+        if cfg["launcher"] == true {
+            use wf_app::launcher::{Launcher, Settings};
+            let mut settings = Settings::default();
+            let b = &mut settings.battle;
+            b.fighter = a.fighter.clone();
+            b.form = a.form;
+            b.enemy = a.enemy.clone();
+            b.arena = a.arena.clone();
+            b.level_auto = false;
+            b.level = a.level.unwrap();
+            let launcher = Launcher::new(&load_packs(&a).unwrap(), settings, true);
+            assert!(launcher.enemy_list().iter().any(|p| p.0 == a.enemy));
+            let config = launcher.battle_config();
+            assert_eq!(config.arena, a.arena);
+            assert_eq!(config.phases[0].enemy, a.enemy);
+            assert_eq!(config.players[0].fighter, a.fighter);
+            assert_eq!(Some(config.players[0].form), a.form);
+            assert_eq!(Some(config.players[0].level), a.level);
+            assert!(config.arena_rules && a.seed == 1);
+            a.battle_cfg = Some(config);
+        }
+    } else {
+        a.campaign = legacy::ID.into();
+        a.story_launch = Some(start.exists().then_some(0));
+        lab::configure(&mut a).unwrap();
+    }
     fs::create_dir_all(&a.profile.root).unwrap();
     if start.exists() {
         fs::copy(start, a.profile.root.join("slot1.sav")).unwrap();
@@ -335,8 +428,7 @@ fn play() {
         target: serde_json::from_value(plan["targets"].clone()).unwrap(),
         seen: HashSet::new(),
         attempts: HashMap::new(),
-        names: story(&app)
-            .world()
+        names: world(&app)
             .data
             .sprites
             .values()
@@ -344,6 +436,15 @@ fn play() {
             .collect(),
         log: io::BufWriter::new(fs::File::create_new(dir.join("pixels.jsonl")).unwrap()),
         results: io::BufWriter::new(fs::File::create_new(dir.join("results.jsonl")).unwrap()),
+        watch: plan["watch"].as_array().map(|_| Watch {
+            sheets: serde_json::from_value(plan["watch"].clone()).unwrap(),
+            blank: plan
+                .get("blank")
+                .map(|b| serde_json::from_value(b.clone()).unwrap())
+                .unwrap_or_default(),
+            previous: HashMap::new(),
+            log: io::BufWriter::new(fs::File::create_new(dir.join("transitions.jsonl")).unwrap()),
+        }),
         root: dir,
         per_branch: plan["each"] == true,
         special: plan["special"] == true,
@@ -374,6 +475,9 @@ fn play() {
                         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
             );
             audit.attempts.clear();
+            if let Some(watch) = &mut audit.watch {
+                watch.previous.clear();
+            }
             if audit.per_branch {
                 audit.seen.clear();
             }
