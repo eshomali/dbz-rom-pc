@@ -18,7 +18,7 @@ from tools.inventory.rom import require
 PRIVATE = ROOT / "checks"
 MODES = {"installed": "resolved", "fallback": "noart"}
 ROUTES = ("one", "two")
-CAST = {"Skirmish", "Volley", "Duel", "Pressure", "Final", "Frieza"}
+CAST = {"Skirmish", "Volley", "Duel", "Pressure", "EarlyPressure", "Final", "Frieza"}
 BLOCK = {"Counter", "Duel", "Final", "Frieza"}
 STYLES = CAST | BLOCK | {"Spar", "Rush", "Heavy"}
 
@@ -158,7 +158,7 @@ def check_selectors():
     files = {
         "combat/tactics.rs": [
             "matches!(s, Counter | Duel | Final | Frieza)",
-            "matches!(s, Skirmish | Volley | Duel | Pressure | Final | Frieza)",
+            "matches!(s, Skirmish | Volley | Duel | Pressure | EarlyPressure | Final | Frieza)",
             "if s == Heavy", "attack.push(action(HeavyStrike))",
             "vec![action(Block), wait(20)]", "wait(windup), action(MeleeAttack)",
             "(K::KiBlast, 8) => Some((24,", "(K::KiBlast, 5) => Some((25, pose.frame))",

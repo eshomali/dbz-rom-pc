@@ -2,7 +2,7 @@
 
 import unittest
 
-from tools.audit.r6_balance import BUILDS, TIMINGS, round_stats
+from tools.audit.r6_balance import BUILDS, TIMINGS, check_coverage, round_stats
 from tools.inventory.rom import Invalid
 
 
@@ -16,6 +16,18 @@ def sample():
 
 
 class StressTests(unittest.TestCase):
+    def test_one_timing_and_inactive_enemy_are_review_failures(self):
+        trials = {("trial", 1): [dict(attack=0)]}
+        counts = dict(wins=6, guarded=5)
+        stats = {("trial", 1, "bank"): counts}
+        with self.assertRaisesRegex(Invalid, "unguarded"):
+            check_coverage(trials, stats)
+        counts["wins"] = 7
+        check_coverage(trials, stats)
+        trials["trial", 1][0]["attack"] = None
+        with self.assertRaisesRegex(Invalid, "no attack observed"):
+            check_coverage(trials, stats)
+
     def test_keeps_losses_and_near_death_wins(self):
         rows = list(round_stats(sample()))
         self.assertEqual(len(rows), 5)

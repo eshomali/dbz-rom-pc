@@ -24,7 +24,7 @@ impl Sample {
         let Some(&i) = w.live_enemies().first() else { return false };
         let pl = w.pl_ref(w.player_idx(0).unwrap());
         let foe = w.en_ref(i);
-        self.stunned = if foe.stunned { self.stunned + 1 } else { 0 };
+        self.stunned = if foe.stunned || foe.ea.pos.raw == 10 { self.stunned + 1 } else { 0 };
         self.max_stun = self.max_stun.max(self.stunned);
         let enemy = w.ents[i].id;
         let swing = (5..=7).contains(&foe.ea.pos.raw);

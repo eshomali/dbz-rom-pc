@@ -18,9 +18,10 @@ enum Style {
     Pressure,
     Final,
     Frieza,
+    EarlyPressure,
 }
 use Style::*;
-const ALL: &[Style] = &[Spar, Rush, Heavy, Counter, Skirmish, Volley, Duel, Pressure, Final, Frieza];
+const ALL: &[Style] = &[Spar, Rush, Heavy, Counter, Skirmish, Volley, Duel, Pressure, Final, Frieza, EarlyPressure];
 const BASE: u16 = 3000;
 const STRIDE: u16 = 6;
 
@@ -48,9 +49,8 @@ fn style(id: &str, phase: usize) -> Style {
             _,
         )
         | ("i.vegeta" | "ii.duel" | "ii.juniors", 0) => Duel,
-        ("i.frieza.second" | "ii.future.cell", _) | ("i.vegeta" | "ii.perfect", 1) | ("ii.seventeen", 2) => {
-            Pressure
-        }
+        ("i.frieza.second", _) => EarlyPressure,
+        ("ii.future.cell", _) | ("i.vegeta" | "ii.perfect", 1) | ("ii.seventeen", 2) => Pressure,
         ("i.frieza.final", _) => Frieza,
         ("ii.victory", _) => Final,
         _ => panic!("missing tactics for {id}/{phase}"),
@@ -142,6 +142,9 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
         Volley => (248, 10, 24),
         Duel => (272, 8, 28),
         Pressure => (335, 5, 21),
+        // Second-form Frieza still closes faster than a duel. At low HP
+        // his combination also has a visible startup before the first hit.
+        EarlyPressure => (295, 11, 30),
         // The final Frieza approach is visibly faster than the preceding
         // three forms. Keep Cell's finish on its own cadence.
         Frieza => (356, 7, 23),
@@ -157,11 +160,11 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
         };
         decisions.push(test(IfCooldown2Over, test(threat, go(guard))).with(P::Frames, 100));
     }
-    if matches!(s, Pressure | Final | Frieza) {
+    if matches!(s, Pressure | EarlyPressure | Final | Frieza) {
         decisions.push(test(IfHpBelow, test(IfPlayerInMeleeRange, go(combo))).with(P::Frac, 32768));
     }
     decisions.push(test(IfPlayerInMeleeRange, go(strike)));
-    if matches!(s, Skirmish | Volley | Duel | Pressure | Final | Frieza) {
+    if matches!(s, Skirmish | Volley | Duel | Pressure | EarlyPressure | Final | Frieza) {
         let gap = if s == Skirmish { 100 } else { 145 };
         decisions.push(
             test(
@@ -186,6 +189,14 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
         cast.extend([wait(6), action(KiBlast)]);
     }
     cast.extend([wait(16), go(base)]);
+    let mut chain = vec![];
+    if s == EarlyPressure {
+        chain.extend([action(FacePlayer), action(StandStill), wait(windup)]);
+    }
+    chain.extend([
+        action(MeleeAttack), wait(if s == EarlyPressure { 12 } else { 6 }),
+        action(MeleeAttack), wait(32), go(base),
+    ]);
     [
         branch(Selector, decisions),
         branch(Sequence, attack),
@@ -208,10 +219,7 @@ fn states(s: Style, base: u16) -> [Node; STRIDE as usize] {
                 go(base),
             ],
         ),
-        branch(
-            Sequence,
-            vec![action(MeleeAttack), wait(6), action(MeleeAttack), wait(32), go(base)],
-        ),
+        branch(Sequence, chain),
     ]
 }
 

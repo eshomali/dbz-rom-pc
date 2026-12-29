@@ -77,6 +77,15 @@ def audit(path, route):
     return trials, stats
 
 
+def check_coverage(trials, stats):
+    """Require multiple successful timings even without a reactive guard."""
+    for (goal, phase), rows in trials.items():
+        require(any(r["attack"] is not None for r in rows), f"no attack observed at {goal}/{phase}")
+    for (goal, phase, build), summary in stats.items():
+        require(summary["wins"] - summary["guarded"] >= 2,
+                f"fewer than two unguarded wins at {goal}/{phase} with {build}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("full", type=Path)
@@ -98,6 +107,8 @@ def main():
             print(label, sum(r["wins"] for r in rows), "wins in", 10 * len(rows), "trials,",
                   sum(r["wins"] == 0 for r in rows), "winless groups")
     print(f"Open checks/{dest.name}/fights.csv")
+    check_coverage(a, full)
+    check_coverage(b, direct)
 
 
 if __name__ == "__main__":

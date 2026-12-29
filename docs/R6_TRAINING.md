@@ -21,7 +21,7 @@ sample with control in 1-16. All six branches crossed alive.
 | Left one trainee alive | 17,704 | 22,304 | 22,829 | 14,158 |
 | Passed all nine without fighting | 17,704 | 18,104 / 20,204 / 22,304 | 23,504 | 16,817 |
 | Lost after five wins and continued | 17,704 | None | 22,829 | 20,084 |
-| Full route with 52 Journal rewards | 19,359 | None | 23,884 | 12,259 |
+| Full route with 52 Journal receipts | 19,359 | None | 23,884 | 12,259 |
 | Historical save at the level-60 threshold | 17,700 | None | 22,825 | 12,657 |
 
 - **XP.** The [existing award](../engine/crates/wf-core/src/legacy/balance.rs)
