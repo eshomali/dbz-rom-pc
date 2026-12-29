@@ -8,7 +8,9 @@ import struct
 from tests import source_cast_one as cast, source_delivery_one as delivery
 from tests.source_cast_two import arrival, set_ram
 from tests.source_two import _pose, flight
-from tools.inventory.rom import read_image, require
+from tools.inventory import legacy2
+from tools.inventory.rom import BUS, read_image, require
+from . import encounters
 from .cartridge import DEFAULT, Game
 from .r5_sources_fields import focus
 from .r5_sources_transit import ROOT, actors, close_range, point
@@ -46,7 +48,21 @@ def sample(game, read, held):
     return rows
 
 
-def one(game, image):
+def sidesteps(game, state, read, start, count):
+    """Move perpendicular to the line of approach for 30 frames, then release."""
+    x, y = start["xy"]
+    u, v = start["at"]
+    results = {}
+    for key in ("LR" if abs(v-y) >= abs(u-x) else "UD"):
+        game.restore(state)
+        rows = sample(game, read, [key] * 30 + [""] * (count - 30))
+        require(all(r["area"] == start["area"] and r["enemy_hp"] == start["enemy_hp"]
+                    and r["xp"] == start["xp"] for r in rows), "wrong movement response")
+        results[key] = rows
+    return results
+
+
+def one(game, image, motion=False):
     start = cast.approach(game)
     delivery.high_level(delivery.Branch(game, image, start, "boss"))
     high = game.save()
@@ -72,6 +88,8 @@ def one(game, image):
             runs[name] = rows
         require(all(r["hp"] == 9000 for r in runs["neutral"][:tick])
                 and runs["neutral"][tick]["hp"] == 6124, "unexpected first contact")
+        if motion:
+            runs.update(sidesteps(game, snap, read, dict(runs["neutral"][0], xy=(x, y)), 168))
         results[sprite] = runs
     return results
 
@@ -100,11 +118,24 @@ def state_two(game):
                 at=enemy[:2], enemy_hp=enemy[2])
 
 
-def two(game, image):
+def placement(game, image, room):
+    """Match the live defeat pointer and behaviour list, including colocated actors."""
+    live = [game.u32(0x3001128 + i * 4) for i in range(game.u32(0x3001124))]
+    unit, = [a for a in live if game.u32(a) == 0x80252A4]
+    area = image.records(legacy2.AREAS, 327, 56)[room]
+    slot, = [(i, image.word(o + 8)) for i, o, kind in encounters._objects(image, area)
+             if kind == "enemy" and image.word(o + 20) == game.u32(unit + 0x184)
+             and BUS + o + 24 == game.u32(unit + 0x198)]
+    return slot
+
+
+def two(game, image, motion=False):
     flight(game)
     snap = game.save()
     results = {}
-    for room, x, y, leader, hp, taken, taps, held in TWO:
+    # Replay the same placements with the actual guided leaders too.
+    align = ((325, 500, 496, 4, 6500, 108, 0, 129), (195, 220, 367, 1, 2810, 19, 0, 0))
+    for room, x, y, leader, hp, taken, taps, held in TWO + (align if motion else ()):
         game.restore(snap)
         stats(game, leader)
         prior = {76: True} if room == 191 else {}
@@ -115,6 +146,8 @@ def two(game, image):
             _pose(game, (280, 330) if room == 251 else (248, 365))
         start = state_two(game)
         require(start["leader"] == leader and start["enemy_hp"] == hp, "bad ALFE combat record")
+        if motion:
+            slot, cls = placement(game, image, room)
         u, v = start["at"]
         x, y = start["xy"]
         aim = ("U" if v < y else "D") if abs(v-y) > abs(u-x) else ("L" if u < x else "R")
@@ -128,7 +161,11 @@ def two(game, image):
                     and rows[-1]["enemy_hp"] == hp - dealt, "wrong ALFE response")
             runs[name] = rows
         require(start["hp"] - runs["neutral"][-1]["hp"] == taken, "wrong ALFE damage")
-        results[room] = runs
+        if motion:
+            runs.update(sidesteps(game, save, lambda: state_two(game), start, 180))
+            for rows in runs.values():
+                rows[0].update(slot=slot, cls=cls)
+        results[room if room not in results else f"{room}.{leader}"] = runs
         if room == 191:
             game.restore(save)
             handoff = nineteen(game, start)
@@ -207,6 +244,7 @@ def main():
     parser.add_argument("image", type=Path)
     parser.add_argument("--core", type=Path, default=DEFAULT)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--motion", action="store_true", help="Also sample two lateral moves per opening")
     args = parser.parse_args()
     dest = args.out.resolve()
     require(dest.is_relative_to(ROOT / "checks"), "use a private checks path")
@@ -215,13 +253,13 @@ def main():
     with Game(image, args.core) as game:
         report = dict(source=game.source, core=game.digest, staged=True)
         if game_id == "legacy2":
-            report["probes"], report["nineteen"], report["chain"] = two(game, image)
+            report["probes"], report["nineteen"], report["chain"] = two(game, image, args.motion)
         else:
-            report["probes"] = one(game, image)
+            report["probes"] = one(game, image, args.motion)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with dest.open("x", encoding="utf8") as stream:
         json.dump(report, stream)
-    print(game_id, len(report["probes"]), "staged bosses, three input branches each passed")
+    print(game_id, len(report["probes"]), "staged bosses,", 5 if args.motion else 3, "branches each passed")
 
 
 if __name__ == "__main__":
