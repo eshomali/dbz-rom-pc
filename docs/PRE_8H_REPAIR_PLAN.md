@@ -106,7 +106,7 @@ Use [encounter evidence](../tools/audit/encounters.py), [combat tactics](../engi
 
 ### R6 · Balance progression, equipment and the economy
 
-**In progress.** [Windows results and reproduction](R6.md) include opening controls, the no-rest route and optional training gear. The [Journal](R6_JOURNAL.md) and [Other World](R6_TRAINING.md) checks separate earned play from staged boundary cases. A human first attempt remains open.
+**R6 verified on Windows.** [One fresh profile](R6_CAMPAIGN.md) reached the credits and completed all 166 earlier objectives and 52 Journal claims. The [delayed controller](R6_FIRST.md), [Goten alternatives](R6_GOTEN.md), [lower-level ending](R6_LEAN.md) and [four item exclusions](R6_ITEMS.md#availability) supplement the [balance tests](R6.md). The human first attempt is deferred to the end of development by the owner. The wider 8H matrix remains separate.
 
 Re-run [balance measurements](../tools/audit/balance.py) for every tuning batch. The 8G baseline covers 332 visits and 128 rounds. It uses free rests and replays successful timings. The extra Journal branch restores its snapshot, so the existing curves exclude those bonuses.
 
@@ -119,7 +119,7 @@ Re-run [balance measurements](../tools/audit/balance.py) for every tuning batch.
 
 Use the original provisional bands as comparison ranges, never automatic boosts. Raditz 1–5, King Kai 5–10, Saiyans 10–15, Namek and Ginyu 15–23, Frieza 23–30, Future Trunks 30–35, Androids 35–45, Cell 45–60, Other World 60–70, Saiyaman and tournament 65–80, Babidi and Majin Vegeta 80–110, Buu and fusion 110–145, final battles 145–175 and postgame 175–200.
 
-**Proposed sampling.** Run at least five independent input timings per high-risk fight and build, then a human first attempt. Review near-death wins, repeated losses, inactivity and major time differences. Measure XP before any floor, combat time, HP and EP, errors, retry time, money, healing and purchases. Include both early and deferred Journal play, the additional 1,500 team XP, nine Gohan points and 1,000 Z. Test a full bag, short funds, capped wallets, duplicate payouts, resale loops, a missed boss drop, abandoned training and older underleveled reserves.
+**Sampling.** Run at least five independent input timings per high-risk fight and build. Review near-death wins, repeated losses, inactivity and major time differences. Measure XP before any floor, combat time, HP and EP, errors, retry time, money, healing and purchases. Include both early and deferred Journal play, the additional 1,500 team XP, nine Gohan points and 1,000 Z. Test a full bag, short funds, capped wallets, duplicate payouts, resale loops, a missed boss drop, abandoned training and older underleveled reserves.
 
 **Pass when** every mandatory segment is winnable on a fresh main-only build without an undocumented level gift, forced purchase, inaccessible grind or exact-frame input. An ordinary build must have useful alternatives. Completionist rewards should help without bypassing intended story or boss phases. Document each threshold and economy adjustment with before-and-after evidence.
 

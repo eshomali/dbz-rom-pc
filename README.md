@@ -50,6 +50,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 If your older import shows blank item icons, follow the [repair instructions](docs/R6_ITEMS.md#optional-repair-for-earlier-imports).
 
+For help later in the game, see [Goten’s castle and airship routes](docs/R6_GOTEN.md) and [finishing without the last two training loops](docs/R6_LEAN.md). The [Windows campaign report](docs/R6_CAMPAIGN.md) covers levels, spending, retries and rewards from New Game through credits and the return to Kame Island.
+
 ## Build on Windows x64
 
 Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual Studio C++ desktop build tools with a Windows SDK. Rust 1.101.0 was used for the Windows build. The build also recognizes a local Rust installation in `.tools\rust\bin`. Run from the repository root.

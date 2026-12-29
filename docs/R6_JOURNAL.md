@@ -42,7 +42,10 @@ After Continue, the pilot used buttons for ten deferred paths, six fights and
 all four reward pages. The wallet rose from 2,165 to 3,165 Z. All five fighters
 gained 1,500 XP and Gohan gained nine additional points. Returning via West
 City, reloading and trying to claim the finale again preserved the rewards.
-This test does not establish a continuous walk through III.
+The [fresh campaign run](R6_CAMPAIGN.md) subsequently reproduced all
+52 claims after defeating Kid Buu and watching the credits. Its wallet
+went from 84,310 to 85,310 Z during the claims. The two runs have
+different starting balances and the same payout.
 
 ## Boundary cases
 

@@ -279,6 +279,44 @@ fn tracing() -> bool {
     std::env::var_os("WF_R6_JOURNAL").is_some()
 }
 
+// Generate inputs from the real Epilogue save. The release executable
+// plays the resulting stream in its own campaign and must save the same rewards.
+#[test]
+#[ignore = "requires the earned West City profile from tests/r6_continuous.py"]
+fn earned_return() {
+    use std::{fs, path::Path};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
+    let dir = Path::new(&std::env::var_os("WF_R6_EPILOGUE").unwrap()).canonicalize().unwrap();
+    assert!(dir.starts_with(root.join("checks")) && tracing());
+    let mut a = default_args(dir.clone());
+    a.no_mods = true;
+    a.content = root.join("userdata/content");
+    a.campaign = legacy::ID.into();
+    a.story_launch = Some(Some(0));
+    lab::configure(&mut a).unwrap();
+    let lab = a.profile.lab.as_ref().unwrap();
+    let app = make_app(&a, load_packs(&a).unwrap()).unwrap();
+    let mut sim = revisit(app, lab);
+    assert!(eras::has(&sim.world().story, legacy::third::CREDITS));
+    sim.fly(3, 0);
+    sim.fly(1, 0);
+    assert_eq!(claims(&mut sim, lab, 0..4, "deferred"), 52);
+    return_home(&mut sim);
+    sim.fly(1, 0);
+    blocked(&mut sim, 3, 9);
+    trace(&sim, "returned", 0);
+    assert_eq!(sim.hud().hero, sim.hud().pad);
+    let previous = sim.world().saves.generation;
+    sim.hold(A, 3);
+    sim.hold(0, 172);
+    sim.hold(A, 3);
+    sim.hold(0, 150);
+    assert_ne!(sim.world().saves.generation, previous);
+    let saved = sim.world().saves.slot(0).unwrap();
+    assert_eq!(earnings(&saved.story), earnings(&sim.world().story));
+    fs::write(dir.join("return.txt"), sim.script()).unwrap();
+}
+
 const TEAM: [usize; 5] = [0, 1, 4, 9, 10];
 
 fn trace(sim: &Run, step: &str, id: u16) {

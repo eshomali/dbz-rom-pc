@@ -538,6 +538,12 @@ pub(super) fn direct(app: App, lab: &lab::Lab) -> Vec<u8> {
 }
 
 pub(super) fn deferred(app: App, lab: &lab::Lab) {
+    let mut sim = revisit(app, lab);
+    optional::probe(&mut sim, lab);
+    travel::check(sim.world(), lab);
+}
+
+fn revisit(app: App, lab: &lab::Lab) -> Run {
     let mut sim = Run { app, buttons: vec![] };
     sim.hold(0, 155);
     assert!(wf_core::legacy::third::at_gate(sim.world()));
@@ -563,15 +569,15 @@ pub(super) fn deferred(app: App, lab: &lab::Lab) {
             break;
         }
     }
-    optional::probe(&mut sim, lab);
     let book = sim.world().story.ledger().unwrap();
     assert_eq!(book.quests.len(), legacy::all_steps().count());
     assert!(book.quests.values().all(|q| *q == wf_core::campaign::Quest::Complete));
     assert_eq!(trips, 10);
+    assert_eq!(wins, 6);
     side_paths::finished(sim.world());
-    travel::check(sim.world(), lab);
     eprintln!(
         "Revisited {trips} paths, {wins} field fights, {} total tasks",
         book.quests.len()
     );
+    sim
 }
