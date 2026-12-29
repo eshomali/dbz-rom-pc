@@ -19,12 +19,43 @@ ROUND = re.compile(
 )
 
 
+def route_lines(lines):
+    """Exclude only the two complete R5 Gero replays, never a live objective."""
+    pending = []
+    expected = [(first, key) for first, last in (("ii.cliff", "ii.trail"), ("ii.trail", "ii.cliff"))
+                for key in ("ii.track", first, last)]
+    forks = 0
+    active = False
+    for line in lines:
+        if line.startswith("Progress "):
+            active = line.split()[2] == "in"
+        if not active and line.startswith(("Level ii.track ", "Level ii.cliff ", "Level ii.trail ")):
+            require(not pending and forks < len(expected), "unexpected Gero fight")
+            pending.append(line)
+        elif pending and line.startswith("Combat "):
+            pending.append(line)
+        elif line.startswith("R5 Gero "):
+            require(len(pending) == 2 and forks < len(expected), "missing Gero replay")
+            first, key = expected[forks]
+            match = ROUND.fullmatch(pending[1])
+            require(line.startswith(f"R5 Gero {first} won {key} leader ") and match
+                    and pending[0].split()[1:4] == [key, "0", match[4]]
+                    and match.groups()[:3] == (key, "1", "1"), "wrong Gero replay")
+            pending.clear()
+            forks += 1
+        else:
+            require(not pending or not line.startswith(("Party ", "Progress ", "Level ", "test result:")),
+                    "unfinished Gero replay")
+            yield line
+    require(not pending and forks in (0, len(expected)), "incomplete Gero replays")
+
+
 def measurements(lines):
     """Match a live spawn to the last neutral frame, before the fight button."""
     chapters = []
     steps, fights = [], []
     party = before = spawn = None
-    for line in lines:
+    for line in route_lines(lines):
         if line.startswith("Party "):
             _, goal, choices = line.split()
             party = FIGHTERS[int(choices)] if choices.isdecimal() else choices
