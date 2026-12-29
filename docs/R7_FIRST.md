@@ -6,7 +6,7 @@ The Windows campaign already tracks unique objectives, deliveries and side-trip 
 
 ## Reproduce the checks
 
-Set `$legacyI` to the standalone US image. Set `$log` to one complete passing Windows run with Full, Direct and the postgame returns. The R6 stock campaign log was used here. Omitting `--log` gives no Windows credit. The audit requires the locally imported content folder. The cartridge runs use the local mGBA libretro core and accept `--core`.
+Set `$legacyI` to the standalone US image. Set `$log` to one complete passing Windows run with Full, Direct and the postgame returns. The check passed against the R6 stock campaign log and the new R7 Windows gameplay log. Omitting `--log` gives no Windows credit. The audit requires the locally imported content folder. The cartridge runs use the local mGBA libretro core and accept `--core`.
 
 ```powershell
 python -B -m unittest tests.test_r7_first
@@ -63,4 +63,4 @@ The existing [Windows receipt checks](R3_I.md) cover all 83 Legacy I objectives 
 | Tien, Chiaotzu, Yamcha, Puar | First meetings give 500 XP each. Four cold runs cover the opening, with staged checks of both later meeting orders. | Four first meetings give 7 XP each. Reload checks cover the unpaid and confirmed states. The warning and lesson grant zero. |
 | Snake Way | The escape reaches q73 without the fight payment. The separate combat control uses staged high XP and verifies q26 gives 3,500 XP once. | Fighting pays 50 XP. Escape pays zero immediately and adds the 50 at the fruit event. Both branches converge after the fruit. |
 
-The earlier [delivery controls](R3_DELIVERY_I.md) describe alternate hand-in orders. The current comparison uses prior Windows gameplay logs and newly executed cartridge controls. Windows pickup coverage still needs a controller sweep, persistence checks, deliberate handling of the room 14 exception and validation that respawning supplies cannot duplicate one-time quest receipts.
+The earlier [delivery controls](R3_DELIVERY_I.md) describe alternate hand-in orders. Windows pickup coverage still needs a controller sweep, persistence checks, deliberate handling of the room 14 exception and validation that respawning supplies cannot duplicate one-time quest receipts.

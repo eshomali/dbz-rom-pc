@@ -10,9 +10,9 @@ An outing returns to the current objective's save pad or the island pad during f
 | --- | --- |
 | 37 · Golden Capsules | Meet the researcher after reaching West City. Check 22 locations, deliver an autograph, get the angler's request before fetching bait, and speak with one more local. Later stops open with story progress. Return 25 capsules for 250 Z and short landings on subsequent Journal outings. |
 | 38 · Missing Namekians | After the encounter with Perfect Cell, visit the lobby, find seven friends in any order and send them home for 250 Z. Six cannot trigger the send-off. The existing New Namek trip and Cooler fight remain available independently. |
-| Sparring | Finish gravity training. Win three rounds in order. Follow the highlighted direction or press X within 120 simulation frames per step. A mistake or timeout resets the drill. Press X to retry. Each win grants 500 team XP and three assignable points for Gohan once. |
+| Sparring | Finish gravity training. Defeat Yamcha, Krillin and Tien in order. Each round grants 500 XP per fighter and three assignable points for Gohan once. See [R7 controls](R7.md). |
 | Trophies | Resolve Trunks's future. In Flight → Party, select the matching level-50 fighter for each trophy. Gohan, Piccolo, Future Trunks and Vegeta can finish in any order. During postgame revisits each named reserve must still qualify, even when the native roster cannot select them. |
-| Hercule | The fourth trophy opens a guest circuit at level 40. Five drills add two levels apiece. Reach 50, then complete the city finale for 500 Z. The guest uses the installed player sheet. The main party, equipment and native character slots stay intact. |
+| Hercule | The fourth trophy opens a guest circuit at level 40. Five matches add two levels apiece. Reach 50, then complete the city finale for 500 Z. The guest uses the installed player sheet. The main party, equipment and native character slots stay intact. |
 
 After all three sparring wins and the future report, the last round becomes **Extra practice** if any trophy fighter is still short. Each success awards up to 500 XP to each such fighter, capped at level 50. This lets older slots recover after exhausting their battles. The one-time money and stat awards remain closed.
 
@@ -22,7 +22,7 @@ The [offline audit](../tools/audit/optional.py) links source events to the [52 J
 
 * There are 26 field placements of item 17. The four area pairs 179/190, 271/286, 273/275 and 308/310 each share a flag. The alternate records have no award callback. The three NPC awards complete flags 218–242. Turning in the set records the reward separately. The journal retains collection history. Flight already supplies world travel, so the Golden Capsule shortens landings. The finale leaves the last NPC available to prevent a permanent miss.
 * Seven rescues and the send-off use separate receipts. The guided rescue chain and the earlier two-step ship and Cooler trip can be played in either order. The original ship checks and 600,000-XP defeat command are source evidence. The connected campaign uses its own progression curve.
-* The ring uses timed combinations and flexible points in place of the three fixed stat items. Hercule's level-50 check is confirmed by the source. His five drills and short ending are adaptations. He remains a guest during those fields. Full party combat, the original ending sequence and full free-roam progression for him remain open.
+* R7 makes the timed combinations optional warm-ups. The ring still pays flexible points in place of three fixed stat items. Hercule's level-50 check is confirmed by the source. His five opponents and short ending are adaptations. He remains a guest during those fields. Full party membership and free-roam progression for him remain open.
 * The [museum checks](../engine/crates/wf-native/src/third_test/exhibits.rs) stage acquisition commands, shop stock, drop callbacks, locations and the third campaign state. They exercise the donation scripts and exhibit buttons. These checks cannot establish that every item can be reached naturally in one playthrough.
 
 ## Implementation and checks

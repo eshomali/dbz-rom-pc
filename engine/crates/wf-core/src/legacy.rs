@@ -124,6 +124,9 @@ pub enum Panel {
     Flare { since: u32 },
     Dialogue { step: usize, complete: bool, page: usize },
     Island { tick: u16 },
+    Ring { id: u16 },
+    Retry,
+    Finale { page: usize },
 }
 pub fn enabled(d: &GameData) -> bool {
     d.field
@@ -838,7 +841,8 @@ pub(crate) fn tick(w: &mut World) {
     let prev = h.panel;
     let mut panel = prev;
     match prev {
-        Panel::Journal { .. } | Panel::Found | Panel::Drill { .. } => return,
+        Panel::Journal { .. } | Panel::Found | Panel::Drill { .. }
+        | Panel::Ring { .. } | Panel::Retry | Panel::Finale { .. } => return,
         Panel::Dialogue { step, complete, page } => {
             panel = encounters::read(w, step, complete, page, k);
         }

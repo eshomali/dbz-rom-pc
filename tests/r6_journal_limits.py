@@ -102,7 +102,7 @@ def wallet(out, source, binary):
     doc = read(source, "ii.area.263")
     check(receipts(doc) == EXPECTED - {"optional.196"}, "Use the pre-finale departure")
     doc["story"]["zenie"] = LIMIT - 1
-    won = run(out, "prize", doc, PRIZE + keys("AA") + "N165,", binary)
+    won = run(out, "prize", doc, PRIZE + keys("AAAAA") + "N165,", binary)
     check(won["story"]["zenie"] == LIMIT and receipts(won) == EXPECTED, "Uncapped finale reward")
     # Make room for a duplicate, then attempt to collect a second time after Continue.
     spent = run(out, "spend", won, BUY, binary)

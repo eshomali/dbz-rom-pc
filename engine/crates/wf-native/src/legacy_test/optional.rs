@@ -2,6 +2,7 @@
 //! By default the input branches leave both recorded playthroughs intact.
 //! WF_R6_JOURNAL instead keeps early claims on the full route through III.
 mod guest;
+mod ring;
 
 use super::{
     side_paths::{earnings, reload, return_home},
@@ -121,15 +122,15 @@ pub(super) fn drill(sim: &mut Run, id: u16) {
         assert!(matches!(sim.hud().panel, Panel::Drill { step: 1, .. }));
         sim.press(B);
         assert_eq!(sim.hud().panel, Panel::Closed);
-        sim.press(A);
+        sim.press(A | wf_view::buttons::L);
         sim.press(UP); // Round one begins with Left.
         assert_eq!(sim.hud().panel, Panel::Closed);
-        sim.press(A);
+        sim.press(A | wf_view::buttons::L);
         sim.hold(0, BEAT as usize);
         assert_eq!(sim.hud().panel, Panel::Closed);
         assert!(sim.hud().near);
         assert_eq!(earnings(&sim.world().story), before);
-        sim.press(A);
+        sim.press(A | wf_view::buttons::L);
     }
     for (i, &key) in keys.iter().enumerate() {
         assert!(
@@ -436,12 +437,25 @@ fn claims(sim: &mut Run, lab: &lab::Lab, pages: std::ops::Range<usize>, step: &s
             if !post && matches!(id, 400 | 196) {
                 eprintln!("Hercule field {id} frame {}", sim.buttons.len());
             }
-            sim.press(A);
-            if !post && id == 400 {
-                eprintln!("Hercule drill frame {}", sim.buttons.len());
-            }
             if page == 2 || page == 3 && (4..=8).contains(&index) {
-                drill(sim, id);
+                ring::win(sim, id);
+            } else {
+                sim.press(A);
+                if id == 196 {
+                    for page in 0..legacy::optional::FINALE.len() {
+                        assert_eq!(sim.hud().panel, Panel::Finale { page });
+                        sim.app.sim.view(&mut sim.app.view);
+                        let guests = sim.app.view.sprites.iter()
+                            .filter(|s| (u32::MAX-83..=u32::MAX-80).contains(&s.entity)).count();
+                        assert_eq!(guests, if page == 2 { 4 } else { 0 });
+                        if page == 2 {
+                            let cameo = sim.app.view.sprites.iter().find(|s| s.entity == u32::MAX - 81).unwrap();
+                            assert!(cameo.sheet.ends_with("_piccolo"), "wrong guest {}", cameo.sheet);
+                        }
+                        sim.hold(0, 45);
+                        sim.press(A);
+                    }
+                }
             }
             assert_eq!(sim.hud().panel, Panel::Found, "{id}");
             if !post && id == 196 {
@@ -538,5 +552,7 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
     assert!(sim.app.sim.restore(&start));
     assert_eq!(sim.app.sim.state_hash(), hash);
     sim.buttons.truncate(offset);
+    // Keep the historical warm-up marker consumed by the earlier audits.
     eprintln!("Journal: {count} claims, 8 drills, postgame {post}");
+    eprintln!("R7 Journal: 8 bouts won and finale accepted, postgame {post}");
 }

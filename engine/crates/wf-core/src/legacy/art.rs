@@ -120,11 +120,15 @@ pub(crate) fn body_track<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, i3
     } else {
         resolve(w, &w.story, p.form)?
     };
+    body_sheet(w, p, index, guest)
+}
+
+pub(crate) fn body_sheet<'a>(w: &'a World, p: &Player, index: i32, guest: bool) -> Option<(&'a Sprite, i32, u16, bool)> {
     let sprite = w.data.sprite(index)?;
     let mut frame = p.ap.frame.max(0) as usize;
     // The player winds up for one cel before the hit. Actor tracks begin
     // at contact. Their last rest cel must not replace a visible swing.
-    let combo = matches!(index, 446 | 753 | 828 | 1046 | 1053) && matches!(p.ap.raw, 5..=7);
+    let combo = matches!(index, 446 | 753 | 828 | 1046 | 1053 | 1356 | 1276 | 1321) && matches!(p.ap.raw, 5..=7);
     let raw = if guest {
         if matches!(p.ap.raw, 2 | 3) { 2 } else { 1 }
     } else if combo && frame == 0 {

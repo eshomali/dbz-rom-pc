@@ -7,6 +7,7 @@ from PIL import Image
 
 from campaign import CONTINUE, ROOT, SAVE, check
 from legacy_one import play, read
+from replay_trace import Trace
 
 
 def profile_for(source, label):
@@ -28,16 +29,30 @@ def receipts(doc):
     return {key for key in doc["progress"]["rewards"] if key.startswith("optional.")}
 
 
+def fight(t, travel):
+    home = t.state["area"]
+    field = t.play(travel + "N145,R45,N8,A2,N5,R36")
+    check(field["area"][0] == 99 and field["area"][1] in (640, 641, 642, 647, 648, 649, 650, 651),
+          f"Ring did not open, ended in {field['area']}")
+    for _ in range(150):
+        if t.play("RA1,R5")["fade"] != field["fade"]:
+            break
+    check(t.play("N165")["area"] == home, "Did not win the bout")
+
+
 def training(source):
     original = source.read_bytes()
     start = read(source, "ii.area.263")
     check(start["progress"]["quests"]["ii.depart"] == "active" and not receipts(start), "Use a pre-Journal save")
     profile, slot = profile_for(source, "practice")
-    sequence = ["LRA", "ULDA", "DRAUA"]
-    route = "N200,"
-    for index, drill in enumerate(sequence):
-        route += keys("EUARR" + "D" * index + "A") + "N145,R45,N8," + keys("A" + drill + "A") + "N145,"
-    play(profile, "rounds", CONTINUE, route + SAVE + ",N160", 50)
+    # Generate controller inputs on a separate copy. The release must then
+    # reproduce the wins from the original departure without the observer.
+    with Trace(profile.parent / "plan", source) as t:
+        t.play("N200")
+        for index in range(3):
+            fight(t, keys("EUARR" + "D" * index + "A"))
+        t.play(SAVE + ",N160")
+    play(profile, "rounds", CONTINUE, ",".join(t.buttons), 50)
     won = read(slot, "ii.area.263")
     check(receipts(won) == {"optional.212", "optional.213", "optional.214"}, "Missing training round")
     team = (0, 1, 4, 9, 10)
@@ -46,7 +61,7 @@ def training(source):
     cap = 12250
     count = (cap - min(xp(won)[1:]) + 499) // 500
     check(0 < count <= 25, "Use a departure with a reserve below level 50 after training")
-    repeat = keys("EUARRDDA") + "N145,R45,N8," + keys("A" + sequence[-1] + "A") + "N145,"
+    repeat = keys("EUARRDDA") + "N145,R45,N8," + keys("ADRAUAA") + "N145,"
     play(profile, "practice", CONTINUE, "N200," + repeat * count + SAVE + ",N160", 50)
     ready = read(slot, "ii.area.263")
     check(xp(ready) == [xp(won)[0]] + [max(v, cap) for v in xp(won)[1:]], "Practice must stop at 50")
@@ -60,6 +75,7 @@ def training(source):
           "Ring failed to close")
     check(original == source.read_bytes(), "Changed old save")
     print("PASS archived reserve training", count, "extra rounds", xp(ready), flush=True)
+    return slot
 
 
 def campaign(controls, source):

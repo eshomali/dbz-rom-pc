@@ -44,7 +44,7 @@ fn guided_passage_hint_clears_wolf() {
     assert_eq!(hint_left(320, size, 44, hero, Some((112, 76))), 320 - size - 6);
 }
 
-pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf_content::Packs, vx: i32, vy: i32) {
+pub(crate) fn draw(world: &World, ring: Option<&World>, renderer: &mut wf_render::Renderer, packs: &wf_content::Packs, vx: i32, vy: i32) {
     let (fb, w, h) = (&mut renderer.fb[..], renderer.w, renderer.h);
     let (width, height) = (w as i32, h as i32);
     let block = |fb: &mut [u32], x, y, r, b, color| fill_rect(fb, w, h, x, y, r, b, color);
@@ -62,6 +62,38 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
         return;
     }
     let Some(info) = legacy::hud(world) else { return };
+    if let (Some(fight), Panel::Ring { id }) = (ring, info.panel) {
+        use crate::story::ring::{name, tell, LIMIT};
+        let (x, y) = (width / 2 - 112, height - 22);
+        let hint = "X HIT   Z BLAST   S GUARD   BACKSPACE EXIT";
+        let wide = text_width(hint);
+        let hint = if wide <= width - 16 { hint } else { "X HIT  Z KI  S GUARD  BACKSPACE EXIT" };
+        let left = (width - text_width(hint)) / 2;
+        frame(fb, left - 5, 3, text_width(hint) + 10, 16, ICE);
+        text(fb, left, 8, hint, PAPER);
+        let player = |i| fight.pl_ref(fight.player_idx(i).unwrap());
+        let warn = tell(id, fight.frame);
+        frame(fb, x, y, 224, 22, if warn { GOLD } else { ICE });
+        let who = if id >= 400 { "Hercule" } else { "Gohan" };
+        text(fb, x + 5, y + 4, who, ICE);
+        let right = name(id);
+        text(fb, x + 219 - text_width(right), y + 4, right, GOLD);
+        let clock = format!("{:02}", LIMIT.saturating_sub(fight.frame).div_ceil(60));
+        text(fb, x + 106, y + 5, &clock, PAPER);
+        for i in 0..2 {
+            let rec = &player(i).rec;
+            let bar = 90 * rec.hp.max(0) / rec.max_hp.max(1);
+            let at = if i == 0 { x + 5 } else { x + 129 };
+            block(fb, at, y + 14, 90, 3, INK);
+            block(fb, at + if i == 0 { 0 } else { 90 - bar }, y + 14, bar, 3, if i == 0 { ICE } else { GOLD });
+            let ki = 90 * rec.ep.clamp(0, rec.max_ep.max(1)) / rec.max_ep.max(1);
+            block(fb, at + if i == 0 { 0 } else { 90 - ki }, y + 18, ki, 2, PAPER);
+        }
+        if warn {
+            text(fb, x + 132, y + 4, "!", GOLD);
+        }
+        return;
+    }
     let post = legacy::third::active(world);
     let accent = if info.side { ICE } else { GOLD };
     let (hx, hy) = (info.hero.0 + 7 - vx, info.hero.1 + 3 - vy);
@@ -155,7 +187,19 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
             frame(fb, 28, 10, text_width(&item.progress) + 23, 20, GOLD);
             text(fb, 43, 16, &item.progress, PAPER);
         }
-        if info.panel == Panel::Found {
+        if let Panel::Finale { page } = info.panel {
+            let (speaker, line) = optional::FINALE[page];
+            frame(fb, x, y, 222, 48, GOLD);
+            text(fb, x + 8, y + 6, speaker, GOLD);
+            text(fb, x + 166, y + 6, "X  NEXT", ICE);
+            for (n, row) in line.lines().enumerate() {
+                text(fb, x + 8, y + 21 + n as i32 * 10, row, PAPER);
+            }
+        } else if info.panel == Panel::Retry {
+            frame(fb, x, y, 222, 48, ICE);
+            text(fb, x + 8, y + 7, "Round lost", GOLD);
+            text(fb, x + 8, y + 24, "X  Retry         Z  Leave ring", PAPER);
+        } else if info.panel == Panel::Found {
             frame(fb, x, y, 222, 48, GOLD);
             text(fb, x + 8, y + 6, item.title, GOLD);
             text(fb, x + 161, y + 6, "X  FINISH", ICE);
@@ -183,9 +227,11 @@ pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf
             }
             block(fb, mx - 5, my - 1, 10, 2, INK);
             let note = if !info.near { "Walk to the marker" }
+                else if item.bout { "X Fight   A+X Practice" }
                 else if optional::sequence(item.id).is_empty() { "X  Inspect" } else { "X  Start drill" };
             frame(fb, x, y + 13, 222, 35, ICE);
-            text(fb, x + 8, y + 19, item.title, GOLD);
+            let label = if item.bout { crate::story::ring::name(item.id) } else { item.title };
+            text(fb, x + 8, y + 19, label, GOLD);
             if !guest && text_width(item.title) + text_width(&item.progress) < 202 {
                 text(fb, x + 213 - text_width(&item.progress), y + 19, &item.progress, ICE);
             }

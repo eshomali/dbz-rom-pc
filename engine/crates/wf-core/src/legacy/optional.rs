@@ -72,7 +72,7 @@ const STOPS: &[Stop] = &[
     Stop(402, 175, (128, 136), "Hercule   Feint"),
     Stop(403, 175, (128, 136), "Hercule   Rush"),
     Stop(404, 175, (128, 136), "Hercule   Final round"),
-    Stop(196, 67, (280, 592), "Hercule   The finale"),
+    Stop(196, 67, (432, 984), "Hercule   The finale"),
 ];
 
 // Keep all historical room numbers and the four original pages stable.
@@ -279,7 +279,7 @@ fn needs(s: &Story, id: u16) -> Option<&'static str> {
         213 | 214 if !yes(id - 1) => "Win the previous round",
         302 | 303 | 305 | 306 if !done(s, "ii.report") => "Finish the future story",
         400 if trophies(s) != 4 => "Earn all four trophies",
-        401..=404 if !yes(id - 1) => "Clear the previous drill",
+        401..=404 if !yes(id - 1) => "Win the previous round",
         196 if guest_level(s) < 50 => "Hercule needs level 50",
         _ => {
             if let Some(who) = fighter(id) {
@@ -359,6 +359,7 @@ fn blocked(s: &Story, id: u16) -> Option<&'static str> {
 }
 pub struct Entry {
     pub id: u16,
+    pub bout: bool,
     pub map: usize,
     pub title: &'static str,
     pub locked: Option<&'static str>,
@@ -435,6 +436,7 @@ fn entry(s: &Story, n: usize, page: usize) -> Entry {
     };
     Entry {
         id,
+        bout: bout(s, id),
         map,
         title,
         locked: blocked(s, id),
@@ -449,6 +451,40 @@ pub fn journal(s: &Story, page: usize, index: usize) -> Entry {
 pub fn outing(s: &Story, room: usize) -> Entry {
     let n = room - BASE;
     entry(s, n, START.partition_point(|&k| k <= n) - 1)
+}
+
+fn bout(s: &Story, id: u16) -> bool {
+    matches!(id, 212..=214 | 400..=404) && !practice(s, id)
+}
+
+pub const FINALE: [(&str, &str); 3] = [
+    ("Announcer", "Five rounds. Five wins.\nWho wants to hear from the champ?"),
+    ("Hercule", "I brought four trophies today.\nLook at the names on them."),
+    ("Hercule", "Gohan, Piccolo, Trunks, Vegeta!\nCome up here. Take a bow!"),
+];
+
+/// Bring the four trophy winners on stage for the last line. These are
+/// presentation objects. Neither the guest nor the party changes slots.
+pub(crate) fn stage(w: &World, out: &mut wf_view::RenderView) {
+    use wf_view::{SpriteDraw, FrameSel, SpriteEffect};
+    if !is_guest(w) { return; }
+    let Some(h) = hud(w) else { return };
+    if !matches!(h.panel, Panel::Finale { page: 2 } | Panel::Found) || stop(h.room - BASE).0 != 196 {
+        return;
+    }
+    let Some(vegeta) = w.data.form(26) else { return };
+    for (i, (sheet, fallback, offset)) in [(900, 753, -33), (213, 213, -65), (912, 828, 33), (vegeta.gfx - 9, vegeta.gfx - 9, 65)]
+        .into_iter().enumerate()
+    {
+        let Some(sp) = w.data.sprite(sheet).or_else(|| w.data.sprite(fallback)) else { continue };
+        let Some(pose) = sp.anim_raw(1).and_then(|a| a.steps(0).first()) else { continue };
+        out.sprites.push(SpriteDraw {
+            entity: u32::MAX - 80 - i as u32,
+            sheet: format!("sprites/{}", sp.id),
+            frame: FrameSel::Frame { index: pose.frame, flip: pose.flip },
+            x: h.hero.0 + offset, y: h.hero.1, priority: 3, mirror: false, effect: SpriteEffect::None,
+        });
+    }
 }
 
 pub fn sequence(id: u16) -> &'static [u16] {
@@ -570,15 +606,22 @@ pub(super) fn tick(w: &mut World) -> bool {
         }
     } else {
         let n = h.room - BASE;
-        let moves = sequence(stop(n).0);
+        let id = stop(n).0;
+        let moves = sequence(id);
         match h.panel {
+            Panel::Retry if k & A != 0 => panel = Panel::Ring { id },
+            Panel::Retry | Panel::Finale { .. } if k & (B | input::SELECT) != 0 => panel = Panel::Closed,
+            Panel::Finale { page } if k & A != 0 => {
+                panel = if page + 1 < FINALE.len() { Panel::Finale { page: page + 1 } } else { Panel::Found };
+            }
             Panel::Drill { step, since } => {
                 let pressed = k & (input::DPAD | A);
                 if k & B != 0 || w.frame.wrapping_sub(since) >= BEAT || pressed != 0 && moves[step] != pressed {
                     panel = Panel::Closed;
                 } else if pressed != 0 {
                     panel = if step + 1 == moves.len() {
-                        Panel::Found
+                        // A warm-up can be repeated but never pays the fight.
+                        if bout(&w.story, id) { Panel::Closed } else { Panel::Found }
                     } else {
                         Panel::Drill {
                             step: step + 1,
@@ -600,7 +643,11 @@ pub(super) fn tick(w: &mut World) -> bool {
                 return true;
             }
             Panel::Closed if h.near && k & A != 0 => {
-                panel = if moves.is_empty() {
+                panel = if bout(&w.story, id) && prev.held & input::L == 0 {
+                    Panel::Ring { id }
+                } else if id == 196 {
+                    Panel::Finale { page: 0 }
+                } else if moves.is_empty() {
                     Panel::Found
                 } else {
                     Panel::Drill {

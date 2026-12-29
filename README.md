@@ -50,6 +50,8 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 If your older import shows blank item icons, follow the [repair instructions](docs/R6_ITEMS.md#optional-repair-for-earlier-imports).
 
+**R7 in progress** — [Journal battles and side quests](docs/R7.md). Open **Backspace → Up → X** in Legacy II or on a postgame return. At a sparring or Hercule marker, press **X** to fight or **A + X** to warm up. Defeat the opponent and confirm with **X** to collect the reward. The fourth trophy unlocks Hercule's five matches.
+
 For help later in the game, see [Goten’s castle and airship routes](docs/R6_GOTEN.md) and [finishing without the last two training loops](docs/R6_LEAN.md). The [Windows campaign report](docs/R6_CAMPAIGN.md) covers levels, spending, retries and rewards from New Game through credits and the return to Kame Island.
 
 ## Build on Windows x64

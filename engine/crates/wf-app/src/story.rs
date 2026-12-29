@@ -23,12 +23,15 @@ use wf_view::{Buttons, RenderView, Sim, SimEvent};
 
 mod economy;
 mod exhibits;
+pub(crate) mod ring;
 
 /// the GBA's load lengths per destination area (display frames without a logic frame; measured)
 const LOAD_LAG: &str = include_str!("load_lag.json");
 
 pub struct StorySim {
     pub session: Session,
+    // Campaign scripts and party records stay suspended at the ring door.
+    ring: Option<Box<Session>>,
     /// the script host: the same glue the segment harness replays the real game with (`wf_import::StoryHost`:
     /// nested on-enter scripts inside a script's warp, defeat-callback holds, the countdown ...)
     host: wf_import::StoryHost,
@@ -74,6 +77,7 @@ fn unhex_slots(v: &serde_json::Value) -> Vec<Vec<u8>> {
 #[derive(Clone)]
 pub struct StoryState {
     pub session: wf_core::session::Snapshot,
+    ring: Option<Box<wf_core::session::Snapshot>>,
     pub host: wf_import::HostSnapshot,
     pub prev: [u16; MAX_PLAYERS],
     pub steps: u64,
@@ -147,10 +151,20 @@ impl StorySim {
     /// The in-process snapshot (rollback netcode, rewind): the session, the script host's between-frames state, the
     /// input edges and the step count - `Sim::snapshot` is its byte form.
     pub fn save_mem(&self) -> StoryState {
-        StoryState { session: self.session.snapshot(), host: self.host.snapshot(), prev: self.prev, steps: self.steps }
+        StoryState {
+            session: self.session.snapshot(),
+            ring: self.ring.as_ref().map(|s| Box::new(s.snapshot())),
+            host: self.host.snapshot(), prev: self.prev, steps: self.steps,
+        }
     }
     pub fn load_mem(&mut self, s: &StoryState) {
         self.session.restore(&s.session);
+        self.ring = s.ring.as_ref().and_then(|state| {
+            let mut fight = ring::start(self.world())?;
+            fight.restore(state);
+            Some(fight)
+        });
+        self.presenter.reset();
         self.host.restore(&s.host);
         self.prev = s.prev;
         self.steps = s.steps;
@@ -236,7 +250,7 @@ impl StorySim {
         // the first area's load scripts (gates, doors, bridges) before frame 0
         host.start(&mut session);
         let errors = host.errors.clone();
-        Ok(StorySim { session, host, prev: [0; MAX_PLAYERS], errors, init_events, presenter: Default::default(), steps: 0, start: None })
+        Ok(StorySim { session, ring: None, host, prev: [0; MAX_PLAYERS], errors, init_events, presenter: Default::default(), steps: 0, start: None })
     }
 
     /// Story mode from a real-game checkpoint: the RAM of an area-entry cut imported ONCE (`wf_import`), then the
@@ -261,7 +275,7 @@ impl StorySim {
         let errors = host.errors.clone();
         let mut prev = [0; MAX_PLAYERS];
         prev[0] = imp.prev_keys;
-        Ok(StorySim { session, host, prev, errors, init_events: Vec::new(), presenter: Default::default(), steps: 0, start: None })
+        Ok(StorySim { session, ring: None, host, prev, errors, init_events: Vec::new(), presenter: Default::default(), steps: 0, start: None })
     }
 
     pub fn from_import(packs: &Packs, ram: &wf_import::GbaRam) -> Result<StorySim, String> {
@@ -284,11 +298,15 @@ impl StorySim {
         let errors = host.errors.clone();
         let mut prev = [0; MAX_PLAYERS];
         prev[0] = imp.prev_keys;
-        Ok(StorySim { session, host, prev, errors, init_events: Vec::new(), presenter: Default::default(), steps: 0, start: None })
+        Ok(StorySim { session, ring: None, host, prev, errors, init_events: Vec::new(), presenter: Default::default(), steps: 0, start: None })
     }
 
     pub fn world(&self) -> &World {
         &self.session.world
+    }
+
+    pub fn ring(&self) -> Option<&World> {
+        self.ring.as_ref().map(|s| &s.world)
     }
 
     /// the script host's state (timers, pending wait; harnesses)
@@ -468,13 +486,22 @@ impl Sim for StorySim {
 
     fn step(&mut self, inputs: &[Buttons], events: &mut Vec<SimEvent>) {
         events.append(&mut self.init_events);
-        self.presenter.before_step(&self.session.world);
         let mut frames = [InputFrame::default(); MAX_PLAYERS];
         for (k, f) in frames.iter_mut().enumerate() {
             let h = inputs.get(k).copied().unwrap_or(0);
             *f = InputFrame::from_held(h, self.prev[k]);
             self.prev[k] = h;
         }
+        if let Some(fight) = self.ring.as_mut() {
+            if let Some(panel) = ring::step(&self.session.world, fight, frames[0], events) {
+                self.session.world.field.as_mut().unwrap().journey = panel;
+                self.ring = None;
+                self.presenter.reset();
+            }
+            self.steps += 1;
+            return;
+        }
+        self.presenter.before_step(&self.session.world);
         // one logic frame in the playthrough's host order (wf-import host.rs `step_inputs`)
         let seen = self.host.errors.len();
         // the title's New Game / Continue (and a game over's return to the title) replace the world: the new field
@@ -486,12 +513,17 @@ impl Sim for StorySim {
             self.host.drop_scripts();
         }
         self.host.step_inputs(&mut self.session, frames);
+        self.ring = ring::start(self.world());
         self.errors.extend(self.host.errors[seen.min(self.host.errors.len())..].iter().cloned());
         wf_core::view::sim_events(&self.session.world, events);
         self.steps += 1;
     }
 
     fn view(&self, out: &mut RenderView) {
+        if let Some(fight) = self.ring() {
+            ring::view(self.world(), fight, out);
+            return;
+        }
         wf_core::view::render_view(&self.session.world, out);
         self.presenter.apply(out);
         // Legacy tiles and actor sheets have their own palettes. A Classic
@@ -507,12 +539,13 @@ impl Sim for StorySim {
         self.steps
     }
     fn state_hash(&self) -> u64 {
-        self.session.world.state_hash()
+        let hash = self.session.world.state_hash();
+        self.ring().map_or(hash, |w| hash.rotate_left(17) ^ w.state_hash())
     }
     /// save states / rewind / rollback for story mode: the session (world, its input edges, outcome), the script
     /// host's between-frames state (the running thread, globals, host state, queue, suspended scripts) and this sim's
     /// input edges. "WFS1", u32 session length, the session bytes, u32 host length, the host (JSON), 4 x u16 prev, u64
-    /// steps.
+    /// steps. Only an active Journal bout appends a second session after steps.
     /// The presenter's one-frame view lag is not kept: the first frame after a restore shows the restored state.
     fn snapshot(&self) -> Option<Vec<u8>> {
         let mut v = b"WFS1".to_vec();
@@ -526,6 +559,9 @@ impl Sim for StorySim {
             v.extend(p.to_le_bytes());
         }
         v.extend(self.steps.to_le_bytes());
+        if let Some(fight) = &self.ring {
+            v.extend(fight.snapshot_bytes());
+        }
         Some(v)
     }
     fn restore(&mut self, b: &[u8]) -> bool {
@@ -539,9 +575,21 @@ impl Sim for StorySim {
         let Some(hb) = b.get(12 + sn..12 + sn + hn) else { return false };
         let Ok(hs) = serde_json::from_slice::<wf_import::host::HostSnapshot>(hb) else { return false };
         let o = 12 + sn + hn;
-        if b.len() < o + 2 * MAX_PLAYERS || !self.session.restore_bytes(sb) {
-            return false;
+        if b.len() < o + 2 * MAX_PLAYERS { return false; }
+        let Some(saved) = self.session.decode_snapshot(sb) else { return false };
+        let mut ring = ring::start(&saved.world);
+        if let Some(fight) = &mut ring {
+            let Some(bytes) = b.get(o + 2 * MAX_PLAYERS + 8..) else { return false };
+            if !fight.restore_bytes(bytes) || !fight.world.opts.pvp || fight.world.players.len() != 2
+                || (0..2).any(|i| fight.world.player_idx(i).is_none())
+            {
+                return false;
+            }
         }
+        self.session.world = saved.world;
+        self.session.prev = saved.prev;
+        self.session.outcome = saved.outcome;
+        self.ring = ring;
         self.host.restore(&hs);
         for k in 0..MAX_PLAYERS {
             self.prev[k] = u16::from_le_bytes([b[o + 2 * k], b[o + 2 * k + 1]]);

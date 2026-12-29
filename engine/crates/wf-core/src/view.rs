@@ -735,7 +735,12 @@ fn destination_banner_tracks_the_active_trigger_and_script_label() {
 
 /// fill `out` from the world (read-only)
 pub fn render_view(w: &World, out: &mut RenderView) {
-    render_view_with(w, None, out)
+    render_view_with(w, None, None, out)
+}
+
+/// Journal opponents keep their actor sheets over the Dojo controllers.
+pub fn render_ring(w: &World, sheets: [Option<i32>; 2], out: &mut RenderView) {
+    render_view_with(w, None, Some(sheets), out)
 }
 
 /// The link fight's world list on one side's GBA, for its draw order (`render_view_link`): each side's fight makes
@@ -756,7 +761,7 @@ pub struct LinkDraw {
 /// comparator 0x08052EE0, unstable: objects at an equal key come out as the whole array partitions; in the Dojo every
 /// object in the list has its keys, so the order is the game's - link recordings, both sides' OAM)
 pub fn render_view_link(w: &World, link: &LinkDraw, out: &mut RenderView) {
-    render_view_with(w, Some(link), out)
+    render_view_with(w, Some(link), None, out)
 }
 
 /// the game's draw-array quicksort (0x080531A4 over [lo, hi]; `behind(x, y)` = 0x08052EE0(x, y): x goes after y) -
@@ -800,7 +805,7 @@ fn game_qsort<T>(a: &mut [T], lo: usize, hi: usize, before: &impl Fn(&T, &T) -> 
     }
 }
 
-fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
+fn render_view_with(w: &World, link: Option<&LinkDraw>, ring: Option<[Option<i32>; 2]>, out: &mut RenderView) {
     out.clear();
     out.frame = w.frame as u64;
     // (diagnostics: the coverage report's recorder, off without WF_COVERAGE)
@@ -1177,7 +1182,11 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
                 }
                 let mut step = actor_cel(w, i);
                 if p.a.alpha > 0 && !p.gone {
-                    if let Some((_, _, attach)) = step {
+                    let sheet = ring.and_then(|sheets| sheets[usize::from(w.players[0] != id)]);
+                    if let Some((sp, _, frame, flip)) = sheet.and_then(|s| crate::legacy::art::body_sheet(w, p, s, false)) {
+                        a.to_mut().sprite = Some(sp.index);
+                        step = Some((frame, flip, None));
+                    } else if let Some((_, _, attach)) = step {
                         if let Some((sheet, frame, flip)) = crate::legacy::art::body(w, p) {
                             a.to_mut().sprite = Some(sheet.index);
                             let halo = if crate::legacy::optional::is_guest(w) {
@@ -1816,6 +1825,7 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
         }
     }
     crate::legacy::encounters::draw(w, out);
+    crate::legacy::optional::stage(w, out);
     crate::legacy::combat::island::draw(w, out);
     // cutscene presentation: fade, dialog box
     out.fade_black = crate::scene::fade_black(w);
@@ -2307,22 +2317,26 @@ impl Session {
         v
     }
     pub fn restore_bytes(&mut self, s: &[u8]) -> bool {
-        let n = 2 * self.prev.len();
-        if s.len() < n + 1 {
-            return false;
-        }
-        let Some(w) = crate::snapshot::from_bytes(&self.data, &s[n + 1..]) else {
-            return false;
-        };
-        for (k, p) in self.prev.iter_mut().enumerate() {
+        let Some(saved) = self.decode_snapshot(s) else { return false };
+        self.world = saved.world;
+        self.prev = saved.prev;
+        self.outcome = saved.outcome;
+        true
+    }
+
+    /// Let a caller validate a multi-session snapshot before replacing either world.
+    pub fn decode_snapshot(&self, s: &[u8]) -> Option<crate::session::Snapshot> {
+        let mut prev = [0; crate::world::MAX_PLAYERS];
+        let n = 2 * prev.len();
+        let world = crate::snapshot::from_bytes(&self.data, s.get(n + 1..)?)?;
+        for (k, p) in prev.iter_mut().enumerate() {
             *p = u16::from_le_bytes([s[2 * k], s[2 * k + 1]]);
         }
-        self.outcome = match s[n] {
+        let outcome = match s[n] {
             1 => Outcome::Won,
             2 => Outcome::Lost,
             _ => Outcome::Running,
         };
-        self.world = w;
-        true
+        Some(crate::session::Snapshot { world, prev, outcome })
     }
 }
