@@ -9,13 +9,11 @@ use crate::{
 };
 
 fn enabled(w: &World) -> bool {
-    legacy::enabled(&w.data) && w.data.sprite(art::FIRST_PLAYER).is_some()
+    legacy::enabled(&w.data)
 }
 
 fn guided(w: &World) -> bool {
-    w.field.as_ref().is_some_and(|f| f.area.world == lab::WORLD)
-        && enabled(w)
-        && !eras::has(&w.story, eras::SECOND)
+    w.field.as_ref().is_some_and(|f| f.area.world == lab::WORLD) && enabled(w) && !eras::has(&w.story, eras::SECOND)
 }
 
 // The persistent party clones have no entry in the stock menu forms table.
@@ -32,29 +30,61 @@ pub(super) fn menu_form(w: &World, form: i32) -> i32 {
     }
 }
 
-fn portrait_id(sheet: i32) -> Option<u8> {
+// The US Legacy II form record's portrait byte minus eight. Actor 1254
+// ships with the expanded face table. For an older pack, display the
+// actual field figure when the matching portrait was not imported.
+fn portrait_id(sheet: i32, expanded: bool) -> Option<u8> {
     Some(match sheet {
-        900 => 50,
-        901 | 902 => 51,
-        903 => 48,
-        904 => 54,
-        905 => 52,
-        912 | 918 => 91,
+        900 => 48,
+        901 => 50,
+        902 => 51,
+        903 => 52,
+        904 if expanded => 53,
+        905 => 54,
+        912 if expanded => 90,
         913 | 915 => 92,
         914 | 916 => 93,
         917 => 94,
+        918 if expanded => 95,
         1053 => 56,
         // The body swap retains Goku's identity on his status page.
         _ => return None,
     })
 }
 
-pub(super) fn portrait(w: &World, form: i32) -> Option<String> {
+pub(super) enum Face {
+    Portrait(String),
+    Figure(wf_view::MenuObj),
+    Stock,
+    Absent,
+}
+
+pub(super) fn face(w: &World, form: i32) -> Face {
     if !guided(w) {
-        return None;
+        return Face::Stock;
     }
-    let id = portrait_id(art::look(&w.story, form)?)?;
-    Some(format!("portraits/legacy_{id:03}.png"))
+    let Some(outfit) = art::look(&w.story, form) else {
+        return Face::Stock;
+    };
+    let sheet = art::resolve(w, &w.story, form);
+    if let Some(id) = sheet.and_then(|id| portrait_id(id, w.data.sprite(1254).is_some())) {
+        return Face::Portrait(format!("portraits/legacy_{id:03}.png"));
+    }
+    if !matches!(outfit, 900..=905 | 912..=918) {
+        return Face::Stock;
+    }
+    // A missing face must not substitute Kid Trunks or adult Gohan.
+    let Some((sheet, step)) = figure(w, sheet, 1, 0, 0) else {
+        return Face::Absent;
+    };
+    Face::Figure(wf_view::MenuObj {
+        sheet: format!("sprites/{}", sheet.id),
+        frame: step.frame,
+        hflip: step.flip,
+        x: 40,
+        y: 104,
+        ..Default::default()
+    })
 }
 
 pub(super) fn current(w: &World, character: i32) -> Option<i32> {
@@ -62,7 +92,7 @@ pub(super) fn current(w: &World, character: i32) -> Option<i32> {
         return None;
     }
     let form = w.story.chars.get(character as usize)?.form;
-    art::look(&w.story, form)
+    art::resolve(w, &w.story, form)
 }
 
 pub(super) fn saved(w: &World, list: &GameList, draw: u32) -> Option<i32> {
@@ -84,22 +114,22 @@ pub(super) fn saved(w: &World, list: &GameList, draw: u32) -> Option<i32> {
     if save.world != lab::WORLD {
         return None;
     }
-    art::look(&save.story, form)
+    art::resolve(w, &save.story, form)
 }
 
-// Use the stock clock, halo, shadow and VRAM allocation. Only the body and
-// its atlas coordinates are substituted, with the same clamping as in play.
+// Keep the stock clock, shadow and VRAM allocation. Clamp to the same
+// displayed step as in play, including its mallet halo clearance.
 pub(super) fn figure(
     w: &World,
     look: Option<i32>,
     raw: i32,
     dir: u8,
     frame: usize,
-) -> Option<(&str, &AnimStep)> {
+) -> Option<(&crate::content::Sprite, &AnimStep)> {
     let sprite = w.data.sprite(look?)?;
-    let steps = sprite.anim_raw(raw)?.steps(dir);
+    let steps = sprite.anim_raw(raw).or_else(|| sprite.anim_raw(1))?.steps(dir);
     let step = steps.get(frame).or_else(|| steps.last())?;
-    Some((&sprite.id, step))
+    Some((sprite, step))
 }
 
 #[cfg(test)]
@@ -108,14 +138,18 @@ mod tests {
 
     #[test]
     fn status_faces_follow_the_outfit_and_transformation() {
-        assert_eq!(portrait_id(903), Some(48));
-        assert_eq!(portrait_id(902), Some(51));
-        assert_eq!(portrait_id(905), Some(52));
-        assert_eq!(portrait_id(904), Some(54));
-        assert_eq!(portrait_id(918), portrait_id(912));
-        assert_ne!(portrait_id(913), portrait_id(914));
-        assert_ne!(portrait_id(916), portrait_id(917));
-        assert_eq!(portrait_id(1046), None);
-        assert_eq!(portrait_id(1053), Some(56));
+        let sheets = (900..=905).chain(912..=918);
+        let ids = [48, 50, 51, 52, 53, 54, 90, 92, 93, 92, 93, 94, 95];
+        for (sheet, id) in sheets.zip(ids) {
+            assert_eq!(portrait_id(sheet, true), Some(id));
+            let prior = (!matches!(sheet, 904 | 912 | 918)).then_some(id);
+            assert_eq!(portrait_id(sheet, false), prior);
+        }
+        for expanded in [false, true] {
+            assert_eq!(portrait_id(1046, expanded), None);
+            assert_eq!(portrait_id(1053, expanded), Some(56));
+            assert_eq!(portrait_id(828, expanded), None);
+            assert_eq!(portrait_id(260, expanded), None);
+        }
     }
 }

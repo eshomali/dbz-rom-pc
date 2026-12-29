@@ -74,7 +74,9 @@ fn walk(w: &World, goal: &str, path: &[usize]) -> bool {
     } else {
         3
     };
-    fly(&mut s, row, name);
+    // A III slot loaded on its own has no first-visit history in this
+    // test process. Both eras offer West City, Kame Island and Kame House.
+    fly_matching(&mut s, row, name, Some(pad));
     assert_eq!(here(&s).room, pad);
     valid(&s);
     let start = here(&s).hero;
@@ -90,7 +92,7 @@ fn walk(w: &World, goal: &str, path: &[usize]) -> bool {
             return false;
         }
     }
-    fly(&mut s, row, name);
+    fly_matching(&mut s, row, name, Some(pad));
     assert_eq!((here(&s).room, here(&s).hero), (pad, start));
     valid(&s);
     assert_eq!(

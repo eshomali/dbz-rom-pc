@@ -236,6 +236,31 @@ pub fn encode_png_indexed(w: u32, h: u32, idx: &[u8], pal: &[Rgb], index0_transp
     out
 }
 
+/// Pixel overrides must preserve all the atlas coordinates used by the caller.
+pub fn check_replacement(original: &[u8], replacement: &[u8]) -> Result<(), String> {
+    let canvas = |data: &[u8]| {
+        png::Decoder::new(std::io::Cursor::new(data))
+            .read_info()
+            .map(|r| (r.info().width, r.info().height))
+            .map_err(|e| e.to_string())
+    };
+    let (w, h) = canvas(original)?;
+    let (x, y) = canvas(replacement)?;
+    if (x, y) != (w, h) {
+        return Err(format!("Expected a {w}x{h} PNG, found {x}x{y}"));
+    }
+    decode_png(replacement).map(|_| ())
+}
+
+#[test]
+fn replacement_preserves_atlas_extent() {
+    let png = encode_png_rgba(1, 2, &[[0; 4]; 2]);
+    let other = encode_png_rgba(2, 1, &[[128; 4]; 2]);
+    assert!(check_replacement(&png, &png).is_ok());
+    assert!(check_replacement(&png, &other).is_err());
+    assert!(check_replacement(&png, &png[..24]).is_err());
+}
+
 /// Decode any 8-bit PNG (RGB, RGBA, grey, indexed) to RGBA. Used by parity tests.
 pub fn decode_png(bytes: &[u8]) -> Result<Image, String> {
     let mut d = png::Decoder::new(std::io::Cursor::new(bytes));

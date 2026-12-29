@@ -7,6 +7,7 @@ use super::{
 use crate::campaign::Fighter::{self, *};
 
 mod tactics;
+pub(crate) use tactics::action_pose;
 
 const NEXT: i32 = 10102;
 const EXTRA: i32 = 10103;

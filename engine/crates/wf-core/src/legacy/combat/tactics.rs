@@ -58,6 +58,35 @@ pub(super) fn start(id: &str, phase: usize) -> u16 {
     BASE + STRIDE * style(id, phase) as u16
 }
 
+/// The current AI instruction supplies the visible tell. Never retime the
+/// strike, alter the animation controller, or paint over hit reactions.
+pub(crate) fn action_pose(enemy: &crate::enemy::Enemy) -> Option<(i32, i32)> {
+    let active = enemy.ai.stack.last()?;
+    if !(BASE..BASE + STRIDE * ALL.len() as u16).contains(&active.state) {
+        return None;
+    }
+    let tree = &active.tree.nodes;
+    let sequence = tree.first()?;
+    if sequence.k != K::Sequence || enemy.stunned || enemy.defeated {
+        return None;
+    }
+    let index = active.rt.first()?.i as usize;
+    let action = *sequence.kids.get(index)? as usize;
+    let tick = active.rt.get(action)?.f;
+    let pose = &enemy.ea.pos;
+    match (tree.get(action)?.k, pose.raw) {
+        (K::KiBlast, 8) => Some((24, i32::from(tick >= 8))),
+        (K::KiBlast, 5) => Some((25, pose.frame)),
+        (K::HeavyStrike, 5) if tick < 60 => Some((23, i32::from(tick >= 30))),
+        (K::StandStill, 1) => Some((23, 0)),
+        (K::Wait, 1) => {
+            let next = *sequence.kids.get(index + 1)? as usize;
+            (tree.get(next)?.k == K::MeleeAttack).then_some((23, i32::from(tick >= 3)))
+        }
+        _ => None,
+    }
+}
+
 // A typed tree builder keeps the interpreter's parameters in their original
 // units (speed in 24.8 pixels/tick, radius squared and time in field ticks).
 struct Node(K, Params, Vec<Node>);

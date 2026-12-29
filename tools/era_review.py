@@ -15,7 +15,7 @@ PLAYERS = {
 FEATURED = {
     1010: "Bubbles", 1041: "East shelter", 1042: "West shelter", 1044: "Blockade and scouts",
     1046: "Ginyu", 1053: "Training mallet", 1054: "Gregory", 1211: "Android 18",
-    1246: "Patrol drone", 1276: "Krillin", 1327: "Dinosaur", 1346: "Gravity drive",
+    1246: "Patrol drone", 1254: "Future Gohan", 1276: "Krillin", 1327: "Dinosaur", 1346: "Gravity drive",
 }
 
 
@@ -32,7 +32,8 @@ def sheets():
             stock = 104 if number in (904, 905) else 98 if number < 912 else 261 if number in (914, 916, 917) else 260
             meta = next((CONTENT / "base/sprites").glob(f"{stock:03}_*/sprite.json"))
             box = json.loads(meta.read_bytes())["body_box"]
-        frames = [[f["x"], f["y"], f["w"], f["h"], f["anchor"]["x"], f["anchor"]["y"], f.get("fallback")]
+        frames = [[f["x"], f["y"], f["w"], f["h"], f["anchor"]["x"], f["anchor"]["y"],
+                   f.get("adaptation") or f.get("fallback")]
                   for f in data["frames"]]
         actions = {key: {direction: [[p["frame"], p["duration_frames"]] for p in steps]
                          for direction, steps in a["directions"].items()}
@@ -45,7 +46,7 @@ def sheets():
 
 def main():
     items = list(sheets())
-    if len(items) != 71:
+    if len(items) not in (71, 72):
         raise SystemExit("Run wf-legacy --campaign-art and verify the generated pack first.")
     template = Path(__file__).with_name("era_review.html").read_text(encoding="utf8")
     out = ROOT / "checks/era-review.html"

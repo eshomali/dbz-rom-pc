@@ -292,7 +292,10 @@ impl Page for CharSelect {
                 continue;
             };
             let remap = if f.choosable { Vec::new() } else { sil.clone() };
-            if let Some((hx, hy)) = st.attach {
+            let look = super::party_art::current(w, f.ch);
+            let (sheet, body) = super::party_art::figure(w, look, raw, dir, frame.max(0) as usize)
+                .unwrap_or((sp, st));
+            if let Some((hx, hy)) = crate::view::era_halo(sheet, dir, body.frame, st.attach) {
                 // (the halo is its own object with its own palette: a silhouette keeps it yellow - real run 10-30
                 // dr3_016 f300, the dead members' halos)
                 out.push(MenuObj {
@@ -303,13 +306,10 @@ impl Page for CharSelect {
                     ..Default::default()
                 });
             }
-            let look = super::party_art::current(w, f.ch);
-            let (sheet, st) = super::party_art::figure(w, look, raw, dir, frame.max(0) as usize)
-                .unwrap_or((&sp.id, st));
             out.push(MenuObj {
-                sheet: format!("sprites/{sheet}"),
-                frame: st.frame,
-                hflip: st.flip,
+                sheet: format!("sprites/{}", sheet.id),
+                frame: body.frame,
+                hflip: body.flip,
                 x: f.x,
                 y: f.y,
                 priority: 3,

@@ -72,11 +72,21 @@ fn choices(w: &World, row: usize) -> Vec<&'static str> {
 }
 
 fn fly(s: &mut Session, row: usize, value: &str) {
+    fly_matching(s, row, value, None);
+}
+
+fn fly_matching(s: &mut Session, row: usize, value: &str, destination: Option<usize>) {
     let list = choices(&s.world, row);
+    let room = legacy::hud(&s.world).unwrap().room;
     let choice = list
         .iter()
-        .position(|&v| v == value)
-        .unwrap_or_else(|| panic!("{value} not in {list:?}"));
+        .enumerate()
+        .position(|(i, &v)| {
+            v == value && destination.is_none_or(|pad| {
+                legacy::flight(&s.world.story, room, row, i, true)[row].destination() == Some(pad)
+            })
+        })
+        .unwrap_or_else(|| panic!("{value} to {destination:?} not in {list:?}"));
     press(s, input::SELECT);
     for _ in 0..row {
         press(s, input::DOWN);

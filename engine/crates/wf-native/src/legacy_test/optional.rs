@@ -1,5 +1,7 @@
 //! Exercise the entire Journal from a normal II departure and a III revisit.
 //! These input branches leave both recorded playthroughs exactly as found.
+mod guest;
+
 use super::{
     side_paths::{earnings, reload, return_home},
     *,
@@ -278,6 +280,9 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
     let offset = sim.buttons.len();
     let s = &sim.world().story;
     let post = eras::has(s, eras::SECOND);
+    if !post {
+        guest::dojo(sim.world());
+    }
     let quests = s.ledger().unwrap().quests.clone();
     let mut expected = s.ledger().unwrap().rewards.clone();
     assert!(!expected.iter().any(|r| r.starts_with("optional.")));
@@ -329,6 +334,9 @@ pub(super) fn probe(sim: &mut Run, lab: &lab::Lab) {
             let xp = [0usize, 1, 4, 9, 10].map(|i| s.chars[i].rec.xp);
             let points = s.chars[1].rec.points;
             enter(sim, page, index, lab);
+            if matches!(id, 400..=404 | 196) {
+                guest::circuit(sim, id, post);
+            }
             if !post && matches!(id, 400 | 196) {
                 eprintln!("Hercule field {id} frame {}", sim.buttons.len());
             }

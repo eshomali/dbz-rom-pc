@@ -2,6 +2,7 @@
 //! exercise individual native events. These are not a timed longplay.
 mod exhibits;
 mod gates;
+mod identity;
 
 use super::{default_args, lab, load_packs};
 use std::{path::Path, sync::Arc};
@@ -136,6 +137,7 @@ fn compare(trilogy: &StorySim, classic: &StorySim, scene: u16) {
     let actual = story(trilogy);
     let reference = story(classic);
     assert_eq!(actual, reference, "Classic party or story flag drift at scene {scene}");
+    identity::scene(trilogy.world(), scene);
     let s = &trilogy.world().story;
     let goku = &s.ledger().unwrap().roster[&wf_core::campaign::Fighter::Goku];
     if !s.chars[0].skills.is_empty() {
@@ -195,6 +197,7 @@ fn play_third() {
     assert!(eras::has(&before, eras::SECOND));
     assert_eq!(sim.world().data.form(21).unwrap().char_, 3);
     assert_eq!(sim.world().data.form(55).unwrap().char_, 9);
+    identity::check(sim.world());
     let stored = before.chars[9].clone();
     let pending = before.ledger().unwrap().quests.len() < legacy::all_steps().count();
     // Goku starts with his training transformation off the active list.

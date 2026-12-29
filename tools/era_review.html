@@ -21,7 +21,9 @@ label:first-of-type{flex:2;min-width:min(100%,270px)}
 label:nth-child(2){flex:1;min-width:154px}
 #stage{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:24px 0;gap:8px}
 figure{margin:0;border:1px solid #424f61;border-radius:8px;background:#233042;overflow:hidden;text-align:center}
-canvas{display:block;width:100%;image-rendering:pixelated}
+canvas{display:block;width:var(--scale,100%);margin:auto;image-rendering:pixelated}
+#stage:has(canvas){grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--cell,210px)),1fr))}
+figure{overflow:auto}
 figcaption{background:#17212e;padding:10px 2px;color:#bfcede;text-transform:uppercase}
 .bar{background:#18212e;border-radius:9px;padding:14px}
 #play{color:#0e1219;background:#ffc261;min-width:90px;font-weight:bold}
@@ -40,6 +42,7 @@ i{font-style:normal;color:#ff99ad}
 <div class="controls">
 <label>Sheet<select id="sheet"></select></label>
 <label>Action<select id="action"></select></label>
+<label>Scale<select id="scale"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
 <label>Speed<select id="speed"><option value=".25">¼ speed</option><option value=".5" selected>½ speed</option><option value="1">Full speed</option></select></label>
 </div>
 <section id="stage" aria-label="Directional comparison"></section>
@@ -52,7 +55,7 @@ i{font-style:normal;color:#ff99ad}
 </div>
 <p id="note" role="status"></p>
 <p><em>Teal shows the foot collision area.</em> <i>Pink shows the body hit region.</i>
-The line marks the ground. Player boxes follow the Buu’s Fury form. Actor boxes show the opponent setup.
+The line marks the ground. Player boxes follow the Buu’s Fury form. For opponents, gold outlines melee reach and the blue cross marks the projectile origin. White marks the mallet halo anchor.
 Playback repeats the imported steps for comparison. Actual combat uses the engine’s timing.</p>
 </main>
 <script>
@@ -93,6 +96,21 @@ function show(n){
       ctx.strokeRect(36.5+l,60.5+t,r-l-1,b-t-1);
       ctx.strokeStyle='#75ebcce0';
       ctx.strokeRect(36.5,60.5,15,7);
+      if(!item.player){
+        const cx=(l+r)>>1,cy=(t+b)>>1;
+        const [x0,y0,x1,y1]=[[0,t,16,b-6],[0,t,16,0],[l-4,cy,cx,b+3],[cx,cy,r+3,b+3]][i];
+        const [hx,hy]=[[cx,0],[cx,cy],[l,cy],[r,cy]][i];
+        ctx.strokeStyle='#ffc261cc';
+        ctx.strokeRect(36.5+x0,60.5+y0,x1-x0-1,y1-y0-1);
+        ctx.fillStyle='#73cbff';
+        ctx.fillRect(34+hx,60+hy,5,1);
+        ctx.fillRect(36+hx,58+hy,1,5);
+        if(item.index===1053){
+          const swing=item.actions.attack1[dir].slice(0,2).some(p=>p[0]===id);
+          ctx.fillStyle='#fff';
+          ctx.fillRect(36,60-(swing?(i<2?37:31):45),1,1);
+        }
+      }
     }
   });
   const note=notes.size?'Adapted motion · '+Array.from(notes).join(', '):'Source pose';
@@ -128,6 +146,12 @@ el('prev').onclick=()=>{play(false);show(frame-1)};
 el('next').onclick=()=>{play(false);show(frame+1)};
 el('scrub').oninput=()=>{play(false);show(Number(el('scrub').value))};
 el('boxes').onchange=()=>show(frame);
+el('scale').onchange=()=>{
+  const pixels=88*Number(el('scale').value);
+  el('stage').style.setProperty('--scale',pixels+'px');
+  el('stage').style.setProperty('--cell',(pixels+4)+'px');
+};
+el('scale').onchange();
 function tick(now){
   if(playing&&now-start>=track.down[frame][1]*1000/60/Number(el('speed').value)){
     show(frame+1);

@@ -411,13 +411,15 @@ impl Status {
         let t = &d.text;
         let mut cv = Canvas::new();
         kit::page_frame(t, &mut cv, 28);
-        self.content(w, d, &mut cv);
+        let figure = self.content(w, d, &mut cv);
         self.c.draw(t, &mut cv);
-        super::surface_view(cv)
+        let mut page = super::surface_view(cv);
+        page.objs.extend(figure);
+        page
     }
 
     /// `0x0801514A`
-    fn content(&self, w: &World, d: &MenuData, cv: &mut Canvas) {
+    fn content(&self, w: &World, d: &MenuData, cv: &mut Canvas) -> Option<wf_view::MenuObj> {
         let t = &d.text;
         let ci = self.char_index();
         let cs = w
@@ -508,13 +510,18 @@ impl Status {
         cv.textf(t, &mut p, &pct_d(), &[Arg::I(eff[3])]);
         // portrait (form portrait byte 0, table 0x086F393C; content index = byte - 8) at (16, 64)
         let pb = form.portraits[0] as i32;
-        if let Some(path) = super::party_art::portrait(w, cs.form) {
-            cv.image(&path, 0, 64, 64, 0x10, 0x40);
-        } else if pb >= 8 {
-            if let Some(path) = d.portraits.get((pb - 8) as usize).filter(|s| !s.is_empty()) {
-                cv.image(path, 0, 64, 64, 0x10, 0x40);
+        use super::party_art::Face;
+        match super::party_art::face(w, cs.form) {
+            Face::Portrait(path) => cv.image(&path, 0, 64, 64, 0x10, 0x40),
+            Face::Figure(figure) => return Some(figure),
+            Face::Stock if pb >= 8 => {
+                if let Some(path) = d.portraits.get((pb - 8) as usize).filter(|s| !s.is_empty()) {
+                    cv.image(path, 0, 64, 64, 0x10, 0x40);
+                }
             }
+            _ => {}
         }
+        None
     }
 }
 

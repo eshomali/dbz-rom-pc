@@ -337,7 +337,18 @@ pub fn actor_cel(w: &World, i: usize) -> Option<(u16, bool, Option<(i32, i32)>)>
                 .0
                 .or(n.a.sprite)
                 .and_then(|s| w.data.sprite(s))
-                .and_then(|sp| pick(sp, raw, frame, n.a.facing))
+                .and_then(|sp| {
+                    if sp.index >= 1000 && crate::legacy::combat::casting(w, i)
+                        && crate::scene::scene_anim(w, i).is_none()
+                    {
+                        if let Some((cue, step)) = crate::legacy::combat::action_pose(n) {
+                            if sp.anim_raw(cue).is_some() {
+                                return pick(sp, cue, step, n.a.facing);
+                            }
+                        }
+                    }
+                    pick(sp, raw, frame, n.a.facing)
+                })
         }
         Body::Hand(h) => {
             h.a.sprite
@@ -355,6 +366,27 @@ pub fn actor_cel(w: &World, i: usize) -> Option<(u16, bool, Option<(i32, i32)>)>
         }
         _ => None,
     }
+}
+
+// Sprite 1053 carries the mallet overhead. The original Goku clips use
+// hand-to-hand poses and their horizontal halo offsets track his punches.
+// Keep one clear pixel between the halo and the replacement silhouette
+// (top at -38 held, -30 front/back swing or -24 side swing). Use the
+// selected atlas step so all combo hits agree, including older art packs.
+pub(crate) fn era_halo(
+    sheet: &crate::content::Sprite,
+    dir: u8,
+    frame: u16,
+    original: Option<(i32, i32)>,
+) -> Option<(i32, i32)> {
+    if sheet.index != 1053 || original.is_none() {
+        return original;
+    }
+    let swing = sheet.anim_raw(5).is_some_and(|attack| {
+        attack.steps(dir).iter().take(2).any(|step| step.frame == frame)
+    });
+    let top = if !swing { -38 } else if dir < 2 { -30 } else { -24 };
+    Some((0, top - 7))
 }
 
 fn actor_draw(
@@ -1030,7 +1062,12 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
                     if let Some((_, _, attach)) = step {
                         if let Some((sheet, frame, flip)) = crate::legacy::art::body(w, p) {
                             a.to_mut().sprite = Some(sheet.index);
-                            step = Some((frame, flip, attach));
+                            let halo = if crate::legacy::optional::is_guest(w) {
+                                None
+                            } else {
+                                era_halo(sheet, a.facing, frame, attach)
+                            };
+                            step = Some((frame, flip, halo));
                         }
                     }
                     // the energy shield (block + B: object 0x0801DFE0, made after the player - in front of it): record
@@ -1751,6 +1788,7 @@ fn render_view_with(w: &World, link: Option<&LinkDraw>, out: &mut RenderView) {
                 // 14-1 f1,622 .. 1,685: show_hud's new HUD, then s-script's text box on the world map)
                 // (a hidden HUD still sliding out is drawn: `Scene::hud_y`)
                 hidden: (w.scene.hud_hidden && !(w.scene.hud_vel < 0 && w.scene.hud_y >= -16))
+                    || crate::legacy::optional::is_guest(w)
                     || crate::vram::owner_suspended(w, crate::vram::Owner::Hud),
                 stat_mark: stat_mark_frame(w),
                 y_off: w.scene.hud_y - 8,

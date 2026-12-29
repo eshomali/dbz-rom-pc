@@ -226,7 +226,7 @@ impl App {
             if let Some((x, y, dir)) = story::lab_marker(lab) {
                 let (vx, vy, _, _) = self.renderer.origin;
                 if wf_core::legacy::enabled(&lab.data) {
-                    legacy::draw(lab, &mut self.renderer.fb, f.view_w as usize, f.view_h as usize, vx, vy);
+                    legacy::draw(lab, &mut self.renderer, &self.packs, vx, vy);
                 } else if wf_core::samples::active(&lab.data) {
                     story::draw_trial(lab, &mut self.renderer.fb, f.view_w as usize, f.view_h as usize, vx, vy);
                 } else {

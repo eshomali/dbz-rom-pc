@@ -150,9 +150,16 @@ pub(super) fn reload(sim: &mut Run, lab: &lab::Lab) {
         hook: None,
         presenter: Default::default(),
     };
+    let expected = art::first_draw(w).expect("missing body at save point");
+    let mut first = None;
     for _ in 0..175 {
         loaded.step(&[0]);
+        if first.is_none() {
+            first = art::first_draw(&loaded.world);
+        }
     }
+    assert_eq!(first, Some(expected), "first body after reload in {}", h.room);
+    eprintln!("R4 reload room {} sheet {expected}", h.room);
     let back = &loaded.world;
     art::actors(back, false);
     let hud = legacy::hud(back).unwrap();

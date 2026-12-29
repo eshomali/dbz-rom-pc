@@ -520,7 +520,10 @@ impl GameList {
             } else {
                 Vec::new()
             };
-            if let Some((hx, hy)) = st.attach {
+            let look = super::party_art::saved(w, self, f.draw);
+            let (sheet, body) = super::party_art::figure(w, look, raw, dir, k)
+                .unwrap_or((sp, st));
+            if let Some((hx, hy)) = crate::view::era_halo(sheet, dir, body.frame, st.attach) {
                 out.push(wf_view::MenuObj {
                     sheet: "effects/halo".into(),
                     x: f.x + hx,
@@ -530,12 +533,10 @@ impl GameList {
                     ..Default::default()
                 });
             }
-            let look = super::party_art::saved(w, self, f.draw);
-            let (sheet, st) = super::party_art::figure(w, look, raw, dir, k).unwrap_or((&sp.id, st));
             out.push(wf_view::MenuObj {
-                sheet: format!("sprites/{sheet}"),
-                frame: st.frame,
-                hflip: st.flip,
+                sheet: format!("sprites/{}", sheet.id),
+                frame: body.frame,
+                hflip: body.flip,
                 x: f.x,
                 y: f.y,
                 priority: 3,

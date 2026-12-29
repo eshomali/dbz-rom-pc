@@ -1165,9 +1165,29 @@ impl Renderer {
         }
     }
 
+    /// Overlay a 32-pixel face from the dialogue portrait cache. Keep the
+    /// transparent corners and nearest-neighbour pixels of the original.
+    pub fn draw_half_portrait(&mut self, packs: &Packs, index: u16, x: usize, y: usize) {
+        const SIDE: usize = ui::PORTRAIT_W / 2;
+        if x.saturating_add(SIDE) > self.w || y.saturating_add(SIDE) > self.h {
+            return;
+        }
+        let Some(face) = self.ui.as_mut().and_then(Option::as_mut).and_then(|u| u.portrait(packs, index)) else {
+            return;
+        };
+        for row in 0..SIDE {
+            for col in 0..SIDE {
+                let color = face[row * 2 * ui::PORTRAIT_W + col * 2];
+                if color >> 24 != 0 {
+                    self.fb[(y + row) * self.w + x + col] = color;
+                }
+            }
+        }
+    }
+
     /// Placeholder HUD (the game's HUD graphics are not extracted yet): name, level, HP / EP bars, top-left.
     fn draw_hud(&mut self, view: &RenderView, player: usize) {
-        let Some(hud) = view.hud.get(player) else { return };
+        let Some(hud) = view.hud.get(player).filter(|hud| !hud.hidden) else { return };
         let (w, h) = (self.w, self.h);
         let fb = &mut self.fb;
         let label = format!("{} LV{}", hud.name, hud.level);

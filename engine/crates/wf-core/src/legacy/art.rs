@@ -52,7 +52,7 @@ pub fn look(s: &Story, form: i32) -> Option<i32> {
 
 /// Map both the field marker and the spawned enemy to the same sheet. In
 /// particular the melee AI must find an actual raw 5 before starting a swing.
-pub fn icon(goal: &Step) -> i32 {
+pub fn icon(goal: &Step, mentor: bool) -> i32 {
     match goal.id {
         "i.bubbles" => 1010,
         "i.gregory" => 1054,
@@ -61,6 +61,7 @@ pub fn icon(goal: &Step) -> i32 {
         "i.detour.guard" => 1041,
         "ii.scout" => 1044,
         "ii.highway" => 1246,
+        "ii.training" | "ii.spar" if mentor => 1254,
         "ii.training.end" => 1276,
         "ii.farewell" => 912,
         _ => match goal.icon {
@@ -72,6 +73,22 @@ pub fn icon(goal: &Step) -> i32 {
     }
 }
 
+/// Without campaign art use the installed Legacy II actors in place of
+/// unrelated native forms. Neither the hero record nor physics changes.
+pub fn resolve(w: &World, story: &Story, form: i32) -> Option<i32> {
+    let sheet = look(story, form)?;
+    if w.data.sprite(sheet).is_some() {
+        return Some(sheet);
+    }
+    let actor = match sheet {
+        912..=918 => 828,
+        900..=905 => 753,
+        1046 => 446,
+        _ => return None,
+    };
+    w.data.sprite(actor).map(|_| actor)
+}
+
 /// The original cel supplies halo offsets. A missing pose must never put
 /// an index from one atlas on another, or change the player's physics.
 pub(crate) fn body<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, u16, bool)> {
@@ -80,11 +97,24 @@ pub(crate) fn body<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, u16, boo
     }
     let area = w.field.as_ref()?.area.area;
     let guest = super::optional::guest((area - 1) as usize);
-    let index = if guest { 129 } else { look(&w.story, p.form)? };
+    let index = if guest {
+        w.data.form(super::optional::GUEST_FORM)?.gfx - 9
+    } else {
+        resolve(w, &w.story, p.form)?
+    };
     let sprite = w.data.sprite(index)?;
+    let mut frame = p.ap.frame.max(0) as usize;
+    // The player winds up for one cel before the hit. Actor tracks begin
+    // at contact. Their last rest cel must not replace a visible swing.
+    let combo = matches!(index, 446 | 753 | 828 | 1046 | 1053) && matches!(p.ap.raw, 5..=7);
     let raw = if guest {
         if matches!(p.ap.raw, 2 | 3) { 2 } else { 1 }
-    } else if index >= 1000 {
+    } else if combo && frame == 0 {
+        1
+    } else if combo {
+        frame -= 1;
+        5
+    } else if !(900..=918).contains(&index) {
         // The mallet and swapped body are actor sets. Borrow a stride for
         // dashing, a full swing for each combo hit and a flinch on knockback.
         match p.ap.raw {
@@ -97,8 +127,11 @@ pub(crate) fn body<'a>(w: &'a World, p: &Player) -> Option<(&'a Sprite, u16, boo
     } else {
         p.ap.raw
     };
-    let frames = sprite.anim_raw(raw)?.steps(p.a.facing);
-    let frame = p.ap.frame.max(0) as usize;
+    // A special action without a matching clip must keep the same character.
+    let frames = [raw, 1].into_iter().find_map(|r| {
+        let steps = sprite.anim_raw(r)?.steps(p.a.facing);
+        (!steps.is_empty()).then_some(steps)
+    })?;
     let step = frames.get(frame).or_else(|| frames.last())?;
     Some((sprite, step.frame, step.flip))
 }

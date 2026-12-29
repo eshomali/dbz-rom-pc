@@ -2,12 +2,15 @@
 //! source formats and their move numbers differ from the battle engine's.
 use super::super::*;
 
+#[path = "poses.rs"]
+mod poses;
+
 const I: &[usize] = &[
     4, 9, 10, 12, 14, 15, 34, 35, 36, 37, 41, 42, 44, 46, 47, 53, 54, 56, 57, 60, 68, 70, 71, 73, 78, 84, 85, 86,
     87, 88, 91, 92, 93, 94, 103, 104,
 ];
 const II: &[usize] = &[
-    9, 11, 12, 14, 28, 29, 30, 31, 34, 46, 48, 50, 53, 72, 76, 103, 121, 127, 128, 137, 146, 156,
+    9, 11, 12, 14, 28, 29, 30, 31, 34, 46, 48, 50, 53, 54, 72, 76, 103, 121, 127, 128, 137, 146, 156,
 ];
 const DIRS: [&str; 4] = ["down", "up", "left", "right"];
 
@@ -71,6 +74,7 @@ struct Pose {
     h: usize,
     pixels: Vec<u8>,
     fallback: Option<&'static str>,
+    adaptation: Option<&'static str>,
     pad: i32,
 }
 
@@ -179,6 +183,7 @@ impl Source<'_> {
             h,
             pixels,
             fallback: None,
+            adaptation: None,
             pad: 0,
         })
     }
@@ -214,7 +219,7 @@ impl Source<'_> {
             // The battle resolves the hit on entry. ALFE 5 is a short alternative
             // strike, absent on the wolf, horned dinosaur and patrol robot. Row 6
             // has the full follow-through in each direction on all selected actors.
-            "attack1" if self.second => {
+            "attack1" if self.second && self.actor != 54 => {
                 let impact = if matches!(self.actor, 46 | 146) { 1 } else { 2 };
                 Ok(vec![
                     native(6, impact)?,
@@ -223,7 +228,7 @@ impl Source<'_> {
                     rest(),
                 ])
             }
-            "attack1" if has(3) && has(4) => {
+            "attack1" if !self.second && has(3) && has(4) => {
                 let a = native(3, 0)?;
                 let b = native(4, 0)?;
                 let (impact, retract) = if matches!(self.actor, 37 | 41 | 42 | 44 | 46) {
@@ -246,26 +251,15 @@ impl Source<'_> {
                 };
                 Ok(vec![impact, follow, recover, rest()])
             }
-            // A scurrying animal and a flying target each have a native
-            // burst of motion. Use it for the rush, preserving the ground
-            // mark below the hovering sprite.
-            "attack1" if matches!(self.actor, 54 | 60) => Ok(vec![
-                native(1, 0)?.bend("lunge", 2 * facing(dir), 0, 0),
-                native(1, 0)?,
-                idle.bend("recover", facing(dir), 1, 0),
+            "attack1" | "guard" | "windup" | "charge" | "release" => {
+                poses::draw(self, idle, dir, key)
+            }
+            // The mentor's row 2 is transparent on three facings. Neither a
+            // missing body nor the shared south-only cutscene fits a flinch.
+            "hurt" if self.second && self.actor == 54 => Ok(vec![
+                idle.bend("flinch", -3 * facing(dir), 2, 0),
+                idle.bend("recoil", -2 * facing(dir), 1, 0),
                 rest(),
-            ]),
-            "attack1" => Ok(vec![
-                idle.bend("lunge", 4 * facing(dir), if dir == 1 { 1 } else { 3 }, 0),
-                idle.bend("follow", 2 * facing(dir), 2, 0),
-                idle.bend("recover", facing(dir), 1, 0),
-                rest(),
-            ]),
-            // Bracing is a Buu's Fury action. Never reinterpret an unrelated
-            // source attack, flying sprite or KO as the guarding animation.
-            "guard" => Ok(vec![
-                idle.bend("brace", facing(dir), 3, 0),
-                idle.bend("brace", facing(dir), 1, 0),
             ]),
             "hurt" if self.second => Ok(vec![native(2, 1)?, native(2, 2)?, native(2, 3)?]),
             "hurt" => {
@@ -340,12 +334,15 @@ impl Pose {
 }
 
 fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> Result<()> {
-    let tracks: [(&str, usize, bool, &[usize]); 5] = [
+    let tracks: [(&str, usize, bool, &[usize]); 8] = [
         ("idle", 1, true, &[120, 15]),
         ("walk", 2, true, &[8; 4]),
         ("attack1", 5, false, &[4; 4]),
         ("guard", 8, true, &[12, 18]),
         ("hurt", 10, false, &[5, 6, 5]),
+        ("windup", 23, false, &[4, 8]),
+        ("charge", 24, false, &[8, 8]),
+        ("release", 25, false, &[4; 4]),
     ];
     const CELL: usize = 72; // a 64 px OBJ and up to four pixels of motion on each side
     let width = CELL * 4;
@@ -382,7 +379,7 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
                 frames.push(json!({
                     "x":left,"y":top,"w":pose.w,"h":pose.h,"anchor":{"x":-x,"y":-y},
                     "source":{"row":pose.row,"step":pose.step,"direction":name,"offset":pose.offset},
-                    "fallback":pose.fallback
+                    "fallback":pose.fallback,"adaptation":pose.adaptation
                 }));
             }
             directions[name] = Value::Array(steps);
@@ -405,7 +402,7 @@ fn export(base: &Path, number: usize, palette: &[Rgb], source: &Source<'_>) -> R
             "id":id,"sprite_index":number,"category":"enemy","sheet":"sheet.png",
             "source":{"game":if source.second {"ALFE"}else{"ALGE"},"actor":source.actor,"footprint":source.footprint},
             "frames":frames,"animations":animations,"footprint":[16,8],"shadow":"shadow_10x4",
-            "body_box":source.body()?,"header":{"nanims":11,"flags3":4,"shadow":[16,8,10,4]}
+            "body_box":source.body()?,"header":{"nanims":26,"flags3":4,"shadow":[16,8,10,4]}
         }),
     )
 }

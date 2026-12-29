@@ -32,8 +32,8 @@ const FACINGS: [&str; 4] = ["down", "up", "left", "right"];
 
 // Buu raw index -> ALFE animation and its zero-based cels. Preserve the
 // destination cel counts: player.rs uses them for hit recovery, KO and EP.
-// Always adapt a pose within the selected outfit. In particular, guard uses
-// the braced wind-up before the blast and never shows a different fighter.
+// Always adapt a pose within the selected outfit. Guard starts with the
+// wind-up and gets its own grounded stance after placing all source cels.
 fn track(raw: usize, form: usize) -> (usize, &'static [usize]) {
     let gohan = form < 6;
     let has_power_up = matches!(form, 0 | 2 | 5 | 12 | 13 | 15 | 18);
@@ -138,6 +138,76 @@ impl Sheet {
         self.indices.insert(rec, n);
         Ok(n)
     }
+    // Keep all 8B atlas positions and add a dedicated guard at the end.
+    // Both source cels come from this outfit and facing. Lower the centre
+    // of gravity without moving the soles. From the side, Gohan holds his
+    // hands ahead of his face. Trunks keeps his arms tucked and braces on
+    // the wider stance of the release cel, joining at the belt.
+    fn guard(&mut self, base: usize, form: usize, dir: usize) -> Result<usize> {
+        let side = dir >= 2;
+        let trunks = form >= 12;
+        let upper = base + if side && !trunks { 24 } else { 0 };
+        let lower = base + if side { 24 } else { 0 };
+        let upper_id = self.indices[&upper];
+        let lower_id = self.indices[&lower];
+        let id = self.frames.len();
+        let left = id * CELL % WIDTH;
+        let top = id * CELL / WIDTH * CELL;
+        if left == 0 {
+            self.pixels.resize((top + CELL) * WIDTH, 0);
+        }
+        let w = if side { CELL } else { CELL / 2 };
+        for src in [upper_id, lower_id] {
+            if self.frames[src]["w"] != w || self.frames[src]["anchor"] != self.frames[self.indices[&base]]["anchor"] {
+                return Err(format!("Unexpected guard source for form {form} direction {dir}"));
+            }
+        }
+        let seam = if trunks { 22 } else { 24 };
+        let lean = match dir {
+            2 => {
+                if trunks {
+                    -3
+                } else {
+                    -1
+                }
+            }
+            3 => {
+                if trunks {
+                    3
+                } else {
+                    1
+                }
+            }
+            _ => 0,
+        };
+        for y in 2..CELL {
+            let source = if y < seam { upper_id } else { lower_id };
+            let row = match y {
+                2..=23 => y - 2,
+                24..=26 => y - 1,
+                _ => y,
+            };
+            let start = (source * CELL / WIDTH * CELL + row) * WIDTH + source * CELL % WIDTH;
+            let dst = (top + y) * WIDTH + left;
+            for x in 0..w {
+                let px = self.pixels[start + x];
+                if px != 0 {
+                    let dx = x as i32 + if y < seam { lean } else { 0 };
+                    if !(0..w as i32).contains(&dx) {
+                        return Err(format!("Clipped guard for form {form} direction {dir}"));
+                    }
+                    self.pixels[dst + dx as usize] = px;
+                }
+            }
+        }
+        let mut frame = self.frames[upper_id].clone();
+        frame["x"] = json!(left);
+        frame["y"] = json!(top);
+        frame["fallback"] = json!("brace");
+        frame["source_records"] = json!([upper, lower]);
+        self.frames.push(frame);
+        Ok(id)
+    }
 }
 
 fn player(d: &[u8], base: &Path, palette: &[Rgb], form: usize) -> Result<()> {
@@ -176,9 +246,7 @@ fn player(d: &[u8], base: &Path, palette: &[Rgb], form: usize) -> Result<()> {
                     d[rec + 2] as i32,
                     d[rec + 3] as i32,
                 ];
-                steps.push(
-                    json!({"frame":frame,"duration_frames":duration(raw,step),"flip":false,"box":bounds}),
-                );
+                steps.push(json!({"frame":frame,"duration_frames":duration(raw,step),"flip":false,"box":bounds}));
             }
             directions[facing] = Value::Array(steps);
         }
@@ -186,6 +254,11 @@ fn player(d: &[u8], base: &Path, palette: &[Rgb], form: usize) -> Result<()> {
             "raw_index":raw,"loop":!matches!(raw, 4..=7 | 18),"directions":directions,
             "source_actions":sources,"source_frames":cels
         });
+    }
+    for (dir, facing) in FACINGS.into_iter().enumerate() {
+        let base = ptr(d, meta + 76 + 16 * 5 + 4 * dir);
+        let frame = sheet.guard(base, form, dir)?;
+        animations["guard"]["directions"][facing][0]["frame"] = json!(frame);
     }
     let number = 900 + form;
     let id = format!("{number}_era_player_{form:03}");
@@ -249,6 +322,33 @@ mod tests {
                 assert_eq!(cels.len(), count, "form {form} raw {raw}");
             }
         }
+    }
+
+    #[test]
+    fn guard_appends_without_moving_the_attack_or_feet() {
+        let mut sheet = Sheet::default();
+        sheet.pixels.resize(WIDTH * CELL, 0);
+        for (index, record) in [100, 124].into_iter().enumerate() {
+            sheet.indices.insert(record, index);
+            sheet
+                .frames
+                .push(json!({"x":index * CELL, "y":0, "w":32,"anchor":{"x":8,"y":24}}));
+            for y in 0..CELL {
+                sheet.pixels[y * WIDTH + index * CELL + 12] = (index + 1) as u8;
+            }
+        }
+        let old = sheet.pixels.clone();
+        let id = sheet.guard(100, 12, 2).unwrap();
+        assert_eq!(id, 2);
+        for y in 0..CELL {
+            let base = y * WIDTH;
+            assert_eq!(sheet.pixels[base..base + 64], old[base..base + 64]);
+        }
+        assert_eq!(sheet.pixels[64 + 2 * WIDTH + 9], 1);
+        assert_eq!(sheet.pixels[64 + 31 * WIDTH + 12], 2);
+        assert_eq!(sheet.frames[id]["source_records"], json!([100, 124]));
+        sheet.pixels[0] = 1;
+        assert!(sheet.guard(100, 12, 2).is_err());
     }
 
     #[test]

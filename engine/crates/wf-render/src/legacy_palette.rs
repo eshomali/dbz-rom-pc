@@ -3,6 +3,11 @@
 use std::collections::HashMap;
 
 pub(super) fn era_sheet(id: &str) -> bool {
+    // Without the art layer these three original actors double as player
+    // figures. The stock OBJ palette has no exact entries for many colors.
+    if matches!(id, "446_legacy_046" | "753_legacy_053" | "828_legacy_128") {
+        return true;
+    }
     let Some((number, role)) = id.split_once("_era_") else {
         return false;
     };
@@ -65,8 +70,20 @@ mod tests {
         map.insert(0x11, 0x11);
         assert_eq!(flash.apply(&map, 0x12), 0x12);
         assert_eq!(flash.nearest.len(), 1);
+    }
+
+    #[test]
+    fn guided_actors_and_fallback_figures_share_the_private_palette_path() {
+        for id in ["446_legacy_046", "753_legacy_053", "828_legacy_128"] {
+            assert!(era_sheet(id));
+        }
+        assert!(!era_sheet("828_mod_128"));
         assert!(era_sheet("913_era_player_013"));
-        assert!(era_sheet("1211_era_actor_011"));
+        for (base, end) in [(1000, 1104), (1200, 1356)] {
+            for sheet in base..=end {
+                assert!(era_sheet(&format!("{sheet}_era_actor_{:03}", sheet - base)));
+            }
+        }
         assert!(!era_sheet("007_android_18"));
         assert!(!era_sheet("700_legacy_000"));
         assert!(!era_sheet("900_mod_character"));

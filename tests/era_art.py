@@ -8,6 +8,7 @@ from PIL import Image
 
 DEFAULT = Path(__file__).resolve().parents[1] / "userdata/content"
 DIRS = {"down", "up", "left", "right"}
+FORMER_LUNGES = {1004, 1009, 1010, 1014, 1015, 1047, 1054, 1057, 1060, 1068, 1070, 1071}
 
 
 def check(ok, context):
@@ -30,8 +31,11 @@ def frame(image, meta, label):
 
 def scan(root):
     pack = root / "legacy-art"
+    revision = json.loads((pack / "pack.json").read_bytes())["revision"]
+    check(revision in (1, 2), revision)
+    enhanced = revision == 2
     counts = Counter()
-    lunges = []
+    gestures = []
     sheets = set()
     for path in sorted((pack / "sprites").glob("*/sprite.json")):
         meta = json.loads(path.read_bytes())
@@ -50,12 +54,16 @@ def scan(root):
             check(boxes["right"] == [-26, -58, 42, 10], "Dinosaur body lost the floor offset")
         if index == 1094:
             check(boxes["down"] == [-1, -6, 17, 6], "Wolf body was replaced by a humanoid box")
-        with Image.open(path.with_name("sheet.png")) as atlas:
+        custom = root / "legacy-art-overrides" / "sprites" / meta["id"] / "sheet.png"
+        with Image.open(custom if custom.is_file() else path.with_name("sheet.png")) as atlas:
             rgba = atlas.convert("RGBA")
         frames = [frame(rgba, f, path) for f in meta["frames"]]
         anims = meta["animations"]
         raws = {a["raw_index"] for a in anims.values()}
-        check(raws == (set(range(1, 23)) if player else {1, 2, 5, 8, 10}), path)
+        expected = set(range(1, 23)) if player else {1, 2, 5, 8, 10}
+        if enhanced and not player:
+            expected.update({23, 24, 25})
+        check(raws == expected and len(raws) == len(anims), path)
         seen = set()
         for name, anim in anims.items():
             check(set(anim["directions"]) == DIRS, (path, name))
@@ -88,25 +96,44 @@ def scan(root):
                 for name in ("attack1", "guard"):
                     first = anims[name]["directions"][direction][0]["frame"]
                     record = meta["frames"][first]
-                    if name == "guard":
+                    if name == "guard" and enhanced:
+                        check(record.get("adaptation") == "guard", (index, direction))
+                    elif name == "guard":
                         check(record["fallback"] == "brace", (index, direction))
                     elif index in (1327, 1346):
                         check(record["source"]["row"] == 6 and not record["fallback"], (index, direction))
-                    elif record["fallback"] == "lunge":
-                        lunges.append(index)
+                    elif (record.get("adaptation") == "gesture" if enhanced else record["fallback"] == "lunge"):
+                        gestures.append(index)
+                if enhanced:
+                    for action, ticks in (("windup", 12), ("guard", 30), ("charge", 16), ("release", 16),
+                                          ("attack1", 16)):
+                        steps = anims[action]["directions"][direction]
+                        check(sum(s["duration_frames"] for s in steps) == ticks, (index, action, direction))
+                    for action in ("windup", "guard", "charge", "release"):
+                        check(len(set(pose[0] for pose in poses(action))) >= 2, (index, action, direction))
+                    if index in FORMER_LUNGES | {1254}:
+                        check(len({pose[0] for pose in poses("attack1")}) == 4, (index, direction, "strike"))
+                    check(poses("release")[-1][0] == idle, (index, direction, "release"))
+                    check(not any(f.get("fallback") in ("lunge", "brace") for f in meta["frames"]), index)
         if player:
             for name in ("attack1", "attack2", "attack3"):
                 for direction in DIRS:
                     cells = anims[name]["directions"][direction]
                     check(len({frames[t["frame"]][0] for t in cells}) > 1, (index, name, direction))
-    for face in (48, 50, 51, 52, 54, 56, 91, 92, 93, 94):
-        with Image.open(pack / "portraits" / f"legacy_{face:03}.png") as portrait:
+    faces = [48, 50, 51, 52, 54, 56, 91, 92, 93, 94]
+    if enhanced:
+        faces += [53, 90, 95]
+    for face in faces:
+        relative = Path("portraits") / f"legacy_{face:03}.png"
+        custom = root / "legacy-art-overrides" / relative
+        with Image.open(custom if custom.is_file() else pack / relative) as portrait:
             check(portrait.size == (64, 64) and portrait.convert("RGBA").getbbox(), face)
         counts["portraits"] += 1
-    check(counts["players"] == 13 and counts["actors"] == 58, counts)
-    check(len(set(lunges)) == 12 and len(lunges) == 48, lunges)
+    check(counts["players"] == 13 and counts["actors"] == 58 + enhanced, counts)
+    expected = FORMER_LUNGES | ({1254} if enhanced else set())
+    check(Counter(gestures) == Counter({i: 4 for i in expected}), gestures)
     print("PASS", dict(counts))
-    print("Adapted lunges", sorted(set(lunges)))
+    print("New directional gestures" if enhanced else "Adapted lunges", sorted(expected))
 
 
 if __name__ == "__main__":

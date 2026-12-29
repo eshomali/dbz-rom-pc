@@ -172,6 +172,21 @@ pub fn is_field(room: usize) -> bool {
 pub fn guest(room: usize) -> bool {
     (BASE + START[3] + 4..BASE + START[4]).contains(&room)
 }
+/// The circuit borrows the named III form's art, never its no-XP record
+/// or the sprite-less Balanced Dojo form (45). Keep the real party intact.
+pub const GUEST_FORM: i32 = 47;
+
+pub fn is_guest(w: &World) -> bool {
+    w.field.as_ref().is_some_and(|f| {
+        f.area.world == WORLD && f.area.area > 0 && guest((f.area.area - 1) as usize) && enabled(&w.data)
+    })
+}
+
+pub fn guest_portrait(w: &World) -> Option<u16> {
+    // The form's first portrait byte uses the same +8 bias as Status.
+    Some(w.data.form(GUEST_FORM)?.portraits[0].checked_sub(8)? as u16)
+}
+
 fn receipt(id: u16) -> String {
     format!("optional.{id}")
 }

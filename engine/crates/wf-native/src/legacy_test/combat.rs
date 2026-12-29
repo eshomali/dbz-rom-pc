@@ -217,6 +217,7 @@ impl Run {
         let offset = self.buttons.len();
         let enemy = self.world().ents[i].id;
         let mut swing = false;
+        let mut seen = std::collections::BTreeSet::new();
         let mut shot = false;
         let probe_ko = id == "i.raditz";
         // Early fractional hits can take several swings to remove one whole HP.
@@ -234,7 +235,8 @@ impl Run {
             if frame == 0 {
                 assert!(!wf_core::menu::active(w), "map opened in {id}/{n}");
             }
-            let (_, e) = w.enemy_by_id(enemy).unwrap();
+            let (idx, e) = w.enemy_by_id(enemy).unwrap();
+            art::cue(w, idx, id, n, &mut seen);
             // MeleeAttack picks one of the available punch animations.
             swing |= (5..=7).contains(&e.ea.pos.raw);
             shot |= w

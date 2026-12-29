@@ -12,8 +12,8 @@ const GOLD: u32 = 0xffffd158;
 const ICE: u32 = 0xff83eaff;
 const PAPER: u32 = 0xfffffcf0;
 
-pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, vy: i32) {
-
+pub(crate) fn draw(world: &World, renderer: &mut wf_render::Renderer, packs: &wf_content::Packs, vx: i32, vy: i32) {
+    let (fb, w, h) = (&mut renderer.fb[..], renderer.w, renderer.h);
     let (width, height) = (w as i32, h as i32);
     let block = |fb: &mut [u32], x, y, r, b, color| fill_rect(fb, w, h, x, y, r, b, color);
     let text = |fb: &mut [u32], x, y, s: &str, color| draw_text(fb, w, h, x, y, s, color);
@@ -112,12 +112,13 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
         use wf_core::input::{UP, DOWN, LEFT, RIGHT};
         let item = optional::outing(&world.story, info.room);
         let x = width / 2 - 111;
-        let y = if hy > height - 58 { 28 } else { height - 53 };
-        if optional::guest(info.room) {
-            // The neutral field still owns the party record. Hide its unrelated
-            // HP and stat-point indicator while the guest is under control.
-            frame(fb, 5, 4, 108, 20, GOLD);
-            text(fb, 13, 10, &item.progress, PAPER);
+        let guest = optional::guest(info.room);
+        let y = if hy <= height - 58 { height - 53 } else if guest { 40 } else { 28 };
+        if guest {
+            // The portrait and level belong to the circuit, even when the
+            // leader behind it is a high-level fighter on a III revisit.
+            frame(fb, 28, 10, text_width(&item.progress) + 23, 20, GOLD);
+            text(fb, 43, 16, &item.progress, PAPER);
         }
         if info.panel == Panel::Found {
             frame(fb, x, y, 222, 48, GOLD);
@@ -150,11 +151,16 @@ pub(crate) fn draw(world: &World, fb: &mut [u32], w: usize, h: usize, vx: i32, v
                 else if optional::sequence(item.id).is_empty() { "X  Inspect" } else { "X  Start drill" };
             frame(fb, x, y + 13, 222, 35, ICE);
             text(fb, x + 8, y + 19, item.title, GOLD);
-            if !optional::guest(info.room) && text_width(item.title) + text_width(&item.progress) < 202 {
+            if !guest && text_width(item.title) + text_width(&item.progress) < 202 {
                 text(fb, x + 213 - text_width(&item.progress), y + 19, &item.progress, ICE);
             }
             text(fb, x + 8, y + 33, note, PAPER);
             text(fb, x + 154, y + 33, "Z  CANCEL", PAPER);
+        }
+        if guest {
+            if let Some(face) = optional::guest_portrait(world) {
+                renderer.draw_half_portrait(packs, face, 5, 4);
+            }
         }
         return;
     }

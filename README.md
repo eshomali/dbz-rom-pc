@@ -24,7 +24,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8A** — [Audit campaign content](docs/PHASE_8A.md) against the three original inputs. The private offline report links source placements to guided objectives, checks fight graphics and distinguishes original level requirements from unverified labels. World travel, art, story and full playthrough checks remain open.
 
-**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. The offline viewer shows all 71 sheets and their hit regions. Some poses are adaptations.
+**Phase 8B** — [Install era-specific artwork](docs/PHASE_8B.md) with `wf-legacy --campaign-art`. The guided campaign can use distinct Future Trunks and Gohan appearances, matching portraits and directional enemy attacks. The offline viewer shows all 72 revision 2 sheets and their hit regions. Some poses are adaptations.
 
 **Phase 8C** — [Walk through Legacy doors and interiors](docs/PHASE_8C.md). Use **X** at a door, or **S+X** where a save point or objective overlaps it. Install the optional Legacy II connections with `wf-legacy --campaign-travel`. Flight remains available throughout the guided campaign.
 

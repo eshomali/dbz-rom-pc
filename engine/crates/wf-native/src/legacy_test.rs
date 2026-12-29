@@ -279,7 +279,9 @@ fn play(extend: bool) {
     let sandbox = root.join("checks").join(format!("legacy-run-{}", std::process::id()));
     std::fs::create_dir_all(&sandbox).unwrap();
     let mut args = default_args(sandbox.clone());
-    args.content = root.join("userdata/content");
+    args.content = std::env::var_os("WF_LEGACY_TEST_CONTENT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| root.join("userdata/content"));
     args.campaign = legacy::ID.into();
     args.story_launch = Some(None);
     lab::configure(&mut args).unwrap();

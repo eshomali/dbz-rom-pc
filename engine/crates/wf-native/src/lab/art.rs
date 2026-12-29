@@ -12,7 +12,7 @@ fn json(pack: &Pack, path: &str) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|_| format!("Invalid {} / {path}", pack.info.id))
 }
 
-fn sheets() -> impl Iterator<Item = (i32, String)> {
+fn sheets(updated: bool) -> impl Iterator<Item = (i32, String)> {
     let players = (0..=5).chain(12..=18).map(|id| (900 + id, format!("player_{id:03}")));
     let one = [
         4, 9, 10, 12, 14, 15, 34, 35, 36, 37, 41, 42, 44, 46, 47, 53, 54, 56, 57, 60, 68, 70, 71, 73, 78, 84, 85,
@@ -25,6 +25,7 @@ fn sheets() -> impl Iterator<Item = (i32, String)> {
     players
         .chain(one.into_iter().map(move |id| actors(1000, id)))
         .chain(two.into_iter().map(move |id| actors(1200, id)))
+        .chain(updated.then(|| actors(1200, 54)))
         .map(|(index, name)| (index, format!("{index}_era_{name}")))
 }
 
@@ -43,14 +44,15 @@ pub(crate) fn validate(packs: &Packs, root: &Path) -> Result<(), String> {
     let art = pack(packs, "legacy-art")?;
     let header = json(art, "pack.json")?;
     let legacy = json(pack(packs, "legacy-one")?, "pack.json")?;
-    if header["revision"] != 1
+    let updated = header["revision"] == 2;
+    if (!updated && header["revision"] != 1)
         || header["inputs"] != legacy["inputs"]
         || header["inputs"].as_array().is_none_or(|a| a.len() != 2)
     {
         return Err("Incompatible era artwork. Run wf-legacy --campaign-art again.".into());
     }
     let mut expected = BTreeSet::from(["pack.json".to_owned()]);
-    for (index, name) in sheets() {
+    for (index, name) in sheets(updated) {
         let file = format!("sprites/{name}/sprite.json");
         let info = json(art, &file)?;
         if info["id"] != name || info["sprite_index"] != index || info["sheet"] != "sheet.png" {
@@ -61,6 +63,11 @@ pub(crate) fn validate(packs: &Packs, root: &Path) -> Result<(), String> {
     }
     for id in [48, 50, 51, 52, 54, 56, 91, 92, 93, 94] {
         expected.insert(format!("portraits/legacy_{id:03}.png"));
+    }
+    if updated {
+        for id in [53, 90, 95] {
+            expected.insert(format!("portraits/legacy_{id:03}.png"));
+        }
     }
     let files: BTreeSet<_> = art.src.list().into_iter().collect();
     if let Some(path) = expected.symmetric_difference(&files).next() {
@@ -76,6 +83,12 @@ pub(crate) fn validate(packs: &Packs, root: &Path) -> Result<(), String> {
                     "Only matching PNGs belong in legacy-art-overrides, found {path}"
                 ));
             }
+            if path.ends_with(".png") {
+                let base = art.src.read(&path).ok_or_else(|| format!("Missing {path}"))?;
+                let replacement = custom.src.read(&path).ok_or_else(|| format!("Missing override {path}"))?;
+                wf_rom::gfx::check_replacement(&base, &replacement)
+                    .map_err(|e| format!("Incompatible legacy-art-overrides/{path}: {e}"))?;
+            }
         }
     }
     Ok(())
@@ -87,7 +100,9 @@ mod tests {
 
     #[test]
     fn distinct_era_sheets() {
-        let keys: BTreeSet<_> = sheets().map(|(index, _)| index).collect();
+        let mut keys: BTreeSet<_> = sheets(true).map(|(index, _)| index).collect();
+        assert!(keys.remove(&1254));
+        assert_eq!(keys, sheets(false).map(|s| s.0).collect());
         assert_eq!(keys.len(), 71);
         for index in [900, 912, 918, 1046, 1053, 1211, 1246, 1276, 1327, 1346] {
             assert!(keys.contains(&index));

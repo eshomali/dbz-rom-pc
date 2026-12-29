@@ -8,6 +8,8 @@ use crate::samples::{object, pad};
 use serde_json::Value;
 use std::sync::Arc;
 
+mod fallback;
+
 pub fn campaign() -> Campaign {
     Campaign {
         id: ID.into(),
@@ -132,7 +134,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         return Err("Legacy condition flag range exceeded".into());
     }
     let artwork = data.sprite(art::FIRST_PLAYER).is_some();
-    let icon = |goal: &Step| if artwork { art::icon(goal) } else { goal.icon };
+    let mentor = data.sprite(1254).is_some();
+    let icon = |goal: &Step| if artwork { art::icon(goal, mentor) } else { goal.icon };
     combat::install(data)?;
     let mut placements = vec![];
     for (i, base_goal) in steps.iter().enumerate() {
@@ -150,6 +153,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             placements.push((i, stage, goal));
         }
     }
+    let mut aliases = std::collections::BTreeMap::new();
     for &(i, stage, ref goal) in &placements {
         let graphic = icon(goal);
         if graphic != 0 && data.sprite(graphic).is_none() {
@@ -158,6 +162,17 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
         if goal.level == 0 {
             continue;
         }
+        // A placed enemy uses both the type record and the area object's
+        // sprite key. Keep the marker and every stock actor on the original.
+        let graphic = if artwork {
+            graphic
+        } else if let Some(&key) = aliases.get(&graphic) {
+            key
+        } else {
+            let key = fallback::fighter(data, graphic)?;
+            aliases.insert(graphic, key);
+            key
+        };
         let mut foe = base.clone();
         foe.ty = combat::enemy_type(i, stage);
         foe.ai = combat::ai(goal, stage);
@@ -270,6 +285,8 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
             }
             if goal.level > 0 {
                 let (flag, key) = combat::placement(i, goal.id, stage);
+                let sprite = aliases.get(&goal.icon).copied().unwrap_or_else(|| icon(goal))
+                    + crate::scene::SPRITE_BASE;
                 objects.push(object(
                     key,
                     Cond::FlagSet(flag),
