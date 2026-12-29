@@ -124,9 +124,13 @@ pub fn prepare(w: &mut World, slot: i32) {
         return;
     }
     let template = w.data.chars.iter().find(|c| c.index == slot).unwrap();
+    // A returning fighter's cursor indexes the II loadout while away. The
+    // native template can reorder the same moves, or leave one unavailable.
+    let previous = s.chars[id.slot()].sel as usize;
     let book = s.ledger_mut().unwrap();
     book.events.insert(event.into());
     let member = book.roster.entry(id).or_default();
+    let selected = member.loadout.get(previous).copied();
     let abilities = template.skills.clone();
     let ranks: Vec<_> = abilities
         .iter()
@@ -145,7 +149,7 @@ pub fn prepare(w: &mut World, slot: i32) {
     cs.ss_cooldown = 0;
     cs.skills = abilities;
     (cs.skill_levels, cs.skill_cur) = ranks.into_iter().unzip();
-    cs.sel = 0;
+    cs.sel = cs.skills.iter().position(|&m| Some(m) == selected).unwrap_or(0) as i32;
     capture(s);
 }
 
@@ -221,6 +225,9 @@ pub fn edit(w: &mut World, slot: i32, op: u8, skill: i32) -> bool {
     if op == 0xa5 {
         if let Some(k) = at {
             c.skill_cur.remove(k);
+            if c.sel > k as i32 {
+                c.sel -= 1;
+            }
         }
     }
     if op == 0xa4 {
@@ -286,6 +293,7 @@ pub(super) fn valid(s: &Story) -> bool {
         || s.flag(CLEAR)
             && !(s.flag(13) && eras::has(s, "iii.vegeta") && KIDS.iter().all(|(_, e)| eras::has(s, e)))
         || s.equipment.len() > crate::story::EQUIPMENT_MAX
+        || !crate::menu::equip::all_worn_owned(s)
     {
         return false;
     }
@@ -332,6 +340,11 @@ pub(super) fn valid(s: &Story) -> bool {
             if let Some(m) = l.roster.get(&id) {
                 if m.absent_until.is_none() != cs.in_party()
                     || !cs.skills.is_empty() && m.loadout != cs.skills
+                    || cs.skills.iter().enumerate().any(|(k, skill)| {
+                        m.learned.get(skill).is_none_or(|r| {
+                            (r.rank, r.selected_rank) != (cs.skill_levels[k], cs.skill_cur(k))
+                        })
+                    })
                     || m.loadout.iter().any(|v| !m.learned.contains_key(v))
                     || !m.learned.contains_key(&7)
                 {

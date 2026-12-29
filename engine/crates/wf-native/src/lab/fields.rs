@@ -85,6 +85,14 @@ pub(super) fn index(base: &Path) -> Result<Vec<Pad>, String> {
 }
 
 impl Pad {
+    pub(super) fn active(&self, story: &wf_core::story::Story) -> bool {
+        match self.loc {
+            (6, 1, _) => !story.flag(131) || story.flag(132),
+            (12, 1 | 27, _) => !story.flag(95),
+            _ => true,
+        }
+    }
+
     pub(super) fn contains(&self, loc: (i32, i32, i32), px: i32, py: i32, margin: i32) -> bool {
         let [x, y, w, h] = self.rect;
         self.loc == loc
@@ -95,11 +103,11 @@ impl Pad {
 pub(super) fn near(pads: &[Pad], d: &SaveData) -> bool {
     let loc = (d.world, d.area, d.variant);
     if loc == (1, 1, 1) {
-        return (d.x, d.y) == wf_core::eras::SNAKE_WAY;
+        return d.flag && (d.x, d.y) == wf_core::eras::SNAKE_WAY;
     }
     if d.x < 0 || d.y < 0 {
         return false;
     }
     // Interaction tests the player footprint, not just the centre.
-    pads.iter().any(|pad| pad.contains(loc, d.x, d.y, 16))
+    pads.iter().any(|pad| pad.party == d.flag && pad.contains(loc, d.x, d.y, 16) && pad.active(&d.story))
 }

@@ -81,15 +81,17 @@ The script builds with the checked-in Cargo lockfile, runs the frontend, simulat
 
 ## Save recovery on Windows
 
-Classic uses three unmodified story files in `userdata/saves`. The desktop game verifies a temporary file, backs up the previous version as `.bak` and replaces each changed file separately. Leave the small `.lock` files in place. Windows releases the locks when the process closes. A failed save offers a retry and is retried on exit. Leaving without saving discards the pending changes.
+Classic uses three story files in `userdata/saves`. Trilogy uses `userdata/saves/legacy-one`. The desktop game verifies a temporary file, backs up the previous version as `.bak` and replaces each changed file separately. Leave the small `.lock` files in place. Windows releases the locks when the process closes. A failed save offers a retry and is retried on exit. Leaving without saving discards the pending changes.
 
-Story access stops if a slot or its options are unreadable. Close the game and copy the whole saves folder somewhere safe first. Resolve any permissions problem, or restore a valid backup with the following command. Replace `1` with `2`, `3` or `options` as needed.
+When a slot or its options are unreadable, the launcher offers the valid recovery copies in turn. Choose **No** to skip a copy or **Cancel** to leave the files alone. For manual recovery, close the game and copy the saves folder somewhere safe first. Inspect the [R8 save report](docs/R8_STORAGE.md) for the affected campaign. Run a restore only after checking the file and elapsed time. For Classic, replace `1` with `2`, `3` or `options` as needed.
 
 ```powershell
+.\bin\buus-fury.exe --data .\userdata --save-report
+.\bin\buus-fury.exe --data .\userdata --campaign legacy-one --save-report
 .\bin\buus-fury.exe --data .\userdata --restore-slot 1
 ```
 
-The restore command checks the backup and keeps any different, readable current file as `.before-restore-*`. The first save has no previous version. Classic uses its original format, so structurally valid data corruption can go undetected. Keep an independent backup.
+Restoring preserves a different current file as `.before-restore-*`. The first save has no previous version. The [R8 Windows build](docs/R8.md) reads older Classic saves and adds a checksum on the next write. Earlier builds cannot read the new wrapper. Keep an independent copy of older saves, especially before switching builds or editing game data.
 
 ## Where to make changes
 

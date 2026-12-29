@@ -1102,15 +1102,30 @@ impl Control {
         }
     }
 
+    // Older recordings lack the gameplay-file binding. Check the recorded
+    // simulation before replacing the player's session or attaching a ghost.
+    fn check_legacy_recording(&self, app: &App, r: &wf_replay::Replay) -> Result<(), String> {
+        if !r.header.content.rules.is_empty() {
+            return Ok(());
+        }
+        let mut sim = self.build_sim(app, &r.header.sim, &r.header.config)?;
+        let report = wf_replay::verify(r, sim.as_mut());
+        if !report.ok || report.checkpoints == 0 || report.frames != r.inputs.len() {
+            return Err("Cannot verify this older recording against the installed gameplay files".into());
+        }
+        Ok(())
+    }
+
     /// Play a replay file (`id` = its name, for branches / listings).
     pub fn play_replay(&mut self, app: &mut App, id: &str, bytes: &[u8]) -> Result<(), String> {
         let r = parse_replay(bytes)?;
         if r.header.sim != SIM_KIND && r.header.sim != STORY_KIND {
             return Err(format!("not a battle or story replay ({})", r.header.sim));
         }
-        if let Some(m) = r.header.content.mods_mismatch(&self.content) {
+        if let Some(m) = r.header.content.incompatible(&self.content) {
             return Err(format!("This replay was {m}"));
         }
+        self.check_legacy_recording(app, &r)?;
         let mut sim = self.build_sim(app, &r.header.sim, &r.header.config)?;
         if let Some(s) = &r.start_state {
             if !sim.restore(s) {
@@ -1207,7 +1222,7 @@ impl Control {
         if st.header.sim != SIM_KIND && st.header.sim != STORY_KIND {
             return Err(format!("not a battle or story save state ({})", st.header.sim));
         }
-        if let Some(m) = st.header.content.mods_mismatch(&self.content) {
+        if let Some(m) = st.header.content.incompatible(&self.content) {
             return Err(format!("This save state was {m}"));
         }
         let same = start_of(app).is_some_and(|(k, c, _, _)| k == st.header.sim && c == st.header.config);
@@ -1266,9 +1281,10 @@ impl Control {
         if r.header.sim != SIM_KIND {
             return Err(format!("ghosts are battle replays (this is {})", r.header.sim));
         }
-        if let Some(m) = r.header.content.mods_mismatch(&self.content) {
+        if let Some(m) = r.header.content.incompatible(&self.content) {
             return Err(format!("This replay was {m}"));
         }
+        self.check_legacy_recording(app, &r)?;
         let mut sim = self.build_core(app, &r.header.config)?;
         if let Some(s) = &r.start_state {
             if !sim.restore(s) {
@@ -1298,6 +1314,9 @@ impl Control {
     /// Headless verification of a replay file against this build and content.
     pub fn verify(&self, app: &App, bytes: &[u8]) -> Result<VerifyReport, String> {
         let r = parse_replay(bytes)?;
+        if let Some(m) = r.header.content.incompatible(&self.content) {
+            return Err(format!("This replay was {m}"));
+        }
         let mut sim = self.build_sim(app, &r.header.sim, &r.header.config)?;
         Ok(wf_replay::verify(&r, sim.as_mut()))
     }

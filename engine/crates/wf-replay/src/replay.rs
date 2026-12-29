@@ -21,6 +21,9 @@ pub struct ContentId {
     /// SHA-1 of the ROM the base pack was extracted from.
     #[serde(default)]
     pub rom_sha1: String,
+    /// Digest of gameplay files in recordings made with R8 or later.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rules: String,
     /// Mod ids in load order.
     #[serde(default)]
     pub mods: Vec<String>,
@@ -45,6 +48,9 @@ impl ContentId {
         if self.rom_sha1 != other.rom_sha1 {
             d.push("ROM differs".into());
         }
+        if self.rules != other.rules {
+            d.push("gameplay data differs".into());
+        }
         if self.mods_hash != other.mods_hash || self.mods != other.mods {
             d.push(format!("mods [{}] vs [{}]", self.mods.join(", "), other.mods.join(", ")));
         }
@@ -53,9 +59,27 @@ impl ContentId {
 }
 
 impl ContentId {
+    pub fn incompatible(&self, loaded: &ContentId) -> Option<String> {
+        if let Some(m) = self.mods_mismatch(loaded) {
+            return Some(m);
+        }
+        if self.engine != loaded.engine {
+            return Some("made with a different engine version".into());
+        }
+        if self.extractor != loaded.extractor || self.rom_sha1 != loaded.rom_sha1 {
+            return Some("made with a different base game or extractor".into());
+        }
+        if self.rules.starts_with("unavailable:") || loaded.rules.starts_with("unavailable:") {
+            return Some("unable to verify the installed gameplay files".into());
+        }
+        if !self.rules.is_empty() && self.rules != loaded.rules {
+            return Some("made with different gameplay files. Restore the matching content".into());
+        }
+        None
+    }
+
     /// `Some(message)` when a recording / state made with these mods (`self`) cannot run on `loaded`: other mod ids
-    /// or other mod files (different content = a desync from the first frame it matters). Engine / extractor
-    /// differences stay warnings (`diff`): a newer build may still replay exactly, which the checkpoints decide.
+    /// or other mod files. The full compatibility check also tests engine, extractor and base files.
     pub fn mods_mismatch(&self, loaded: &ContentId) -> Option<String> {
         if *self == ContentId::default() || *loaded == ContentId::default() {
             return None;
@@ -320,7 +344,9 @@ pub struct Divergence {
 
 impl std::fmt::Display for Divergence {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.frame == self.last_good + 1 {
+        if self.frame == 0 {
+            write!(f, "the initial state differs at frame 0 (state {:016x}, expected {:016x})", self.got, self.expected)
+        } else if self.frame == self.last_good.saturating_add(1) {
             write!(f, "diverged at frame {} (state {:016x}, expected {:016x})", self.frame, self.got, self.expected)
         } else {
             write!(f, "diverged between frames {} and {} (state {:016x}, expected {:016x})", self.last_good + 1, self.frame, self.got, self.expected)
@@ -385,6 +411,43 @@ pub fn verify(r: &Replay, sim: &mut dyn Sim) -> VerifyReport {
             break;
         }
     }
-    let ok = c.divergence.is_none();
-    VerifyReport { frames: f - r.start_frame(), checkpoints: c.checked, divergence: c.divergence, final_hash: sim.state_hash(), ok }
+    let ok = c.divergence.is_none() && f == r.end_frame() && c.checked == r.checkpoints.len();
+    VerifyReport { frames: f.saturating_sub(r.start_frame()), checkpoints: c.checked, divergence: c.divergence, final_hash: sim.state_hash(), ok }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    #[test]
+    fn first_checkpoint_never_reports_a_reversed_frame_range() {
+        let mismatch = Divergence { frame: 0, last_good: 0, expected: 1, got: 2 };
+        assert!(mismatch.to_string().contains("initial state differs at frame 0"));
+        assert!(Divergence { frame: 1, ..mismatch }.to_string().contains("at frame 1 "));
+        assert!(Divergence { frame: 3, ..mismatch }.to_string().contains("between frames 1 and 3"));
+    }
+
+    #[test]
+    fn compare_real_gameplay_data_in_addition_to_descriptors() {
+        let installed = ContentId {
+            engine: "1".into(), extractor: "2".into(), rom_sha1: "3".into(),
+            rules: "4".into(), ..ContentId::default()
+        };
+        assert_eq!(installed.incompatible(&installed), None);
+        let mut old = installed.clone();
+        old.rules.clear();
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("rules"));
+        assert_eq!(serde_json::from_str::<ContentId>(&json).unwrap(), old);
+        assert_eq!(old.incompatible(&installed), None);
+        for (field, reason) in [
+            ("engine", "engine"), ("rom_sha1", "base game"), ("extractor", "extractor"),
+            ("rules", "gameplay files"), ("mods_hash", "mods"),
+        ] {
+            let mut id = serde_json::to_value(&installed).unwrap();
+            id[field] = "changed".into();
+            let altered = serde_json::from_value::<ContentId>(id).unwrap();
+            assert!(altered.incompatible(&installed).unwrap().contains(reason));
+        }
+    }
 }

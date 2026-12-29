@@ -57,7 +57,7 @@ try {
     & rustc.exe --edition=2021 -O --cfg trilogy --crate-name play_trilogy "$root\tools\play.rs" -o "$root\.cache\target\release\play_trilogy.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Trilogy launcher compilation failed.' }
     if ($Test) {
-        & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core --lib
+        & cargo.exe test --locked --release -p wf-rom -p wf-app -p wf-core -p wf-replay --lib
         if ($LASTEXITCODE -ne 0) { throw 'Library tests failed.' }
         & cargo.exe test --locked --release -p wf-cli --bin wf-legacy
         if ($LASTEXITCODE -ne 0) { throw 'Legacy converter tests failed.' }

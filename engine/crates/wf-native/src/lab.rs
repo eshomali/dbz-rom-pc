@@ -16,6 +16,7 @@ const SCHEMA: u64 = 3;
 pub struct Lab {
     pub pack: Campaign,
     fingerprint: String,
+    assets: String,
     expansion: Option<String>,
     xp: Vec<i64>,
     pub(crate) pads: Vec<fields::Pad>,
@@ -169,7 +170,8 @@ pub fn configure(a: &mut Args) -> Result<(), String> {
         Vec::new()
     };
     let pads = if expansion.is_some() { fields::index(&base)? } else { Vec::new() };
-    a.profile.lab = Some(Lab { pack, fingerprint, expansion, xp, pads });
+    let assets = wf_app::battle::archive_rules(&wf_app::wf_content::DirSource(base), false)?;
+    a.profile.lab = Some(Lab { pack, fingerprint, assets, expansion, xp, pads });
     Ok(())
 }
 
@@ -361,6 +363,7 @@ impl Lab {
         } else { d.x.abs_diff(room.spawn.0) <= 32 && d.y.abs_diff(room.spawn.1) <= 32 };
         if !near
             || s.chars.len() < 9 || s.chars.len() > 64
+            || s.ledger().is_some_and(|book| book.roster.keys().any(|id| id.slot() >= s.chars.len()))
             || schema < 3 && (s.current != 0 || s.chars[0].rec.level != 1
                 || s.equipment.as_slice() != [lab::OUTFIT] || s.ledger().is_some()
                 || s.flag(8193) && !s.flag(8192))
@@ -422,6 +425,12 @@ impl Lab {
             body["leader"] = json!(lab::LEADERS[index]);
             body["progress"] = json!(s.ledger());
         }
+        // R8 can still reproduce the original schema 1/2/3 records for the
+        // supported data. A local rules or map edit gets its own binding.
+        if !self.assets.is_empty() {
+            body["assets"] = json!(self.assets);
+        }
+        crate::integrity::story(s)?;
         let check = digest(&body);
         body["checksum"] = json!(check);
         Ok(body)
@@ -431,7 +440,7 @@ impl Lab {
         let Some(f) = &w.field else {return false};
         let Some(i) = w.player_idx(0) else {return false};
         let a = &w.pl_ref(i).a;
-        self.pads.iter().any(|pad| pad.party && pad.contains(
+        self.pads.iter().any(|pad| pad.party && pad.active(&w.story) && pad.contains(
             (f.area.world, f.area.area, f.area.variant), a.x >> 8, a.y >> 8, 0))
     }
 
@@ -456,6 +465,9 @@ impl Lab {
         let check = v.as_object_mut().and_then(|obj| obj.remove("checksum")).ok_or("missing checksum")?;
         if check != digest(&v) { return Err("Trilogy checksum mismatch".into()) }
         v["checksum"] = check;
+        if v["assets"].as_str().unwrap_or_default() != self.assets {
+            return Err("incompatible campaign assets: restore the matching maps and gameplay data".into());
+        }
         // v1 saved numeric area ids. Convert in memory, leave disk alone
         // until the player saves again and the normal backup has succeeded.
         let field = if self.expansion.is_some() { v["room"].as_str().and_then(fields::location) } else { None };

@@ -135,6 +135,8 @@ Use the original provisional bands as comparison ranges, never automatic boosts.
 
 ### R8 · Protect saves, crossings and recovery
 
+[R8 Windows evidence](R8.md) records the [three recovery choices](R8_STORAGE.md), [party and inventory checks](R8_BRIDGE.md) and [148 save locations](R8_PADS.md). The full campaign still needs natural first visits for the 44 native approaches staged in the save test.
+
 Use the [storage tests](../engine/crates/wf-native/src/storage/tests.rs), [slot codec](../engine/crates/wf-native/src/lab.rs), [party bridge](../engine/crates/wf-core/src/legacy/third.rs) and [historical slot tests](../tests/story_slots.py). Maintain untouched originals. Use only disposable copies under the test directory.
 
 1. Create three slots with deliberately different equipment, stat allocation, learned ranks, selected skills, cash, inventory, quest prefixes and elapsed time. Compare before and after both crossings, the time jump, temporary party changes, fusion, death, revival and credits. Validate every persistent room and the 44 regular and two special native triggers. Reconcile the static audit’s 43 save-point objects against the live trigger list by area and variant. Reject saves during unsafe transitions, fights and temporary outings.

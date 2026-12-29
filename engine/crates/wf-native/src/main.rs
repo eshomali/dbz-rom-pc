@@ -37,6 +37,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod controls;
+mod integrity;
 mod lab;
 #[cfg(test)]
 mod legacy_test;
@@ -76,6 +77,8 @@ struct Args {
     profile: storage::Profile,
     restore: Option<String>,
     recover: Option<String>,
+    previous: Option<String>,
+    save_report: bool,
     area: String,
     players: usize,
     mode: ViewMode,
@@ -178,6 +181,8 @@ fn default_args(data: PathBuf) -> Args {
         profile: storage::Profile::default(),
         restore: None,
         recover: None,
+        previous: None,
+        save_report: false,
         area: "8-3".into(),
         players: 1,
         mode: ViewMode::Pc { zoom: 0 },
@@ -267,6 +272,8 @@ fn parse_args() -> Args {
             "--campaign-pack" => a.campaign_pack = Some(next(&mut i).into()),
             "--restore-slot" => a.restore = Some(next(&mut i)),
             "--recover-slot" => a.recover = Some(next(&mut i)),
+            "--recover-previous" => a.previous = Some(next(&mut i)),
+            "--save-report" => a.save_report = true,
             "--launcher" => a.launcher = Some(true),
             "--no-launcher" => a.launcher = Some(false),
             "--launcher-keys" => a.launcher_keys = next(&mut i).split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
@@ -917,6 +924,7 @@ impl Shell {
     fn enter_launcher(&mut self) {
         match load_packs(&self.args) {
             Ok(packs) => {
+                integrity::offer_recovery(&self.args.profile);
                 let l = new_launcher(&self.args, &packs);
                 self.phase = Phase::Launcher(Box::new(LauncherState { l, packs, gilrs: gilrs::Gilrs::new().ok(), last: Instant::now() }));
             }
@@ -1801,6 +1809,10 @@ fn headless(a: &mut Args) -> Result<(), String> {
         let b = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
         let t = Instant::now();
         let rep = ctl.verify(&s.app, &b)?;
+        if !rep.ok {
+            let cause = rep.divergence.map(|d| d.to_string()).unwrap_or_else(|| "unreadable start state".into());
+            return Err(format!("Replay incompatible with this build or content: {cause}"));
+        }
         eprintln!(
             "verify {}: {} ({} frames, {} checkpoints, final state {:016x}) in {:.1} ms",
             p.display(),
@@ -2031,9 +2043,22 @@ fn main() {
         }
         std::process::exit(2);
     }
-    if args.restore.is_some() && args.recover.is_some() {
-        eprintln!("Choose either a backup or a crossing checkpoint.");
+    let actions = [args.restore.is_some(), args.recover.is_some(), args.previous.is_some(), args.save_report];
+    if actions.into_iter().filter(|b| *b).count() > 1 {
+        eprintln!("Choose one save action per command (report, backup or checkpoint).");
         std::process::exit(2);
+    }
+    if args.save_report {
+        println!("{}", storage::report(&args.profile));
+        return;
+    }
+    if let Some(slot) = &args.previous {
+        if let Err(e) = storage::restore_previous(&args.profile, slot) {
+            eprintln!("Restore failed: {e}");
+            std::process::exit(1);
+        }
+        println!("Restored {slot} from previous checkpoint.");
+        return;
     }
     if let Some(slot) = args.restore.as_ref().or(args.recover.as_ref()) {
         if let Err(e) = storage::restore(&args.profile, slot, args.recover.is_some()) {

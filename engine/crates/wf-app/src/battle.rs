@@ -82,6 +82,50 @@ impl Sim for CoreSim {
 /// Sim kind written into replays / save states of a wf-core battle.
 pub const SIM_KIND: &str = "wf-core/battle";
 
+/// Bind progress to actual gameplay data, even if the descriptor still says
+/// the same thing. Keep the supported original import's on-disk IDs stable.
+/// A recording also depends on event, opponent and combat definitions.
+pub fn archive_rules(src: &dyn wf_content::FileSource, replay: bool) -> Result<String, String> {
+    let mut paths: Vec<String> = match src.read("files.json") {
+        Some(data) => serde_json::from_slice(&data).map_err(|_| "invalid base file list")?,
+        None => src.list(),
+    };
+    paths.sort();
+    let mut groups = [Vec::new(), Vec::new(), Vec::new()];
+    for path in paths {
+        let dir = path.split('/').next().unwrap_or_default();
+        let group = if matches!(path.as_str(), "levels.json" | "formulas.json" | "world/areas.json")
+            || matches!(dir, "equipment" | "characters" | "forms" | "items" | "skills") && path.ends_with(".json")
+        {
+            0
+        } else if path.starts_with("maps/area_")
+            && ["/map.json", "/objects.json", "/collision.json"].iter().any(|s| path.ends_with(s))
+        {
+            1
+        } else if replay && matches!(dir, "scripts" | "ai" | "attacks" | "enemies" | "bosses") {
+            2
+        } else {
+            continue;
+        };
+        if path.contains(['\\', ':']) || path.split('/').any(|p| matches!(p, "." | ".." | "")) {
+            return Err("invalid base asset path".into());
+        }
+        let raw = src.read(&path).ok_or_else(|| format!("missing gameplay asset {path}"))?;
+        groups[group].push((path, wf_rom::sha1_hex(&raw)));
+    }
+    let [core, maps, scripts] = groups.map(|rows| wf_rom::sha1_hex(&serde_json::to_vec(&rows).unwrap()));
+    if replay {
+        return Ok(format!("{core}.{maps}.{scripts}"));
+    }
+    if core == "d8f66a599e260d5a96f888e8cd749f6f1abbcd4b"
+        && maps == "314be200e735027f9187d8bc927ad68450d9c21a"
+    {
+        Ok(String::new())
+    } else {
+        Ok(format!("{core}.{maps}"))
+    }
+}
+
 /// What a recording of these packs depends on (engine build, extractor, ROM, mods + their bytes).
 pub fn content_id(packs: &Packs) -> wf_replay::ContentId {
     let base = packs.base();
@@ -107,6 +151,7 @@ pub fn content_id(packs: &Packs) -> wf_replay::ContentId {
         engine: concat!("wf-core ", env!("CARGO_PKG_VERSION")).into(),
         extractor: base.generated_by.clone(),
         rom_sha1,
+        rules: archive_rules(packs.packs[0].src.as_ref(), true).unwrap_or_else(|e| format!("unavailable: {e}")),
         mods,
         mods_hash: format!("{h:016x}"),
     }

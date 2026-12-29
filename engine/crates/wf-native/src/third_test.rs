@@ -1,9 +1,11 @@
 //! Private-content integration checks. Start from a real III slot, then
 //! exercise individual native events. These are not a timed longplay.
+mod bridge;
 mod economy;
 mod exhibits;
 mod gates;
 mod identity;
+mod pads;
 
 use super::{default_args, lab, load_packs};
 use std::{path::Path, sync::Arc};
@@ -198,6 +200,7 @@ fn play_third() {
     assert!(eras::has(&before, eras::SECOND));
     assert_eq!(sim.world().data.form(21).unwrap().char_, 3);
     assert_eq!(sim.world().data.form(55).unwrap().char_, 9);
+    bridge::check(sim.world(), lab);
     identity::check(sim.world());
     let stored = before.chars[9].clone();
     let pending = before.ledger().unwrap().quests.len() < legacy::all_steps().count();

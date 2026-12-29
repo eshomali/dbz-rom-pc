@@ -167,6 +167,10 @@ fn details(app: &App, mut row: Value) -> Value {
         .collect::<Vec<_>>());
     row["triggers"] = json!(w.field.as_ref().map(|f| &f.triggers));
     row["screen"] = json!(w.menu.stack.last().map(|m| format!("{m:?}")));
+    if std::env::var_os("WF_R8_BRIDGE").is_some() {
+        row["story"] = json!(&w.story);
+        row["progress"] = json!(w.story.ledger());
+    }
     if std::env::var_os("WF_R6_DIALOG").is_some() {
         row["dialog"] = json!(w.scene.dialog.as_ref().map(|d| &d.text));
     }

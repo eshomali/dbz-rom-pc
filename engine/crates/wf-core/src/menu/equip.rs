@@ -39,8 +39,22 @@ pub fn marks(w: &World) -> Vec<u8> {
 }
 
 pub(super) fn wearers(story: &crate::story::Story) -> Vec<u8> {
+    mark_wearers(story).0
+}
+
+pub(crate) fn all_worn_owned(story: &crate::story::Story) -> bool {
+    mark_wearers(story).1
+}
+
+fn mark_wearers(story: &crate::story::Story) -> (Vec<u8>, bool) {
     let mut m = vec![0u8; story.equipment.len()];
+    let mut complete = true;
     for (c, cs) in story.chars.iter().enumerate() {
+        // The native fusion script snapshots the partners' gear for battle
+        // stats. Those records survive the split, but own no extra copies.
+        if (5..=7).contains(&c) && crate::eras::has(story, crate::eras::SECOND) {
+            continue;
+        }
         for s in 0..4 {
             let id = cs.equip[s];
             if id == NONE_ITEM[s] {
@@ -48,10 +62,12 @@ pub(super) fn wearers(story: &crate::story::Story) -> Vec<u8> {
             }
             if let Some(k) = (0..m.len()).find(|&k| m[k] == 0 && story.equipment[k] == id) {
                 m[k] = (c + 1).min(15) as u8;
+            } else {
+                complete = false;
             }
         }
     }
-    m
+    (m, complete)
 }
 
 fn slot_of(d: &MenuData, item: i32) -> u8 {

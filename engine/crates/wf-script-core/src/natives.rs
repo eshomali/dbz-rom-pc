@@ -1331,6 +1331,7 @@ pub fn switch_character(w: &mut World, c: i32) -> Result<(), String> {
 /// learn / forget / replace skill, set skill level (0xA4 / 0xA5 / 0xA6 / 0xE9) on the story record and the fighter
 fn skill_edit(w: &mut World, n: u8, c: i32, x: i32, y: i32) {
     if !wf_core::legacy::third::edit(w, c, n, x) { return }
+    let remap = n == 0xa5 && wf_core::legacy::third::active(w);
     let rank = wf_core::legacy::third::rank(w, c, x);
     let Some(cs) = w.story.chars.get_mut(c as usize) else { return };
     match n {
@@ -1367,11 +1368,17 @@ fn skill_edit(w: &mut World, n: u8, c: i32, x: i32, y: i32) {
         }
     }
     let skills = cs.skills.clone();
+    // Publish the remapped Trilogy cursor too, or the next player sync
+    // would copy the old index back into the story after forget_skill.
+    let selection = remap.then(|| cs.sel as usize);
     // The pre-edit capture preserves removed moves. Publish the resulting
     // loadout now, including the last skill replacement in a script.
     wf_core::legacy::third::capture(&mut w.story);
     if let Some(i) = fighter_of(w, c) {
         w.pl(i).skills = skills.clone();
+        if let Some(sel) = selection {
+            w.pl(i).sel = sel;
+        }
         wf_core::player::sync_skill_level(w, i);
     }
     // a player out of the world during a cutscene scene (scene::send_offstage) is the same record (story playthrough:
@@ -1384,6 +1391,9 @@ fn skill_edit(w: &mut World, n: u8, c: i32, x: i32, y: i32) {
         if char_of_form(w, form) == Some(c) {
             if let Body::Player(p) = &mut w.scene.offstage[k].body {
                 p.skills = skills.clone();
+                if let Some(sel) = selection {
+                    p.sel = sel;
+                }
                 if p.sel >= p.skills.len() {
                     p.sel = 0;
                 }
