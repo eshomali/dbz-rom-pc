@@ -63,9 +63,9 @@ Two bugs reproduced on the earlier player are fixed. A broken layer order could 
 
 ### Windows installation and upgrade
 
-- A separate local clone built and packaged [the candidate source](https://github.com/eshomali/dbz-rom-pc/commit/ea1fc12a5eaff15f6a3d80dee209791ade383ded). Both builds passed 126 active tests. Twenty opt-in cases were skipped by the standard build. The Python suite passed 445 discovered tests and four additional native-check tests. No physical second computer or clean Windows VM was used.
+- The [review player source](https://github.com/eshomali/dbz-rom-pc/commit/b728e60e5454fcdfb7e89d5d3dda2270be464100) passed 140 active Rust tests in both the primary and separate local checkouts, now including the renderer. The default build skips 20 opt-in cases with separate fixture or desktop requirements. The Python suite passed 446 discovered tests and four additional native checks. No physical second computer or clean Windows VM was used.
 - The installed player, both launchers and converters matched the build used in the gameplay runs. The final install matched all **12,599** content files from the tested install by relative path and SHA-256. A separate clone produced the same 12 archive member names. Build hashes can differ across checkouts.
-- The packaged Windows setup window recognized three game files passed at launch. Keyboard navigation activated Install Trilogy and a second launch opened the game from Play Trilogy. Command-line setup and the source UI also completed imports. This automation used a private desktop. The interactive Browse dialog and physical mouse use remain hands-on checks.
+- The [file-picker test](../tests/phase9_picker.py) opened Browse, selected one file, cancelled without losing the selection, then selected the other two together. It used keyboard input and targeted mouse messages on a private desktop. Setup installed the content, launched Trilogy and passed a new-game pad save and Continue. The ZIP test also supplied the games directly to Setup at launch.
 - The final ZIP installed into a new folder with spaces in its name. Missing files, duplicates and concurrent play were rejected. A deliberately incompatible override blocked replacement before the previous content or save changed. An enabled example mod and a disabled invalid mod survived upgrade. A prior Classic mansion save and Trilogy postgame slot opened after reimport and again after previous-pack restoration and interrupted-swap recovery. The Classic character walked out of the mansion. Save bytes, timestamps, settings and bindings were checked before resuming play.
 - The [mod tests](../tests/phase9_mods.py) checked broken dependencies, wrong versions, missing packs, cross-era paths and four save commands. One early cold run exceeded a shared 180-second test timeout during concurrent file copying. The verifier now checks the empty slot report on the first mount separately. The same installation then passed the gameplay checks. This does not establish a cold-start guarantee on other machines.
 - All six development launchers passed the separate pause and resume test. Packaged Trilogy persisted the F5 change from Enter to V for Start over a restart. Reset restored every default. Four menu captures matched byte for byte. The [Classic regression](../tests/regression.py) passed both Continue paths and battle damage. The [window test](../tests/Window-Test.ps1) passed on private desktops. The clean clone matched all 139 stock captures, four state logs and the story save.
@@ -76,17 +76,19 @@ On Windows, automated controller inputs played three independent profiles at acc
 
 | Route | Input frames | Matching saves | Matching samples | Slowest observed first sample | Largest observed interval after startup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Direct | 2,701,091 | 13 | 2,996 | 6.044 s | 0.914 s |
-| Mixed | 2,867,736 | 15 | 3,180 | 6.085 s | 1.054 s |
-| Completionist | 6,382,214 | 36 | 7,072 | 8.659 s | 2.511 s |
+| Direct | 2,701,091 | 13 | 2,996 | 10.589 s | 1.138 s |
+| Mixed | 2,867,736 | 15 | 3,180 | 7.172 s | 0.857 s |
+| Completionist | 6,382,214 | 36 | 7,072 | 13.983 s | 6.616 s |
 
-The 900-frame monitor used the existing 120-second startup and 10-second active-play limits. One short direct return segment completed between polls. Its on-disk sample and save matched. These measurements include process startup and simulation. They are distinct from normal-speed frame presentation.
+The monitor checks for progress every 900 simulated frames or at the end of a shorter segment. All 64 segments produced timing records. The stricter monitor rechecked the recorded intervals against the 120-second startup limit and the 10-second limit after startup, including process exit. These runs overlapped other work. The figures measure the wait for new output during accelerated gameplay. Normal-speed presentation is measured separately.
 
 ### Standalone Classic
 
 The packaged Windows player finished **1,785,600** frames in a single launch. It started with no save, collected all seven Dragon Balls, defeated Kid Buu, saved in West City, played the credits and returned to the title. An independent observer ran the same controls from the beginning. All **2,976** sampled locations and simulation ticks agreed. Both final manual saves were byte-identical. A fresh Continue loaded West City (4-1) with the clear flag set and left the slot unchanged.
 
-The first sample arrived after 3.937 seconds. The longest observed interval between samples was 0.674 seconds. Accelerated replay took 238.008 seconds. The 600-frame samples captured the credits from frame 1,777,800 through 1,785,000 and the returned title at 1,785,600. Screenshots confirmed both screens. These are sample times.
+During a heavily loaded run, the monitor recorded a 12.635-second gap but accepted the next write before checking the deadline. The [shared monitor](../tests/phase8h.py) now checks elapsed time before accepting new output or exit. A [synthetic test](../tests/test_phase8h.py) covers late startup, late progress and late exit.
+
+The full repeat on the installed review build took 338.355 seconds at accelerated speed. The first sample arrived after 5.254 seconds. The longest observed interval between samples was 2.540 seconds. The 600-frame samples captured credits from frame 1,777,800 through 1,785,000 and the returned title at 1,785,600. The same West City save loaded correctly after restarting. Both screenshots were checked.
 
 The [Classic verifier](../tests/phase9_classic.py) starts both engines at the title in empty profiles. Its default input tests the first manual save. A full verification takes a private uninterrupted recording from title through credits with a final West City save. During route development, the tester could revisit earlier attempts. The final verification accepts only button presses and durations. It never restores a bookmark or stages an ending.
 
@@ -96,25 +98,44 @@ python -B tests/phase9_classic.py "dist/Trilogy Windows" $privateRecording
 python -B tests/phase9_classic.py "dist/Trilogy Windows" --review $privateRunFolder
 ```
 
+### Frame pacing and first dialogue
+
+Windows now schedules redraws from the simulation clock. The window still processes input and resize events while waiting. Fast-forward, rewind and slow play use the same speed settings as the simulation. The renderer caches soft-reset images and looks up each portrait by index. It walks the pack directories only if a portrait needs a filename fallback. Mod overrides keep their previous priority. The two bulk import tools run at below-normal priority when launched by Setup.
+
+The [pacing test](../tests/phase9_pacing.py) measures successful software presentations in the running game. It moves the player, counts game ticks separately and checks the manual save after closing. The audio probe counts active buffers and nonfinite or out-of-range levels in the game mixer, then sends silence to the device. It stores no audio. Timing logs use a bounded queue and a separate writer. The test rejects missing rows, a stopped clock or a frame gap above 50 ms. These are observed intervals on this PC. They do not measure the monitor's scanout or the sound at the speakers.
+
+| Reproduction | Before | After |
+| --- | ---: | ---: |
+| Trilogy with the diagnostics reader stalled for two seconds | 1,000.029 ms | 19.096 ms |
+| Trilogy with a second installation importing three games, 50 seconds | 91.229 ms | 25.222 ms |
+| Classic mansion exit and first dialogue | 77.812 and 73.914 ms | 20.223 and 19.673 ms |
+
+The first two rows compare the original package and the review player. Process CPU time for the 12-second slow-reader sample fell from 10.844 to 1.141 seconds. This stall required opt-in logging. During the separate installation test, the original build recorded seven gaps over 50 ms. The review build recorded 2,998 presentations, one gap over 25 ms and none over 34 ms. The probe counted 5,019 active audio buffers and zero invalid levels. A busy system can slow setup considerably because importers yield to other work.
+
+The third row isolates a separate first-dialogue hitch discovered after the initial pacing fix. The pictured character matched the earlier capture pixel for pixel. The review build kept the filename fallback used by mods without a readable indexed portrait.
+
 ### Normal-speed Windows checks
 
-The final pair of private desktop runs used isolated copies of the Classic mansion and Trilogy postgame saves. The additional installation jobs had finished. The controls test sent window messages to exercise focus loss, held input cancellation, deliberate resume and 20 pause transitions per game. Geometry checks covered both views and fullscreen. The instrumented build handled 96, 120, 144 and 192 DPI notifications in both views.
+The private desktop runs used isolated copies of the Classic mansion and Trilogy postgame saves. The [focus test](../tests/phase9_focus.py) transferred Windows keyboard focus to another window and back in windowed and fullscreen play. Because the test desktop stays hidden, it supplied nonclient activation messages for the window frame. All four transfers preserved the exact paused frame. Stale holds and repeats cleared, and fresh presses worked after deliberate resume. Both games traversed three 100% displays in both views and completed 12 fullscreen cycles. The instrumented build also handled 96, 120, 144 and 192 DPI notifications in both views.
+
+In a separate clock test Classic followed half, normal, double and fourfold speed. Trilogy stayed at normal speed throughout those key presses, as intended for its local campaign. Timing in the table below includes 20 pause transitions per game, measured separately from field play.
 
 | Measurement | Classic | Trilogy |
 | --- | ---: | ---: |
-| First presentation | 4.583 s | 3.629 s |
-| Field sample | 90.059 s | 90.042 s |
+| First presentation | 4.560 s | 3.603 s |
+| Field sample | 90.043 s | 90.042 s |
+| Presentations / game steps | 5,378 / 5,378 | 5,378 / 5,378 |
 | Presentations per second | 59.73 | 59.73 |
-| Frame interval, 99th percentile | 17.328 ms | 17.259 ms |
-| Longest frame interval | 18.565 ms | 19.822 ms |
-| Longest audio callback gap | 13.503 ms | 18.224 ms |
-| Longest measured pause response | 1.568 ms | 3.305 ms |
+| Frame interval, 99th percentile | 18.192 ms | 18.088 ms |
+| Longest frame interval | 20.784 ms | 20.619 ms |
+| Longest audio callback gap | 12.048 ms | 13.290 ms |
+| Longest measured pause response | 17.213 ms | 17.026 ms |
 
-Concurrent work can still affect pacing. During another pair that overlapped other jobs including a content import, the longest Trilogy frame took 115.867 ms. The player continued and audio callbacks remained active. Close setup and finish imports before comparing play performance. These measurements cover one computer and short field samples. See the [earlier readiness review](READINESS.md) for separate longer-session evidence.
+The previous build's longest measured pause responses were 1.568 ms and 3.305 ms. Scheduling the next redraw at a game tick can now take about one frame for the pause menu to appear. Ordinary field sampling on the previous build peaked at 18.565 ms and 19.822 ms. The large improvements were in the reproducible stalls above. These short runs on one PC cannot guarantee a maximum frame time under arbitrary system load. See the [earlier readiness review](READINESS.md) for longer-session evidence.
 
 ### Repeating the checks
 
-The Windows integration tests require local imports and Python with Pillow. Supply three private paths in `$one`, `$two` and `$buu`. Use a Classic mansion slot from an earlier regression in `$mansion` and an earlier earned Trilogy slot in `$trilogy`. Keep both copies under `checks`. The [package test](../tests/phase9_windows.py) extracts a new disposable folder on each run. Use the installed package for the [controls test](../tests/phase9_controls.py).
+The Windows integration tests require local imports and Python with Pillow. Supply three private paths in `$one`, `$two` and `$buu` from the same directory for multiple selection. Use a Classic mansion slot from an earlier regression in `$mansion` and an earned Trilogy West City postgame slot in `$trilogy`. Keep both copies under `checks`. The [package test](../tests/phase9_windows.py) extracts a new disposable folder on each run. Use the installed package for the [controls test](../tests/phase9_controls.py). The concurrent import test extracts a separate copy. Keep ordinary timing runs separate from that stress test.
 
 ```powershell
 python -B -m unittest discover -s tests -p test_phase9_setup.py
@@ -124,9 +145,20 @@ python -B tests/r9_launchers.py
 python -B tests/phase9_mods.py
 python -B tests/phase9_windows.py "dist/Trilogy Windows.zip" $one $two $buu --old-slot $trilogy --classic-slot $mansion
 python -B tests/phase9_controls.py "dist/Trilogy Windows"
+python -B tests/phase9_picker.py "dist/Trilogy Windows.zip" $one $two $buu
+python -B tests/phase9_focus.py "dist/Trilogy Windows" --classic $mansion --trilogy $trilogy
+python -B tests/phase9_pacing.py "dist/Trilogy Windows" $mansion --classic --mansion --probe --seconds 10
+python -B tests/phase9_pacing.py "dist/Trilogy Windows" $mansion --classic --clocks --probe --slow-reader
+python -B tests/phase9_pacing.py "dist/Trilogy Windows" $trilogy --clocks --probe --slow-reader
+python -B tests/phase9_pacing.py "dist/Trilogy Windows" $trilogy --probe --seconds 50 --during-install "dist/Trilogy Windows.zip" $one $two $buu
 python -B tests/r9_windows.py --classic $mansion --trilogy $trilogy --seconds 90 --stock --dpi
 ```
 
 ### Hands-on review
 
-The owner previously confirmed controller movement before and after reconnecting. The end-of-development review still needs a human first combat attempt, art in motion, listening, visible control guidance, the setup file picker and physical Alt+Tab. A physical window transfer between displays with different scales is unverified because all available displays used 100%. The candidate has no public binary release.
+1. Start **Play Trilogy.exe → Trilogy → New adventure**. Check whether you can read the prompts from your normal distance. Watch movement, attack contact and the first conversation. Listen for missing effects, crackle or a jump in volume across rooms and on resume.
+2. Try one unfamiliar fight before reading a strategy guide. Note the opponent, level, equipment, result and any cue that made it difficult to tell when to attack or recover.
+3. Hold a direction and press **Alt+Tab**. Release it outside the game. Return and confirm the field stays paused until you resume. Movement should require a fresh press. Repeat in fullscreen. If using a controller, confirm movement after reconnecting and returning the stick to neutral.
+4. Save on a blue pad, close the game, then **Continue** in the same slot. Check the objective, location and equipment. To try setup with a physical mouse, use a separate fresh extraction of the ZIP.
+
+Controller reconnection was confirmed by the owner on an earlier build. Physical Alt+Tab, listening, comfort with the controls, art in motion and first-attempt combat still need a person. All three available displays used 100% scaling. A physical transfer between monitors at **different** scales remains unverified. The candidate has no public binary release.

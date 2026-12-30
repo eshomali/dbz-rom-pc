@@ -42,7 +42,7 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8H** — [Follow the three timed Windows playthroughs](docs/PHASE_8H.md) from a fresh start on Kame Island through credits and the return to West City. The [follow-up checks](docs/PHASE_8H_EXTRAS.md) cover room discovery, Scouter targets, purchases and Windows loading. These checks use automated gameplay.
 
-**Phase 9** — The [Windows release candidate](docs/PHASE_9.md) passed automated fresh installation, upgrade, rollback and controls checks. All three Trilogy routes and the [separate Classic run](docs/PHASE_9.md#standalone-classic) finished. See the [remaining hands-on checks](docs/PHASE_9.md#hands-on-review).
+**Phase 9** — The [Windows candidate](docs/PHASE_9.md) passed automated installation, upgrade, rollback and controls checks. Windows now waits for the next game tick and loads indexed portraits without scanning the installation. See [measured frame times](docs/PHASE_9.md#frame-pacing-and-first-dialogue), [Trilogy](docs/PHASE_9.md#trilogy-gameplay) and [Classic](docs/PHASE_9.md#standalone-classic) results, and the [hands-on checklist](docs/PHASE_9.md#hands-on-review).
 
 **R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the original inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. See the [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv).
 
