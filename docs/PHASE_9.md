@@ -154,9 +154,23 @@ python -B tests/phase9_pacing.py "dist/Trilogy Windows" $trilogy --probe --secon
 python -B tests/r9_windows.py --classic $mansion --trilogy $trilogy --seconds 90 --stock --dpi
 ```
 
+### Music during the Windows review
+
+The first review player opened its audio device only after a selection. Direct Story starts then played the placeholder title's cue, and the Legacy rooms had no replacement music. Trilogy now uses one stream from the launcher through play. The intro continues through slot selection and **Title screen**. New adventure and Continue switch to the destination's music. **Shift+Esc** returns to the launcher and its intro.
+
+Both Legacy chapters use [regional selections](../engine/crates/wf-core/src/legacy/music.rs) from the locally installed Buu’s Fury sound bank. Shared landmarks use the Buu’s Fury area selection where available. Other places use similar terrain. Adjacent rooms with the same music keep it playing. The third chapter retains its existing area and script selections.
+
+The [Windows music check](../tests/phase9_music.py) uses isolated profiles and measures the applied song ID, start count and active buffers before sending silence to the device. Use earned saves under `checks` for West City in the third chapter and optionally the Legacy II sky platform and Legacy I landing site.
+
+```powershell
+python -B tests/phase9_music.py "dist/Trilogy Windows Review" $westCity --legacy-two $skyPlatform --landing $landingSite
+```
+
+All four cases passed from both the launcher and the in-game title, including a fresh start on Kame Island. A separate 145,916-frame input run reached the Legacy II sky platform with 148 completed objectives and a byte-identical save. All seven intro starts matched the independently observed returns to the title after defeats. Each retry restored the regional cue. The longer campaign and timing measurements above describe the earlier review build.
+
 ### Hands-on review
 
-1. Start **Play Trilogy.exe → Trilogy → New adventure**. Check whether you can read the prompts from your normal distance. Watch movement, attack contact and the first conversation. Listen for missing effects, crackle or a jump in volume across rooms and on resume.
+1. Open **Play Trilogy.exe**. Listen for music before pressing a key. Choose **Trilogy → New adventure** or **Continue**. Check that the intro gives way to the area's music. Check whether you can read the prompts from your normal distance. Watch movement, attack contact and the first conversation. Listen for missing effects, crackle or a jump in volume across rooms and on resume.
 2. Try one unfamiliar fight before reading a strategy guide. Note the opponent, level, equipment, result and any cue that made it difficult to tell when to attack or recover.
 3. Hold a direction and press **Alt+Tab**. Release it outside the game. Return and confirm the field stays paused until you resume. Movement should require a fresh press. Repeat in fullscreen. If using a controller, confirm movement after reconnecting and returning the stick to neutral.
 4. Save on a blue pad, close the game, then **Continue** in the same slot. Check the objective, location and equipment. To try setup with a physical mouse, use a separate fresh extraction of the ZIP.

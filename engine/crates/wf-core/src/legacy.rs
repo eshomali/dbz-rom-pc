@@ -13,6 +13,7 @@ mod gear;
 pub mod encounters;
 mod install;
 mod journey;
+mod music;
 pub mod optional;
 mod roaming;
 pub use roaming::field_opponents;

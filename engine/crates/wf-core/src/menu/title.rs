@@ -1195,6 +1195,11 @@ pub fn boot(data: &Arc<crate::content::GameData>, w: &mut World) -> Option<World
     // after a game over and a new game, an enemy's chase re-plans on the game's phase)
     nw.g.path_stagger = w.g.path_stagger;
     crate::scene::note_events(&mut nw);
+    // A new world starts with no remembered music. A silent destination
+    // therefore cannot stop the previous title by way of field::load.
+    if lab.is_some() && w.scene.song == TITLE_SONG && nw.scene.song < 0 {
+        nw.events.push(crate::world::Event::SongStop);
+    }
     saves.pending = None;
     nw.saves = saves;
     nw.menu.settings = settings;

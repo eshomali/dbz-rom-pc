@@ -498,15 +498,15 @@ fn spawn_extract(rom: Vec<u8>, content: PathBuf, data: PathBuf) -> mpsc::Receive
 
 /// The simulation: `wf-core`'s battle by default, the frontend demo world with `--demo`.
 fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
-    make_app_with_base(a, packs, None)
+    make_app_with_base(a, packs, None, false)
 }
 
 type BaseData = std::sync::Arc<wf_core::content::GameData>;
 
-fn make_app_with_base(a: &Args, packs: Packs, base: Option<BaseData>) -> Result<App, String> {
+fn make_app_with_base(a: &Args, packs: Packs, base: Option<BaseData>, title_playing: bool) -> Result<App, String> {
     let _timer = startup::Timer::new("game");
     if let Some(lab) = &a.profile.lab {
-        return lab.app(a, packs, base);
+        return lab.app(a, packs, base, title_playing);
     }
     if let (true, Some((host, room))) = (a.title_launch, &a.link) {
         return wf_app::link::link_title_app(packs, &storage::load(&a.profile)?, a.seed, link_config(a, *host, room));
@@ -651,11 +651,13 @@ fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
     Ok(packs)
 }
 
-fn start_audio(packs: &Packs, gain: f32) -> Result<(cpal::Stream, mpsc::Sender<Vec<AudioEvent>>), String> {
-    let bank = wf_app::wf_content::audio::load_bank(packs).map_err(|e| e.to_string())?;
-    let bank: &'static _ = Box::leak(Box::new(bank));
+type WindowAudio = (cpal::Stream, mpsc::Sender<Vec<AudioEvent>>);
+
+fn start_audio(packs: &Packs, gain: f32) -> Result<WindowAudio, String> {
     let dev = cpal::default_host().default_output_device().ok_or("no audio output device")?;
     let cfg = dev.default_output_config().map_err(|e| e.to_string())?;
+    let bank = wf_app::wf_content::audio::load_bank(packs).map_err(|e| e.to_string())?;
+    let bank: &'static _ = Box::leak(Box::new(bank));
     let rate = cfg.sample_rate().0;
     let ch = cfg.channels() as usize;
     // (one message per game frame: the driver takes each frame's requests at its own update - `push_frame`)
@@ -679,6 +681,7 @@ fn start_audio(packs: &Packs, gain: f32) -> Result<(cpal::Stream, mpsc::Sender<V
                 tmp.resize(frames * 2, 0.0);
                 eng.render(&mut tmp);
                 if silent_probe {
+                    window_metrics::observe_music(&eng);
                     window_metrics::observe_mix(&tmp);
                     out.fill(0.0);
                     return;
@@ -702,7 +705,7 @@ struct Running {
     keys: KeyState,
     bindings: Bindings,
     gilrs: Option<gilrs::Gilrs>,
-    audio: Option<(cpal::Stream, mpsc::Sender<Vec<AudioEvent>>)>,
+    audio: Option<WindowAudio>,
     /// `--mute`: the driver still runs (no device), clocked by the frame loop
     muted: Option<AudioEngine>,
     stats: bool,
@@ -877,6 +880,7 @@ fn open_folder(p: &Path) {
 }
 
 struct LauncherState {
+    audio: Option<WindowAudio>,
     l: wf_app::launcher::Launcher,
     base: Option<BaseData>,
     packs: Packs,
@@ -959,7 +963,30 @@ impl Shell {
             Ok(packs) => {
                 integrity::offer_recovery(&self.args.profile);
                 let (l, base) = new_launcher(&self.args, &packs);
-                self.phase = Phase::Launcher(Box::new(LauncherState { l, base, packs, gilrs: gilrs::Gilrs::new().ok(), last: Instant::now() }));
+                // Only the fixed Trilogy pack can keep one device and bank
+                // through the launcher, Story and a return to the launcher.
+                let mut audio = None;
+                if base.is_some() && !self.args.mute {
+                    if let Phase::Ready(r) = &mut self.phase {
+                        audio = r.audio.take();
+                    }
+                    if audio.is_none() {
+                        match start_audio(&packs, l.settings.gain()) {
+                            Ok(stream) => audio = Some(stream),
+                            Err(e) => eprintln!("launcher audio disabled: {e}"),
+                        }
+                    }
+                    if let Some((_, tx)) = &audio {
+                        VOLUME.store(l.settings.gain().to_bits(), std::sync::atomic::Ordering::Relaxed);
+                        let opts = l.story_options;
+                        let _ = tx.send(vec![
+                            AudioEvent::StopAllSfx,
+                            AudioEvent::SetMasterVolumes { music: opts.music, sfx: opts.sfx },
+                            AudioEvent::PlaySong(wf_core::menu::title::TITLE_SONG as u16),
+                        ]);
+                    }
+                }
+                self.phase = Phase::Launcher(Box::new(LauncherState { l, base, packs, audio, gilrs: gilrs::Gilrs::new().ok(), last: Instant::now() }));
             }
             Err(e) => self.phase = Phase::Failed(e.to_string()),
         }
@@ -1003,6 +1030,7 @@ impl Shell {
             Choice::None => {}
             Choice::Settings => {
                 save_settings(&self.args.data, &ls.l.settings);
+                VOLUME.store(ls.l.settings.gain().to_bits(), std::sync::atomic::Ordering::Relaxed);
                 if let Some(w) = &self.window {
                     let want = ls.l.settings.fullscreen;
                     if want != w.fullscreen().is_some() {
@@ -1024,7 +1052,7 @@ impl Shell {
                         let Phase::Launcher(ls) = std::mem::replace(&mut self.phase, Phase::NeedRom(None)) else {
                             unreachable!()
                         };
-                        self.boot_loaded(ls.packs, Some(base));
+                        self.boot_loaded(ls.packs, Some(base), ls.audio);
                     } else {
                         self.boot();
                     }
@@ -1050,20 +1078,24 @@ impl Shell {
                 return;
             }
         };
-        self.boot_loaded(packs, None);
+        self.boot_loaded(packs, None, None);
     }
 
-    fn boot_loaded(&mut self, packs: Packs, base: Option<BaseData>) {
+    fn boot_loaded(&mut self, packs: Packs, base: Option<BaseData>, launcher_audio: Option<WindowAudio>) {
         for w in &packs.warnings {
             eprintln!("content: {w}");
         }
-        let audio = match if self.args.mute { Err("muted".to_string()) } else { start_audio(&packs, load_settings(&self.args.data).gain()) } {
-            Ok(a) => Some(a),
-            Err(e) => {
-                eprintln!("audio disabled: {e}");
-                None
+        let title_playing = launcher_audio.is_some();
+        let audio = launcher_audio.or_else(|| {
+            let gain = load_settings(&self.args.data).gain();
+            match if self.args.mute { Err("muted".to_string()) } else { start_audio(&packs, gain) } {
+                Ok(a) => Some(a),
+                Err(e) => {
+                    eprintln!("audio disabled: {e}");
+                    None
+                }
             }
-        };
+        });
         let muted = if audio.is_none() {
             wf_app::wf_content::audio::load_bank(&packs).ok().map(|b| {
                 let mut e = AudioEngine::new(Box::leak(Box::new(b)), 48_000);
@@ -1073,7 +1105,7 @@ impl Shell {
         } else {
             None
         };
-        match make_app_with_base(&self.args, packs, base) {
+        match make_app_with_base(&self.args, packs, base, title_playing) {
             Ok(mut app) => {
                 app.mode = self.args.mode;
                 app.original_pacing = self.args.original_pacing;
@@ -1471,6 +1503,8 @@ impl Shell {
             if buf.present().is_ok() && self.metrics.enabled() {
                 if let Phase::Ready(r) = &self.phase {
                     self.metrics.present(r, self.input.blurred, win.fullscreen().is_some(), win.scale_factor());
+                } else if matches!(self.phase, Phase::Launcher(_)) {
+                    self.metrics.music("launcher");
                 }
             }
         }
@@ -1873,7 +1907,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
         return wf_net::cli::run_headless(&net, data, &cfg, a.frames.unwrap_or(3600), &script, wf_app::battle::content_id(&packs)).map(|_| ());
     }
     let bank = wf_app::wf_content::audio::load_bank(&packs).ok().map(|b| &*Box::leak(Box::new(b)));
-    let mut app = make_app_with_base(a, packs, base)?;
+    let mut app = make_app_with_base(a, packs, base, false)?;
     app.mode = a.mode;
     app.original_pacing = a.original_pacing;
     app.auto_zoom.max = a.auto_zoom_max;

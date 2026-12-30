@@ -436,6 +436,8 @@ pub struct Launcher {
     pub settings: Settings,
     /// slot summaries (None = empty)
     pub slots: Vec<Option<String>>,
+    /// Shared Story options, including the music and effects levels for the title.
+    pub story_options: wf_core::menu::options::Settings,
     /// An unreadable profile must never appear to have free slots.
     pub saves_error: Option<String>,
     lab: bool,
@@ -601,6 +603,7 @@ impl Launcher {
             hits: Vec::new(),
             settings,
             slots: vec![None; SLOTS],
+            story_options: Default::default(),
             saves_error: None,
             lab: false,
             samples: false,
@@ -645,6 +648,7 @@ impl Launcher {
     /// Slot files (bytes as written from [`saves_of`]; empty = no game) -> the Story page's summaries.
     pub fn set_slots(&mut self, files: &[Vec<u8>]) {
         self.saves_error = None;
+        self.story_options = options_of(files);
         self.slots = (0..SLOTS).map(|i| files.get(i).and_then(|b| self.data.as_ref().and_then(|d| slot_summary(b, d)))).collect();
     }
 

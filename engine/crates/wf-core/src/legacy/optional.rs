@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     campaign::Fighter::{self, *},
-    fieldcontent::{AreaDef, FieldData, Song},
+    fieldcontent::{AreaDef, FieldData},
     input::{A, B, DOWN, LEFT, RIGHT, UP},
 };
 
@@ -151,7 +151,7 @@ pub(super) fn install(field: &mut FieldData, strings: &mut Vec<Vec<u16>>) -> Res
                 banner: stop.3.into(),
                 on_enter: None,
                 on_leave: None,
-                song: Song::None,
+                song: music::legacy_ii(stop.1),
                 combat: false,
                 objects: vec![],
                 rom: 0,

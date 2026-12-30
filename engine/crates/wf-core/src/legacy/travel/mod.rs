@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     content::{MapCollision, GRID},
-    fieldcontent::{AreaDef, FieldData, Song},
+    fieldcontent::{AreaDef, FieldData},
     lab::Campaign,
 };
 use std::collections::BTreeMap;
@@ -233,7 +233,7 @@ pub(super) fn install(
                 banner: title,
                 on_enter: None,
                 on_leave: None,
-                song: Song::None,
+                song: music::legacy_ii(id),
                 combat: false,
                 objects: vec![],
                 rom: 0,

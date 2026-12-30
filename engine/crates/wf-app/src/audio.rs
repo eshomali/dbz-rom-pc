@@ -32,6 +32,7 @@ pub const MAX_BACKLOG: usize = 6;
 
 pub struct AudioEngine {
     driver: Driver<'static>,
+    song_starts: u64,
     step: f64,
     t: f64,
     src: VecDeque<(i8, i8)>,
@@ -50,6 +51,7 @@ impl AudioEngine {
     pub fn new(bank: &'static SoundBank, out_rate: u32) -> AudioEngine {
         AudioEngine {
             driver: Driver::new(bank),
+            song_starts: 0,
             step: MIX_RATE / out_rate.max(1) as f64,
             t: 0.0,
             src: VecDeque::new(),
@@ -86,7 +88,8 @@ impl AudioEngine {
         match e {
             AudioEvent::PlaySong(id) => {
                 if (id as usize) < d.bank.songs.len() {
-                    d.play_song(id as usize)
+                    d.play_song(id as usize);
+                    self.song_starts += 1;
                 }
             }
             AudioEvent::StopSong => d.stop_song(),
@@ -148,6 +151,13 @@ impl AudioEngine {
                 self.t -= 1.0;
             }
         }
+    }
+
+    /// Inspect applied commands, including any restart of the same track.
+    /// Queued requests and natural loops do not count as starts.
+    pub fn music_status(&self) -> (Option<usize>, u64) {
+        let p = &self.driver.player;
+        (if p.playing { p.song } else { None }, self.song_starts)
     }
 
     pub fn busy_sfx_voices(&self) -> usize {

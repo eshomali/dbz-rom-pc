@@ -301,6 +301,15 @@ impl StorySim {
         Ok(StorySim { session, ring: None, host, prev, errors, init_events: Vec::new(), presenter: Default::default(), steps: 0, start: None })
     }
 
+    /// A host that already plays the title, or goes straight to a field, must
+    /// not replay the placeholder world's creation cue on the first step.
+    pub fn skip_title_song(&mut self) {
+        self.init_events.retain(|e| !matches!(e,
+            SimEvent::Audio(wf_view::AudioEvent::PlaySong(id))
+            if i32::from(*id) == wf_core::menu::title::TITLE_SONG
+        ));
+    }
+
     pub fn world(&self) -> &World {
         &self.session.world
     }

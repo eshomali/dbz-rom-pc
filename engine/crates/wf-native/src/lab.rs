@@ -308,7 +308,7 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
 }
 
 impl Lab {
-    pub fn app(&self, a: &Args, packs: Packs, base: Option<crate::BaseData>) -> Result<App, String> {
+    pub fn app(&self, a: &Args, packs: Packs, base: Option<crate::BaseData>, title_playing: bool) -> Result<App, String> {
         let slots = storage::load(&a.profile)?;
         let mut sim = match base {
             Some(data) => launcher::title_sim_with_data(&packs, data, &slots, a.seed)?,
@@ -316,6 +316,9 @@ impl Lab {
         };
         // Both entry points use the same boot logic, including slot selection.
         self.pack.install(Arc::make_mut(&mut sim.session.data))?;
+        if a.story_launch.is_some() || title_playing {
+            sim.skip_title_song();
+        }
         let w = &mut sim.session.world;
         w.data = Arc::clone(&sim.session.data);
         if let Some(slot) = a.story_launch {

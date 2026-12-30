@@ -10,6 +10,14 @@ static CALLBACKS: AtomicU64 = AtomicU64::new(0);
 static GAP_US: AtomicU64 = AtomicU64::new(0);
 static SIGNAL: AtomicU64 = AtomicU64::new(0);
 static INVALID: AtomicU64 = AtomicU64::new(0);
+// A single snapshot so a callback can't split a track ID from its start count.
+// Low 16 bits are the song, or 0xffff for silence.
+static MUSIC: AtomicU64 = AtomicU64::new(0xffff);
+
+pub(super) fn observe_music(engine: &wf_app::audio::AudioEngine) {
+    let (song, starts) = engine.music_status();
+    MUSIC.store((starts << 16) | song.unwrap_or(0xffff) as u64, Relaxed);
+}
 
 pub(super) fn silent_probe() -> bool {
     enabled() && std::env::var_os("WF_WINDOW_SILENT_PROBE").is_some_and(|v| v == "1")
@@ -117,7 +125,21 @@ impl Metrics {
         ));
         if self.probe {
             writer.send(format!("WF_MIX {} {}", SIGNAL.load(Relaxed), INVALID.load(Relaxed)));
+            self.music("field");
         }
+    }
+
+    pub fn music(&mut self, phase: &str) {
+        if !self.probe {
+            return;
+        }
+        let snapshot = MUSIC.load(Relaxed);
+        let song = (snapshot & 0xffff) as i32;
+        self.writer.as_mut().unwrap().send(format!(
+            "WF_MUSIC {phase} {} {} {} {}",
+            if song == 0xffff { -1 } else { song }, snapshot >> 16,
+            SIGNAL.load(Relaxed), INVALID.load(Relaxed)
+        ));
     }
 
     pub fn enabled(&self) -> bool {

@@ -2,7 +2,7 @@
 //! the Buu fighter's feet and an opponent's approach.
 use super::*;
 use crate::content::{MapCollision, GRID};
-use crate::fieldcontent::{AreaDef, Cond, ObjKind, Song, TriggerKind};
+use crate::fieldcontent::{AreaDef, Cond, ObjKind, TriggerKind};
 use crate::lab::{Campaign, Installed, Room};
 use crate::samples::{object, pad};
 use serde_json::Value;
@@ -333,7 +333,7 @@ pub fn install(data: &mut GameData, pack: &Campaign) -> Result<(), String> {
                 banner: room.name.clone(),
                 on_enter: None,
                 on_leave: None,
-                song: Song::None,
+                song: music::guided(index),
                 combat: true,
                 objects,
                 rom: 0,
