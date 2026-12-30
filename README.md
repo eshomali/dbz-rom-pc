@@ -62,7 +62,7 @@ Install PowerShell 7, stable Rust for `x86_64-pc-windows-msvc` and the Visual St
 pwsh -NoProfile -File .\Build-Windows.ps1 -Test
 ```
 
-The script builds with the checked-in Cargo lockfile, runs the frontend, simulation, importer, conversion and native tests and installs the executables locally. Close the game before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
+The script builds with the checked-in Cargo lockfile, runs the frontend, simulation, importer, conversion and native tests and installs the executables locally. Close the game and let any imports finish before rebuilding. Omit `-Test` for a build only. ROM-dependent unit checks require `WF_ROM` to point to your own compatible file. The gameplay regression uses the installed content.
 
 ## Start the game
 
@@ -78,6 +78,10 @@ The script builds with the checked-in Cargo lockfile, runs the frontend, simulat
 | Enter / Backspace | Start / Select |
 | Esc / Shift+Esc | System menu / launcher |
 | F1 / F11 | Change view / fullscreen |
+
+Local play pauses when you switch windows. Release the controls, return to the game and select **Resume** or press **Esc**. After reconnecting a controller, let the stick and buttons return to neutral before moving.
+
+An installed Classic pack takes precedence over automatic discovery in `input`. Explicit imports keep the previous recognized pack in a local backup folder. See [Windows readiness](docs/R9.md) for recovery, controls and performance results.
 
 ## Save recovery on Windows
 

@@ -147,6 +147,8 @@ Use the [storage tests](../engine/crates/wf-native/src/storage/tests.rs), [slot 
 
 ### R9 · Windows readiness before the long runs
 
+[R9 Windows evidence](R9.md) covers the fresh checkout and upgrade, interrupted imports, two museum formats, the six launchers, minimum-size prompts, physical DualSense reconnection and the paired Classic and Trilogy measurements. It distinguishes per-window DPI tests and audio callback timing from physical monitor switching and listening. The uninterrupted runs still require the separate readiness decision below.
+
 Build from a fresh checkout using [the Windows script](../Build-Windows.ps1). Stage new imports separately. Test no optional packs, full packs, overrides, missing or wrong input, invalid load order, stale versions, interrupted conversion and restoration. Confirm play without the source media after import. Verify the existing museum compatibility path and mount the fresh pack whose script extraction produced 77 and 47 viewer nodes. Test each launcher, menus, credits and fallback messaging.
 
 - Use [the window test](../tests/Window-Test.ps1) and a physical gamepad. Check keyboard mapping, disconnect and reconnect, focus loss, pause, alt-tab, fullscreen, resize, integer scaling, 3:2 and wide views at different DPI settings. Check audio continuity, input latency, frame pacing, long-session memory and loading against the same machine’s Classic baseline. Capture the smallest supported viewport for Flight, all Journal pages, padless passages, prompts, drill timing and ending text. Require readable prompts, no hidden actions or stuck inputs and a safe recovery after losing focus.

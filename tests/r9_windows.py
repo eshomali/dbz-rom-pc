@@ -160,12 +160,16 @@ def geometry(hwnd, path):
 
 
 def memory(hwnd):
+    pid = N()
+    require(api(user, "GetWindowThreadProcessId", N, H, P)(hwnd, c.byref(pid)))
+    return process_memory(pid.value)
+
+
+def process_memory(pid):
     class Counters(c.Structure):
         _fields_ = [("size", N), ("faults", N), ("bytes", c.c_size_t * 9)]
 
-    pid = N()
-    require(api(user, "GetWindowThreadProcessId", N, H, P)(hwnd, c.byref(pid)))
-    proc = require(api(kernel, "OpenProcess", H, N, w.BOOL, N)(0x410, False, pid.value))
+    proc = require(api(kernel, "OpenProcess", H, N, w.BOOL, N)(0x410, False, pid))
     try:
         data = Counters()
         data.size = c.sizeof(data)
