@@ -17,6 +17,20 @@ Gotenks, Vegito and Gogeta receive equipment values from their partners for comb
 
 The L press is added to each opening's recorded inputs at its own fight timing. The second opening is needed because the extra side quests change XP and the native combat timing. The later windows use the original independent recordings from [the R6 campaign](R6_CAMPAIGN.md).
 
+## Three earned parties in one Windows profile
+
+The [three-slot run](../tests/r8_slots.py) copies three earned saves into one disposable profile. It opens each through launcher Continue and makes the following changes with ordinary inputs.
+
+| Slot | Quests | Action in play | Selected move ID after saving |
+| --- | ---: | --- | ---: |
+| 1 | 96 | Gohan spends a point on strength and removes his outfit on the Equip page. The item stays in the bag. | 7 |
+| 2 | 141 | Goten switches to his next technique at the 9-1 save point. | 20 |
+| 3 | 166 | Goku spends a point on endurance at the postgame island. | 14 |
+
+The three active fighters differ in gear, skill ranks, selected moves, attributes and spare points. The profiles also have different money, supplies, equipment lists, quest counts and play clocks. Six separate Windows launches saved each once after the change and once again after restarting. Every write advanced time, preserved the previous bytes in the corresponding backup and left the other slots intact. The test compares the complete decoded record, allowing only the specified changes, elapsed time and the session clock offset.
+
+Run `python -B tests/r8_slots.py $mayor "$nativeRecordings/9/start.sav" $revisit` with the older 96-quest save, the R6 recording that starts at 9-1 and the completed Journal return to Kame Island. The historical 157-quest check remains in [the archive run](../tests/r8_saves.py).
+
 ## Synthetic checks
 
 [The native fixture](../engine/crates/wf-native/src/third_test/bridge.rs) uses three deliberately different profiles. The gloves, allocated strength, remaining points, learned ranks, selected move, cash, supplies, quest prefix and elapsed time vary. It checks both crossings with a full bag and verifies all three profiles after the desktop codec round trip. Rewriting one slot leaves both neighbors byte-identical. Releasing space three times returns item IDs 5, 8 and 5 in that order.
