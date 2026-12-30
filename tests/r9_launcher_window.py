@@ -139,7 +139,7 @@ def send(hwnd, key):
 
 
 @contextmanager
-def launch(exe, cwd, *args):
+def launch(exe, cwd, *args, include_desktop=False):
     """Never switch desktops or send global keyboard events."""
     name = "R9-" + uuid.uuid4().hex
     desk = require(desktop(name, None, None, 0, 0x1FF, None))
@@ -163,7 +163,8 @@ def launch(exe, cwd, *args):
         while time.monotonic() < deadline:
             for hwnd, cls, title in windows(desk):
                 if cls == "#32770" or title:
-                    yield hwnd, cls, title, proc.handle
+                    window = (hwnd, cls, title, proc.handle)
+                    yield (*window, desk) if include_desktop else window
                     return
             check(wait(proc.handle, 0) != 0, f"{exe.name} exited before opening")
             time.sleep(.1)

@@ -16,6 +16,7 @@ from r4_replay import digest, private
 from r5_native import SLOT
 from r8_saves import launch as play
 from r9_import import environment, manual
+from r9_launcher_window import enum_children, image, post, require, wait, windows
 from r9_launchers import changed, dialog, finish, launch, send, shot, text
 from regression import INPUTS
 
@@ -34,6 +35,54 @@ def extract(archive, target):
         z.extractall(target)
     check(all(digest(target / name) == record[name] for name in FILES), "Extraction mismatch")
     print("PASS archive", digest(archive), "player", record["bin/buus-fury.exe"], flush=True)
+
+
+def setup_window(stage, out, inputs=()):
+    # In a fresh folder the fifth enabled control is Install. When relaunched
+    # with no inputs or backups it is Play. Target only this desktop's Tk window.
+    with launch(stage / SETUP, out, *inputs, include_desktop=True) as (hwnd, cls, title, proc, desk):
+        check(cls == "TkTopLevel" and title == "Trilogy Setup", title)
+        time.sleep(1)
+        inner = windows(hwnd, enum_children)[0][0]
+        for handle in (hwnd, inner):
+            for msg, key in ((0x86, 1), (0x06, 1), (0x07, 0)):
+                require(post(handle, msg, key, 0))
+                time.sleep(.09)
+        for vk, scan in [(9, 15)] * 5 + [(32, 57)]:
+            code = 1 + (scan << 16)
+            require(post(inner, 0x100, vk, code))
+            time.sleep(.09)
+            require(post(inner, 0x101, vk, code | 0xC0000000))
+            time.sleep(.24)
+        if inputs:
+            deadline = time.monotonic() + 1800
+            log = stage / "setup.log"
+            while time.monotonic() < deadline:
+                check(not any(c == "#32770" for _, c, _ in windows(desk)), "Setup error. Check setup.log")
+                if log.is_file() and log.read_text(encoding="utf8").rstrip().endswith("Ready to play."):
+                    break
+                time.sleep(.5)
+            else:
+                raise TimeoutError("Install did not complete")
+            image(hwnd).save(out / "installed.png")
+            finish(hwnd, proc)
+            print("PASS packaged setup installed all three games", flush=True)
+            return
+        # The one-file bootstrap can outlive its window until the child
+        # releases the extracted runtime. Check the visible handoff first.
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            for handle, _, caption in windows(desk):
+                if caption.startswith("Legacy I + II"):
+                    time.sleep(1.3)
+                    check(not any(t == "Trilogy Setup" for _, _, t in windows(desk)), "Setup stayed visible")
+                    shot(handle, out, "setup-to-launcher")
+                    require(post(handle, 0x10, 0, 0))
+                    check(wait(proc, 30000) == 0, "Setup did not exit after the game closed")
+                    print("PASS setup opened the Trilogy launcher", flush=True)
+                    return
+            time.sleep(.2)
+        raise TimeoutError("Play did not open Trilogy")
 
 
 def exercise(stage, out, inputs, old, classic):
@@ -57,7 +106,8 @@ def exercise(stage, out, inputs, old, classic):
     setup("--install", *inputs[:2], result=1, expected="Still needed")
     setup("--install", *inputs, inputs[0], result=1, expected="Two files")
     check(not content.exists(), "Rejected files created live packs")
-    setup("--install", *inputs, expected="Ready to play.")
+    setup_window(stage, out, inputs)
+    setup_window(stage, out)
     setup("--check", expected="Save checks passed")
     check(not slot.exists() and not (data / "rom.gba").exists(), "Setup created a player save or cartridge copy")
     manual(engine, content, data, new=True)
