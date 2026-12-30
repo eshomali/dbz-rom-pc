@@ -121,7 +121,8 @@ fn campaign() {
         assert!(!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
         let part = dir.join(name);
         let entered = Instant::now();
-        let mut launcher = new_launcher(&a, &load_packs(&a).unwrap());
+        // Independently reload for comparison against the player's one-mount launch.
+        let (mut launcher, _) = new_launcher(&a, &load_packs(&a).unwrap());
         assert!(launcher.saves_error.is_none());
         let downs = if index == 0 { 4 } else { 1 };
         for key in std::iter::once("Enter").chain(std::iter::repeat_n("ArrowDown", downs)) {

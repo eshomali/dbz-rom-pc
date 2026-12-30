@@ -30,6 +30,7 @@ fn digest(value: &Value) -> String {
 }
 
 pub fn configure(a: &mut Args) -> Result<(), String> {
+    let _timer = crate::startup::Timer::new("campaign");
     a.profile.root = a.data.join("saves");
     match a.campaign.as_str() {
         "classic" if a.campaign_pack.is_none() => return Ok(()),
@@ -306,9 +307,12 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
 }
 
 impl Lab {
-    pub fn app(&self, a: &Args, packs: Packs) -> Result<App, String> {
+    pub fn app(&self, a: &Args, packs: Packs, base: Option<crate::BaseData>) -> Result<App, String> {
         let slots = storage::load(&a.profile)?;
-        let mut sim = launcher::title_sim(&packs, &slots, a.seed)?;
+        let mut sim = match base {
+            Some(data) => launcher::title_sim_with_data(&packs, data, &slots, a.seed)?,
+            None => launcher::title_sim(&packs, &slots, a.seed)?,
+        };
         // Both entry points use the same boot logic, including slot selection.
         self.pack.install(Arc::make_mut(&mut sim.session.data))?;
         let w = &mut sim.session.world;

@@ -626,6 +626,12 @@ impl Launcher {
         }
     }
 
+    /// Snapshot the parsed base before set_lab installs the launcher's preview.
+    /// A fixed-pack Story launch can reuse this data without reading it twice.
+    pub fn base_data(&self) -> Option<Arc<GameData>> {
+        self.data.clone()
+    }
+
     /// Limit the development campaign to its own story and slots.
     pub fn set_lab(&mut self, pack: &wf_core::lab::Campaign) -> Result<(), String> {
         self.lab = true;
@@ -1309,6 +1315,13 @@ pub fn title_app(packs: Packs, slots: &[Vec<u8>], seed: u32) -> Result<App, Stri
 /// [`title_app`]'s sim (its start recorded in `StorySim::start`)
 pub fn title_sim(packs: &Packs, slots: &[Vec<u8>], seed: u32) -> Result<crate::story::StorySim, String> {
     let data = crate::battle::load_data(packs)?;
+    title_sim_with_data(packs, data, slots, seed)
+}
+
+/// Same title initialization using already parsed, unmodified game data.
+pub fn title_sim_with_data(
+    packs: &Packs, data: Arc<GameData>, slots: &[Vec<u8>], seed: u32,
+) -> Result<crate::story::StorySim, String> {
     if data.field.is_none() {
         return Err("this content has no world/ data (re-extract with the current extractor)".into());
     }

@@ -53,6 +53,7 @@ mod online;
 mod replays;
 mod base_import;
 mod campaign_layers;
+mod startup;
 mod storage;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -497,8 +498,15 @@ fn spawn_extract(rom: Vec<u8>, content: PathBuf, data: PathBuf) -> mpsc::Receive
 
 /// The simulation: `wf-core`'s battle by default, the frontend demo world with `--demo`.
 fn make_app(a: &Args, packs: Packs) -> Result<App, String> {
+    make_app_with_base(a, packs, None)
+}
+
+type BaseData = std::sync::Arc<wf_core::content::GameData>;
+
+fn make_app_with_base(a: &Args, packs: Packs, base: Option<BaseData>) -> Result<App, String> {
+    let _timer = startup::Timer::new("game");
     if let Some(lab) = &a.profile.lab {
-        return lab.app(a, packs);
+        return lab.app(a, packs, base);
     }
     if let (true, Some((host, room))) = (a.title_launch, &a.link) {
         return wf_app::link::link_title_app(packs, &storage::load(&a.profile)?, a.seed, link_config(a, *host, room));
@@ -598,12 +606,16 @@ fn dev_poll(dev: &mut Option<wf_app::dev::Dev>, a: &Args, app: &mut App) -> bool
 }
 
 fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
+    let _timer = startup::Timer::new("mount");
     let mods = mod_list(a);
     let mut packs = wf_app::mods::load(&a.content.join("base"), &mods)?;
     if matches!(a.campaign.as_str(), wf_core::legacy::ID | wf_core::samples::ID | wf_core::era_test::ID) {
         campaign_layers::validate(&mods, &packs)?;
     }
     if a.campaign == wf_core::legacy::ID {
+        if !a.dev {
+            startup::index_base(&mut packs);
+        }
         // A directory overlay otherwise performs several failed Windows
         // file opens for every Classic asset. Keep only campaign overlays in
         // memory and leave the other converted II fields available for edits.
@@ -771,13 +783,20 @@ fn link_config(a: &Args, host: bool, room: &str) -> wf_app::link::LinkConfig {
     }
 }
 
-fn new_launcher(a: &Args, packs: &Packs) -> wf_app::launcher::Launcher {
+fn new_launcher(a: &Args, packs: &Packs) -> (wf_app::launcher::Launcher, Option<BaseData>) {
+    let _timer = startup::Timer::new("launcher");
     let mut l = wf_app::launcher::Launcher::new(packs, load_settings(&a.data), true);
+    // Only Trilogy has fixed packs and no mod selector. Keep the unmodified
+    // data for one boot. Save files are still read anew on entering Story.
+    let mut base = None;
     if let Some(lab) = &a.profile.lab {
+        if !a.dev && a.campaign == wf_core::legacy::ID {
+            base = l.base_data();
+        }
         if let Err(error) = l.set_lab(&lab.pack) {
             l.saves_error = Some(error.clone());
             l.message = error;
-            return l;
+            return (l, None);
         }
     }
     match storage::load(&a.profile) {
@@ -795,7 +814,7 @@ fn new_launcher(a: &Args, packs: &Packs) -> wf_app::launcher::Launcher {
         .map(|name| wf_app::launcher::ModEntry { enabled: !off.contains(&name), name })
         .collect();
     l.bindings = std::fs::read_to_string(a.data.join("bindings.json")).ok().and_then(|s| Bindings::from_json(&s)).unwrap_or_default();
-    l
+    (l, base)
 }
 
 /// What a launcher choice means for the next boot (false = not a game start).
@@ -853,6 +872,7 @@ fn open_folder(p: &Path) {
 
 struct LauncherState {
     l: wf_app::launcher::Launcher,
+    base: Option<BaseData>,
     packs: Packs,
     gilrs: Option<gilrs::Gilrs>,
     /// the last drawn frame's time (the Battle page's animations: `Launcher::advance`)
@@ -932,8 +952,8 @@ impl Shell {
         match load_packs(&self.args) {
             Ok(packs) => {
                 integrity::offer_recovery(&self.args.profile);
-                let l = new_launcher(&self.args, &packs);
-                self.phase = Phase::Launcher(Box::new(LauncherState { l, packs, gilrs: gilrs::Gilrs::new().ok(), last: Instant::now() }));
+                let (l, base) = new_launcher(&self.args, &packs);
+                self.phase = Phase::Launcher(Box::new(LauncherState { l, base, packs, gilrs: gilrs::Gilrs::new().ok(), last: Instant::now() }));
             }
             Err(e) => self.phase = Phase::Failed(e.to_string()),
         }
@@ -994,7 +1014,14 @@ impl Shell {
             _ => {
                 save_settings(&self.args.data, &ls.l.settings);
                 if apply_choice(&mut self.args, &ls.l, &c) {
-                    self.boot();
+                    if let Some(base) = ls.base.take() {
+                        let Phase::Launcher(ls) = std::mem::replace(&mut self.phase, Phase::NeedRom(None)) else {
+                            unreachable!()
+                        };
+                        self.boot_loaded(ls.packs, Some(base));
+                    } else {
+                        self.boot();
+                    }
                 }
             }
         }
@@ -1017,6 +1044,10 @@ impl Shell {
                 return;
             }
         };
+        self.boot_loaded(packs, None);
+    }
+
+    fn boot_loaded(&mut self, packs: Packs, base: Option<BaseData>) {
         for w in &packs.warnings {
             eprintln!("content: {w}");
         }
@@ -1036,7 +1067,7 @@ impl Shell {
         } else {
             None
         };
-        match make_app(&self.args, packs) {
+        match make_app_with_base(&self.args, packs, base) {
             Ok(mut app) => {
                 app.mode = self.args.mode;
                 app.original_pacing = self.args.original_pacing;
@@ -1771,9 +1802,10 @@ fn headless(a: &mut Args) -> Result<(), String> {
         }
     }
     let mut packs = load_packs(a).map_err(|e| e.to_string())?;
+    let mut base = None;
     // the launcher: feed it `--launcher-keys`; a chosen game runs below, otherwise its picture is the shot
     if a.launcher == Some(true) || (!a.cli_mode && !a.launcher_keys.is_empty()) {
-        let mut l = new_launcher(a, &packs);
+        let (mut l, parsed) = new_launcher(a, &packs);
         if let Some(error) = l.saves_error.clone() { return Err(error) }
         let mut started = false;
         for (ki, k) in a.launcher_keys.clone().into_iter().enumerate() {
@@ -1800,7 +1832,10 @@ fn headless(a: &mut Args) -> Result<(), String> {
             }
             return Ok(());
         }
-        packs = load_packs(a).map_err(|e| e.to_string())?;
+        if parsed.is_none() {
+            packs = load_packs(a).map_err(|e| e.to_string())?;
+        }
+        base = parsed;
     }
     if a.net.active() {
         // headless netplay / sync test: real-time match with the --input script (or --net-random-input), JSON result
@@ -1812,7 +1847,7 @@ fn headless(a: &mut Args) -> Result<(), String> {
         return wf_net::cli::run_headless(&net, data, &cfg, a.frames.unwrap_or(3600), &script, wf_app::battle::content_id(&packs)).map(|_| ());
     }
     let bank = wf_app::wf_content::audio::load_bank(&packs).ok().map(|b| &*Box::leak(Box::new(b)));
-    let mut app = make_app(a, packs)?;
+    let mut app = make_app_with_base(a, packs, base)?;
     app.mode = a.mode;
     app.original_pacing = a.original_pacing;
     app.auto_zoom.max = a.auto_zoom_max;

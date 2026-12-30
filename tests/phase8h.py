@@ -48,7 +48,7 @@ def environment():
     return {k: v for k, v in os.environ.items() if not k.startswith("WF_")}
 
 
-def run(profile, dest, leg, first):
+def run(profile, dest, leg, first, *, executable=EXE, measure_load=False):
     script = dest / "buttons.txt"
     script.write_text(leg["buttons"], encoding="ascii")
     frames = leg["frames"]
@@ -58,13 +58,17 @@ def run(profile, dest, leg, first):
                  "--host-keys", exit_keys, "--frames", str(frames + 1), "--dump", dest,
                  "--dump-every", str(min(900, frames)))
     log = dest / "release.log"
+    cmd[0] = executable
+    env = environment()
+    if measure_load:
+        env["WF_STARTUP_TIMING"] = "1"
     state = dest / "state.jsonl"
     start = last = time.monotonic()
     intervals = []
     size = 0
     with log.open("wb") as stream, (dest / "time.csv").open("w", encoding="ascii") as record:
         print("seconds,state_bytes", file=record)
-        with subprocess.Popen(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=environment()) as proc:
+        with subprocess.Popen(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env) as proc:
             try:
                 while proc.poll() is None:
                     now = time.monotonic()

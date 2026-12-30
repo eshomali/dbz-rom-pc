@@ -68,7 +68,11 @@ impl FileSource for DirSource {
             if let Ok(rd) = std::fs::read_dir(dir) {
                 for e in rd.flatten() {
                     let p = e.path();
-                    if p.is_dir() {
+                    // Windows already returns the type in the directory entry.
+                    // Avoid opening every asset again just to classify it.
+                    if e.file_type().map_or_else(|_| p.is_dir(), |t| {
+                        t.is_dir() || (t.is_symlink() && p.is_dir())
+                    }) {
                         walk(root, &p, out);
                     } else if let Ok(r) = p.strip_prefix(root) {
                         out.push(r.to_string_lossy().replace('\\', "/"));
