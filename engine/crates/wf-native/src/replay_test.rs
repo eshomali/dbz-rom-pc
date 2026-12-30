@@ -14,6 +14,7 @@ mod branches;
 mod impacts;
 mod dojo;
 mod pixels;
+mod phase8h;
 
 // Keep the original frame stream byte-for-byte comparable. The small
 // change log preserves the persistent party even during temporary removals.
