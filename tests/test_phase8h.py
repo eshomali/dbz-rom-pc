@@ -11,10 +11,20 @@ import phase8h
 from phase8h_complete import (
     FIELDS, FIXED, MEET, PATROLS, RECIPES, TRAINING, exchanges, native_flags, permanent, recipe,
 )
-from phase8h_verify import EXPECTED, PAGES, journal, museum, outcome
+from phase8h_verify import EXPECTED, PAGES, journal, museum, outcome, sample_gaps
 
 
 class RouteTests(unittest.TestCase):
+    def test_timing_separates_startup_file_progress_and_exit(self):
+        header = ["seconds,state_bytes"]
+        samples = header + ["15,300", "15.25,600", "16,900"]
+        timing = dict(seconds=19, startup=15, longest_poll_gap=3)
+        self.assertEqual(sample_gaps(samples, timing), (.75, 3))
+        self.assertEqual(sample_gaps(header, dict(timing, startup=None)), (0, 0))
+        for bad in (header, samples + ["16.5,900"], samples + ["15,950"], header + ["12,1"]):
+            with self.assertRaises(RuntimeError):
+                sample_gaps(bad, timing)
+
     def test_script_inventory_excludes_clearable_and_dynamic_bits(self):
         source = ["set_flag( 9 ) set_flag(2) set_flag(9)", "clear_flag(2) set_flag(first + 1)"]
         self.assertEqual(native_flags(source, [0, 2]), 1)

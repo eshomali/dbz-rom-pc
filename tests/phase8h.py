@@ -88,7 +88,7 @@ def run(profile, dest, leg, first):
     step = min(900, frames)
     check(dumps == list(range(step, frames + 1, step)), "Missing game samples")
     return dict(seconds=round(elapsed, 3), dumps=len(dumps), startup=round(intervals[0], 3) if intervals else None,
-                longest_poll_gap=round(max([*intervals[1:], time.monotonic()-last]), 3) if intervals else None)
+                longest_poll_gap=round(max([*intervals[1:], elapsed - (last - start)]), 3) if intervals else None)
 
 
 def play(out, route, legs):

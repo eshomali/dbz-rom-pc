@@ -35,6 +35,28 @@ def museum(story):
     check(all(12 in story["chars"][i]["skills"] for i in (0, 4)), "Missing Gogeta skill")
 
 
+def sample_gaps(lines, timing):
+    """Separate file growth from launch and shutdown, even for short runs."""
+    check(lines and lines[0] == "seconds,state_bytes", "Missing timing header")
+    last = size = longest = 0
+    for line in lines[1:]:
+        timestamp, length = line.split(",")
+        now, current = float(timestamp), int(length)
+        check(last < now <= timing["seconds"] + .001 and current > size, "Invalid timing sample")
+        if size:
+            longest = max(longest, now - last)
+        else:
+            check(timing["startup"] is not None and abs(now - timing["startup"]) < .001,
+                  "Changed first progress time")
+        last, size = now, current
+    check(bool(size) == (timing["startup"] is not None), "Missing progress timing")
+    if not size:
+        return 0, 0
+    tail = max(0, timing["seconds"] - last)
+    check(max(tail, longest) <= timing["longest_poll_gap"] + .002, "Inconsistent polling gap")
+    return longest, tail
+
+
 def verify_run(directory, result):
     route = plan(directory / "plan.json", archive=directory)
     records = result["legs"]
@@ -158,7 +180,11 @@ def main():
     check(digest(directory / "observer" / SLOT) == digest(directory / "profile" / SLOT)
           == result["legs"][-1]["after"], "Final slot mismatch")
     timings = [r["timing"] for r in result["legs"]]
+    gaps = [sample_gaps((directory / r["name"] / "time.csv").read_text("ascii").splitlines(),
+                        r["timing"]) for r in result["legs"]]
     summary.update(observer=(directory / "observer/build.txt").read_text(), release=result["release"],
+                   between_writes_seconds=round(max(g for g, _ in gaps), 4),
+                   last_write_to_exit_seconds=round(max(t for _, t in gaps), 4),
                    launches=len(rows), samples=sum(t["dumps"] for t in timings),
                    release_seconds=round(sum(t["seconds"] for t in timings), 3),
                    longest_gap_seconds=max(t["longest_poll_gap"] or 0 for t in timings),
