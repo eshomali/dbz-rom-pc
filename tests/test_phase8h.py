@@ -8,10 +8,57 @@ import unittest
 from unittest.mock import patch
 
 import phase8h
+from phase8h_complete import (
+    FIELDS, FIXED, MEET, PATROLS, RECIPES, TRAINING, exchanges, native_flags, permanent, recipe,
+)
 from phase8h_verify import EXPECTED, PAGES, journal, museum, outcome
 
 
 class RouteTests(unittest.TestCase):
+    def test_script_inventory_excludes_clearable_and_dynamic_bits(self):
+        source = ["set_flag( 9 ) set_flag(2) set_flag(9)", "clear_flag(2) set_flag(first + 1)"]
+        self.assertEqual(native_flags(source, [0, 2]), 1)
+        with self.assertRaises(RuntimeError):
+            native_flags(source, [4, 0])
+
+    def test_completion_requires_missable_meetings_and_permanent_receipts(self):
+        events = sorted(FIELDS | PATROLS) + [
+            f"{prefix}{i}" for prefix, count in (("i.break.", 112), ("i.pack.h", 6),
+                                                ("i.pack.b", 3), ("ii.catch.", 3))
+            for i in range(count)]
+        rewards = MEET | TRAINING
+        permanent(dict(events=events, rewards=rewards))
+        with self.assertRaises(RuntimeError):
+            permanent(dict(events=events, rewards=rewards - {"i.tien"}))
+        with self.assertRaises(RuntimeError):
+            permanent(dict(events=events[:-1], rewards=rewards))
+
+    def test_real_hand_in_requires_ingredients_readiness_and_distinct_events(self):
+        entries = []
+
+        def event(room, nodes, flags, bag):
+            entries.append([len(entries) + 1, room, nodes, True, flags, bag[:]])
+
+        bag = list(RECIPES)
+        event([4, 1], [], [], bag)
+        for node, item in FIXED.items():
+            bag.append(item)
+            event([4, 1], [node], [], bag)
+        for item, output in RECIPES.items():
+            room, node, begin, tag = recipe(item)
+            bag.remove(item)
+            event(room, [node], [begin, tag], bag)
+            event([4, 21], [], [begin, begin + 1, tag], bag)
+            bag.append(output)
+            event(room, [node], [begin, begin + 1, tag], bag)
+            event(room, [node], [], bag)
+        self.assertEqual(exchanges([dict(trades=entries)]), dict(fixed_events=18, distinct_trades=13))
+        for index, field, value in ((6, 2, [440]), (-3, 4, []), (-2, 3, False), (-4, 2, [])):
+            bad = deepcopy(entries)
+            bad[index][field] = value
+            with self.assertRaises(RuntimeError):
+                exchanges([dict(trades=bad)])
+
     def test_inputs_only_no_recovery_or_duplicate_steps(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(phase8h, "CHECKS", Path(tmp)), \
                 patch.object(phase8h, "private", side_effect=lambda p: p):

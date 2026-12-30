@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 import subprocess
 
-from campaign import check, ROOT, EXE
+from campaign import check, ROOT, EXE, CONTENT
 from legacy_one import read
 from phase8h import SLOT, environment, plan
+from phase8h_complete import exchanges, permanent, native_flags
 from r4_replay import digest, private
 from r6_journal import EXPECTED
 from replay_trace import commands, test_binary
@@ -147,6 +148,13 @@ def main():
     summary = outcome(rows, result["legs"])
     if result["route"] == "full":
         check(summary["pickups"] == list(range(43, 83)), "Missing museum pickup observations")
+        summary.update(exchanges(rows))
+        final = read(directory / "profile" / SLOT, "iii.field.4.1.1")
+        permanent(final["progress"])
+        scripts = (CONTENT / "base/scripts").glob("*/*.rhai")
+        summary["native_flags"] = native_flags((p.read_text("utf8") for p in scripts),
+                                               final["story"]["flags"])
+        check(summary["native_flags"] == 271, "Check installed native script inventory")
     check(digest(directory / "observer" / SLOT) == digest(directory / "profile" / SLOT)
           == result["legs"][-1]["after"], "Final slot mismatch")
     timings = [r["timing"] for r in result["legs"]]

@@ -21,6 +21,10 @@ struct Meter {
     approaches: Vec<Value>,
     exhibits: Vec<u8>,
     items: Vec<Value>,
+    equipment: Vec<i32>,
+    flags: Vec<u8>,
+    orders: Vec<i32>,
+    trades: Vec<Value>,
     visits: std::collections::BTreeSet<(i32, i32, i32)>,
     slowest: (u128, usize),
 }
@@ -44,6 +48,20 @@ impl Meter {
                 self.approaches.push(json!([frame, area, w.story.current, levels]));
             }
             self.wall = gate;
+            // Record the inventory and only the quest bits needed to distinguish
+            // a shop purchase, enemy drop and two-visit Capsule Corp. exchange.
+            let changed = self.equipment != w.story.equipment;
+            if self.flags != w.story.flags || changed {
+                let orders: Vec<_> = (371..=387).filter(|&n| w.story.flag(n)).collect();
+                if changed || self.orders != orders || self.trades.is_empty() {
+                    let events: Vec<_> = sim.host().trace_nodes().iter().map(|(n, _)| *n).collect();
+                    self.trades.push(json!([frame, area, events, w.story.flag(153),
+                                            orders, w.story.equipment]));
+                    self.orders = orders;
+                    self.equipment.clone_from(&w.story.equipment);
+                }
+                self.flags.clone_from(&w.story.flags);
+            }
             if let Some(items) = w.story.supplies.get(43..83) {
                 if !self.exhibits.is_empty() && self.exhibits != items {
                     for (i, (a, b)) in self.exhibits.iter().zip(items).enumerate() {
@@ -167,10 +185,10 @@ fn campaign() {
                             "game_ms":game_ms, "slowest_us_frame":meter.slowest,
                             "zero_hp":meter.deaths, "titles":meter.titles, "credits":meter.endings,
                             "clear":meter.clears, "walls":meter.approaches, "visits":meter.visits,
-                            "exhibits":meter.items});
+                            "exhibits":meter.items, "trades":meter.trades});
         writeln!(log, "{result}").unwrap();
         log.flush().unwrap();
-        println!("8H matched {result}");
+        println!("8H matched {name} at {total} frames");
     }
     assert!(total > 0);
 }
