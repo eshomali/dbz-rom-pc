@@ -1,6 +1,6 @@
 # Before Phase 8H · Repair and verification plan
 
-The [consolidated R1–R9 review](READINESS.md) records the Windows baseline and outstanding checks. The owner subsequently authorized [Phase 8H](PHASE_8H.md) with timing monitoring. Phase 9 remains on hold. The initial baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md).
+The [consolidated R1–R9 review](READINESS.md) records the Windows baseline and outstanding checks. The owner subsequently authorized [Phase 8H](PHASE_8H.md) with timing monitoring. [Phase 9](PHASE_9.md) is underway after the [three campaign runs](PHASE_8H_EXTRAS.md). The initial baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md).
 
 **Goal.** A player can follow the story, explore, earn upgrades, save and return in one campaign. The right people, skills, costumes, opponents, exits and consequences appear at the right time. All eras share the native Buu’s Fury combat and visual language. Keep Classic independently playable.
 
@@ -171,4 +171,4 @@ Build from a fresh checkout using [the Windows script](../Build-Windows.ps1). St
 
 **8H remains a separate decision.** Once the above checks pass, reserve three independent clean slots. Run the shortest story route, an ordinary mixed route with exploration and equipment, and a completionist route through every classified quest, trophy, collectible, optional boss, secret and postgame return. Start each on Kame Island and use normal controls through Kid Buu, credits and West City. No event injection, manual warps, edited saves, artificial victories or stitching independent fixtures into a run. Save and reload through supported menus. Keep an uninterrupted control run and separate recovery branches. Record actual deaths and retries. Verify Classic separately.
 
-Stop on divergence, preserve the failing state, fix it, retest the smallest reproducer and replay the affected route from a clean start on the candidate build. Publish only the test summary, source and approved fixtures. Phase 9 stays on hold until all routes and regressions pass.
+Stop on divergence, preserve the failing state, fix it, retest the smallest reproducer and replay the affected route from a clean start on the candidate build. Publish only the test summary, source and approved fixtures. Record outstanding release checks in the [Windows candidate report](PHASE_9.md).

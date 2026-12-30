@@ -2,7 +2,9 @@
 
 A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long-term goal is one continuous campaign spanning **The Legacy of Goku**, **The Legacy of Goku II** and **Buu’s Fury**, with one set of controls, combat rules and character animations.
 
-**Playable today** — the standalone Buu’s Fury campaign, local battles and a guided journey through Legacy I and II into Buu’s Fury. The connected slot now supports the native story, credits and postgame revisits. Individual events and the ending have been tested. An uninterrupted start-to-credits run is still pending. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+**Playable today** — the standalone Buu’s Fury campaign, local battles and a guided journey through Legacy I and II into Buu’s Fury. The connected slot now supports the native story, credits and postgame revisits. Three automated playthroughs reached credits and saved again in West City. The project contains source code, build metadata, a mod example and scripted test inputs. Users supply the game locally.
+
+**[Set up Trilogy on Windows](docs/PHASE_9.md)** · Open **Trilogy Setup.exe** in a local Windows package, choose your own three standalone US games and select **Install Trilogy**. Open **Play Trilogy.exe → Trilogy → New adventure**. The [local packaging steps](docs/PHASE_9.md#build-a-local-package) start from this source tree. Distribution remains on hold.
 
 [**Read the continuous campaign plan**](docs/TRILOGY_PLAN.md) · [Chapter order](docs/TRILOGY_PLAN.md#player-journey) · [Progression](docs/TRILOGY_PLAN.md#progression-and-combat) · [Delivery milestones](docs/TRILOGY_PLAN.md#delivery-order)
 
@@ -38,7 +40,9 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **R1–R9 readiness** — [Read the consolidated Windows review](docs/READINESS.md) for the campaign, field, combat, collection and recovery results, the limits of automated testing and the remaining hands-on checks.
 
-**Phase 8H** — [Follow the three timed Windows playthroughs](docs/PHASE_8H.md) from a fresh start on Kame Island through credits and the return to West City. The [follow-up checks](docs/PHASE_8H_EXTRAS.md) cover room discovery, Scouter targets, purchases and Windows loading. These checks use automated gameplay. Phase 9 and distribution remain on hold.
+**Phase 8H** — [Follow the three timed Windows playthroughs](docs/PHASE_8H.md) from a fresh start on Kame Island through credits and the return to West City. The [follow-up checks](docs/PHASE_8H_EXTRAS.md) cover room discovery, Scouter targets, purchases and Windows loading. These checks use automated gameplay.
+
+**Phase 9** — The [Windows release candidate](docs/PHASE_9.md) passed automated fresh installation, upgrade, rollback and controls checks. All three Trilogy routes and the [separate Classic run](docs/PHASE_9.md#standalone-classic) finished. See the [remaining hands-on checks](docs/PHASE_9.md#hands-on-review).
 
 **R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the original inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. See the [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv).
 
@@ -82,6 +86,7 @@ The script builds with the checked-in Cargo lockfile, runs the frontend, simulat
 | Enter / Backspace | Start / Select |
 | Esc / Shift+Esc | System menu / launcher |
 | F1 / F11 | Change view / fullscreen |
+| F5 in play | Rebind keyboard controls |
 
 Local play pauses when you switch windows. Release the controls, return to the game and select **Resume** or press **Esc**. After reconnecting a controller, let the stick and buttons return to neutral before moving.
 

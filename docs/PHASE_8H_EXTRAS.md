@@ -107,4 +107,4 @@ The repository contains checkers and synthetic tests. Private controller recordi
 
 ## Remaining hands-on checks
 
-The owner deferred a first attempt at combat, art in motion, listening, visible controls and physical focus switching until the end of development. All connected displays reported 100% scaling in the [Windows review](READINESS.md#human-verification). A real transfer between different display scales remains untested. Phase 9 and distribution remain on hold.
+The owner deferred a first attempt at combat, art in motion, listening, visible controls and physical focus switching until the end of development. All connected displays reported 100% scaling in the [Windows review](READINESS.md#human-verification). A real transfer between different display scales remains untested. [Phase 9](PHASE_9.md) is underway. Distribution remains on hold.

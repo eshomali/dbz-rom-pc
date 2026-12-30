@@ -2,7 +2,7 @@
 
 [Trilogy plan](TRILOGY_PLAN.md) · [R1–R9 baseline](READINESS.md) · [Original acceptance criteria](PRE_8H_REPAIR_PLAN.md#execution-order-and-the-decision-to-begin-8h)
 
-The corrected Windows player finished **three independent campaigns** from empty profiles. All three reached the credits, returned to West City and saved there again. [The HFIL pickup repair](#lost-equipment-in-hfil) is included. Phase 9 remains on hold.
+The corrected Windows player finished **three independent campaigns** from empty profiles. All three reached the credits, returned to West City and saved there again. [The HFIL pickup repair](#lost-equipment-in-hfil) is included. [Phase 9](PHASE_9.md) is underway.
 
 | Campaign | Input frames | Completed Legacy objectives | Defeats and retries | Matching save files |
 | --- | ---: | ---: | ---: | ---: |
@@ -65,7 +65,7 @@ An independent audit compared the completed Legacy objectives and field receipts
 
 Two separate recovery rehearsals used the game's crossing checkpoint, including the Continue into Snake Way. On the earlier build, 12 direct and 14 mixed saves after the crossing agreed with the corresponding manual-save runs apart from clock fields and checksums. The revised direct and mixed runs reproduced all 28 manual saves byte for byte. No recovery rehearsal contributed a save to the three campaigns.
 
-The owner's first-attempt combat review, visible controls, art in motion, listening and physical focus switching remain deferred. All available displays reported 100% scaling during the [prior Windows review](READINESS.md#human-verification). Physical mixed-scale transfer remains untested. Phase 9 and distribution stay on hold.
+The owner's first-attempt combat review, visible controls, art in motion, listening and physical focus switching remain deferred. All available displays reported 100% scaling during the [prior Windows review](READINESS.md#human-verification). Physical mixed-scale transfer remains untested. Distribution stays on hold.
 
 ## Verification method
 
