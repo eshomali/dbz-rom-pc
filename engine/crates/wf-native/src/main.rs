@@ -631,6 +631,7 @@ fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
             let mut files = MemSource::default();
             for path in overlay.src.list() {
                 if let Some(key) = path.strip_prefix("maps/").and_then(|p| p.split('/').next()) {
+                    campaign_layers::map_owner(&overlay.info.id, key, &path)?;
                     if key.starts_with("l2_") && !maps.contains(key) { continue }
                 }
                 if path.ends_with("/preview.png") { continue }
@@ -2142,6 +2143,14 @@ fn main() {
     if actions.into_iter().filter(|b| *b).count() > 1 {
         eprintln!("Choose one save action per command (report, backup or checkpoint).");
         std::process::exit(2);
+    }
+    // Continue validates the complete mount, including overlay priority.
+    // Never advertise or restore a slot that this campaign cannot open.
+    if args.profile.lab.is_some() && actions.into_iter().any(|enabled| enabled) {
+        if let Err(error) = load_packs(&args) {
+            eprintln!("Cannot check campaign saves: {error}. Correct the content layers and retry.");
+            std::process::exit(2);
+        }
     }
     if args.save_report {
         println!("{}", storage::report(&args.profile));

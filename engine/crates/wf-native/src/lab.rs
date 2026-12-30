@@ -196,10 +196,11 @@ fn bind(a: &Args, pack: &mut Campaign, one: bool, two: bool) -> Result<Vec<Strin
                 )
             })
         };
-        let header: Value =
-            serde_json::from_slice(&read(&dir.join("pack.json"))?).map_err(|_| "invalid sample pack")?;
+        let repair = if legacy { "Reimport with Trilogy Setup or wf-legacy" } else { "Reimport with wf-legacy" };
+        let header: Value = serde_json::from_slice(&read(&dir.join("pack.json"))?)
+            .map_err(|_| format!("invalid sample pack: {key}/pack.json. {repair}."))?;
         if header["id"] != key || header["revision"] != 1 {
-            return Err("unsupported sample pack".into());
+            return Err(format!("unsupported sample pack: expected {key} revision 1. {repair}."));
         }
         inputs.push(digest(&header));
         let asset = |path: &str| {
@@ -464,7 +465,7 @@ impl Lab {
         if v["campaign"] != self.pack.id || v["content"] != self.pack.version
             || v["registry"] != self.pack.registry || v["fingerprint"] != self.fingerprint
         {
-            return Err("incompatible campaign or content pack".into());
+            return Err("incompatible campaign or content pack: restore the matching packs and overrides before retrying".into());
         }
         let check = v.as_object_mut().and_then(|obj| obj.remove("checksum")).ok_or("missing checksum")?;
         if check != digest(&v) { return Err("Trilogy checksum mismatch".into()) }

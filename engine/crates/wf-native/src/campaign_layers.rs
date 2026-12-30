@@ -3,6 +3,39 @@
 use std::path::PathBuf;
 use wf_app::wf_content::{err, Packs, Result};
 
+// The save fingerprint reads the campaign's own overrides. A different
+// layer shadowing those paths would let the renderer use unbound map data.
+// Travel corrections and the player's II edits deliberately share l2_*.
+pub(super) fn map_owner(id: &str, key: &str, path: &str) -> Result<()> {
+    let owner = if key.starts_with("l1_") && !matches!(id, "legacy-one" | "legacy-one-overrides") {
+        "legacy-one-overrides"
+    } else if key.starts_with("l2_") && !matches!(id,
+        "legacy-two" | "legacy-two-overrides" | "legacy-travel" | "legacy-travel-overrides"
+    ) {
+        "legacy-two-overrides"
+    } else {
+        return Ok(());
+    };
+    err(format!("Campaign map conflict: {id}/{path} belongs in {owner}."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_respect_campaign_boundaries_without_blocking_travel_corrections() {
+        for id in ["legacy-two", "legacy-two-overrides", "legacy-travel", "legacy-travel-overrides"] {
+            assert!(map_owner(id, "l2_001", "maps/l2_001/map.json").is_ok());
+            assert!(map_owner(id, "l1_01", "maps/l1_01/collision.json").is_err());
+        }
+        assert!(map_owner("legacy-one-overrides", "l1_07", "maps/l1_07/map.json").is_ok());
+        assert!(map_owner("legacy-one-overrides", "l2_297", "maps/l2_297/map.json").is_err());
+        assert!(map_owner("legacy-art-overrides", "l1_01", "maps/l1_01/tiles.png").is_err());
+        assert!(map_owner("legacy-travel", "legacy_training", "maps/legacy_training/map.json").is_ok());
+    }
+}
+
 pub(super) fn validate(folders: &[PathBuf], packs: &Packs) -> Result<()> {
     if let Some(problem) = packs.warnings.first() {
         return err(format!("Invalid campaign load order: {problem}"));
