@@ -10,11 +10,14 @@ import tempfile
 import time
 import zipfile
 
-from campaign import ROOT, check
+from campaign import CONTINUE, ROOT, check
+from legacy_one import ARGS
 from r4_replay import digest, private
 from r5_native import SLOT
+from r8_saves import launch as play
 from r9_import import environment, manual
 from r9_launchers import changed, dialog, finish, launch, send, shot, text
+from regression import INPUTS
 
 sys.path.insert(0, str(ROOT))
 from tools.windows.package import FILES, SETUP
@@ -33,7 +36,7 @@ def extract(archive, target):
     print("PASS archive", digest(archive), "player", record["bin/buus-fury.exe"], flush=True)
 
 
-def exercise(stage, out, inputs, old):
+def exercise(stage, out, inputs, old, classic):
     data = stage / "userdata"
     content = data / "content"
     engine = stage / "bin/buus-fury.exe"
@@ -79,14 +82,20 @@ def exercise(stage, out, inputs, old):
 
     if old:
         shutil.copyfile(private(old), slot.with_name("slot2.sav"))
+    mansion = data / "saves/slot1.sav"
+    if classic:
+        shutil.copyfile(private(classic), mansion)
     # Exercise genuine edits in an isolated tree. Reject any mismatch before publishing.
     override = content / "legacy-one-overrides/maps/l1_00/collision.json"
     override.parent.mkdir(parents=True, exist_ok=True)
     with override.open("xb") as stream:
         stream.write((content / "legacy-one/maps/l1_00/collision.json").read_bytes() + b"\n")
     primary = digest(slot)
-    setup("--check", result=1, expected="incompatible campaign or content pack")
-    check(digest(slot) == primary, "Failed check touched progress")
+    manifest = content / "legacy-one/pack.json"
+    saved = (digest(manifest), manifest.stat().st_mtime_ns)
+    setup("--install", *inputs, result=1, expected="incompatible campaign or content pack")
+    check(digest(slot) == primary and (digest(manifest), manifest.stat().st_mtime_ns) == saved
+          and not (data / "pack-backups").exists(), "Rejected import changed live content or progress")
     override.unlink()
 
     notes = content / "legacy-one-overrides/player-notes.txt"
@@ -102,13 +111,31 @@ def exercise(stage, out, inputs, old):
     bindings.write_text(json.dumps(dict(keys=[["KeyV", "A"], ["KeyB", "B"]], pad=[[0, "A"]], stick_threshold=.42)))
 
     def snapshot():
-        return {p.name: (digest(p), p.stat().st_mtime_ns) for p in [settings, bindings, *slot.parent.glob("*.sav*")]}
+        return {p.relative_to(data): (digest(p), p.stat().st_mtime_ns)
+                for p in [settings, bindings, *(data / "saves").rglob("*.sav*")] if not p.name.endswith(".lock")}
+
+    def resume(label):
+        if old:
+            log = play(engine, data, *ARGS, "--launcher-keys", "Enter,ArrowDown,ArrowDown,Enter",
+                       "--frames", "600", content=content)
+            check("600 steps (" in log, f"Earlier Trilogy save failed at {label}")
+        if classic:
+            dumps = out / label
+            dumps.mkdir()
+            play(engine, data, "--launcher", "--launcher-keys", CONTINUE, "--frames", "450",
+                 "--input-file", INPUTS / "continue-campaign.txt", "--dump", dumps, "--dump-every", "30",
+                 content=content)
+            states = [json.loads(line) for line in (dumps / "state.jsonl").read_bytes().splitlines()]
+            check(states[1]["field"]["area"] == "1-10" and states[-1]["field"]["area"] == "1-11",
+                  f"Earlier Classic save could not leave the mansion at {label}")
+        check(snapshot() == before, f"Continue changed a save or preference at {label}")
 
     before = snapshot()
     setup("--install", *reversed(inputs), expected="Previous content saved")
     check(before == snapshot(), "Upgrade rewrote progress or controls")
     check(notes.read_text() == "first" and (content / "mods/starter-stats/pack.json").is_file(), "Lost edits")
     check((disabled / "pack.json").is_file(), "Lost disabled mod")
+    resume("upgraded")
     notes.write_text("second", encoding="ascii")
     setup("--restore", expected="Previous content saved")
     check(notes.read_text() == "first" and before == snapshot(), "Restore did not isolate content")
@@ -117,6 +144,7 @@ def exercise(stage, out, inputs, old):
     setup("--recover", expected="Previous installation recovered")
     setup("--check", expected="Save checks passed")
     check(before == snapshot(), "Recovery changed save or preferences")
+    resume("recovered")
     manual(engine, content, data)
     check(sources == [digest(p) for p in inputs], "An input changed")
     check(not list(stage.rglob("*.gba")), "Cartridge copy in installation")
@@ -128,6 +156,7 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("games", nargs=3, type=Path)
     parser.add_argument("--old-slot", type=Path, help="Earlier earned Trilogy save under checks")
+    parser.add_argument("--classic-slot", type=Path, help="Earlier mansion save from tests/regression.py under checks")
     args = parser.parse_args()
     parent = ROOT / "checks"
     parent.mkdir(exist_ok=True)
@@ -135,7 +164,7 @@ def main():
     print(out, flush=True)
     stage = out / "New installation"
     extract(args.archive, stage)
-    exercise(stage, out, [p.resolve(strict=True) for p in args.games], args.old_slot)
+    exercise(stage, out, [p.resolve(strict=True) for p in args.games], args.old_slot, args.classic_slot)
 
 
 if __name__ == "__main__":
