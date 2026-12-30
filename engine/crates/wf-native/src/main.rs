@@ -662,6 +662,7 @@ fn start_audio(packs: &Packs, gain: f32) -> Result<(cpal::Stream, mpsc::Sender<V
     let (tx, rx) = mpsc::channel::<Vec<AudioEvent>>();
     let mut eng = AudioEngine::new(bank, rate);
     let mut audio_tick = window_metrics::audio_clock();
+    let silent_probe = window_metrics::silent_probe();
     VOLUME.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
     let base = eng.gain;
     let mut tmp: Vec<f32> = Vec::new();
@@ -677,6 +678,11 @@ fn start_audio(packs: &Packs, gain: f32) -> Result<(cpal::Stream, mpsc::Sender<V
                 let frames = out.len() / ch.max(1);
                 tmp.resize(frames * 2, 0.0);
                 eng.render(&mut tmp);
+                if silent_probe {
+                    window_metrics::observe_mix(&tmp);
+                    out.fill(0.0);
+                    return;
+                }
                 for f in 0..frames {
                     for c in 0..ch {
                         out[f * ch + c] = tmp[f * 2 + c.min(1)];
@@ -713,8 +719,7 @@ struct Running {
     online: online::Online,
     saves: storage::Writer,
     /// the window size of the picture last presented, and whether an input / window event came since: a redraw
-    /// with no new step and neither of those presents nothing (the loop wakes every 4 ms, the sim steps every
-    /// 16.7 ms - three of four wake-ups had rendered and blitted the same picture again)
+    /// with no new step and neither of those presents nothing (e.g. early OS paint requests).
     shown: (u32, u32),
     dirty: bool,
     /// the picture's view size and scale last drawn (the mouse's view coordinates)
@@ -1771,10 +1776,30 @@ impl ApplicationHandler for Shell {
             el.exit();
             return;
         }
-        if let Some(w) = &self.window {
-            w.request_redraw();
+        // On Windows a redraw can wake the loop immediately, bypassing WaitUntil.
+        // Schedule from the last simulation sample, including time spent drawing.
+        let interval = match &self.phase {
+            Phase::Ready(r) => {
+                let step = Duration::from_secs_f64(r.ctl.seconds_until_step(&r.app));
+                if r.online.lobby.is_some() || r.online.in_match || self.args.link.is_some() {
+                    step.min(Duration::from_millis(4))
+                } else {
+                    step
+                }
+            }
+            _ => Duration::from_secs_f64(1.0 / 60.0),
+        };
+        let deadline = self.last + interval;
+        let now = Instant::now();
+        if now >= deadline {
+            if let Some(w) = &self.window {
+                w.request_redraw();
+            }
+            // Also retry if the OS suppresses paint while minimized.
+            el.set_control_flow(ControlFlow::WaitUntil(now + Duration::from_millis(4)));
+        } else {
+            el.set_control_flow(ControlFlow::WaitUntil(deadline));
         }
-        el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_micros(4000)));
     }
 }
 

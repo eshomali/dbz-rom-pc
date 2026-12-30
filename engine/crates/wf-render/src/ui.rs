@@ -284,7 +284,7 @@ pub struct Ui {
     text_color: u8,
     line_h: i32,
     portraits: HashMap<u16, Option<Vec<u32>>>,
-    portrait_paths: Option<HashMap<u16, String>>,
+    portrait_paths: Option<HashMap<u16, Vec<String>>>,
     /// screen positions of the HUD / banner and the skill-icon set (`ui/layout.json`, mods; defaults = the game's)
     pub layout: Layout,
 }
@@ -658,33 +658,39 @@ impl Ui {
         Some(idx.iter().map(|&c| if c == 0 { 0 } else { (pal.get(c as usize).copied().unwrap_or(0) & 0xFF_FFFF) | (c as u32) << 24 }).collect())
     }
 
-    /// Portrait `index` (`portraits/index.json` portrait_index) as 64x64 ARGB (top byte 0 = transparent): the
-    /// file named by index.json's `png`, else any `portraits/portrait_NNN*.png` (mods add portraits by listing).
-    pub fn portrait(&mut self, packs: &Packs, index: u16) -> Option<&Vec<u32>> {
-        if self.portrait_paths.is_none() {
-            let mut m: HashMap<u16, String> = HashMap::new();
+    fn portrait_bytes(cache: &mut Option<HashMap<u16, Vec<String>>>, packs: &Packs, index: u16) -> Option<Vec<u8>> {
+        let paths = cache.get_or_insert_with(|| {
+            // Keep the first filename fallback, then all explicit overrides in index order.
+            // Probe only the requested portrait, newest readable override first. A listing
+            // alone cannot tell us whether a mod's derived image is actually readable.
+            let mut m: HashMap<u16, Vec<String>> = HashMap::new();
             for f in packs.list() {
                 let Some(name) = f.strip_prefix("portraits/").and_then(|n| n.strip_suffix(".png")) else { continue };
                 let Some(num) = name.strip_prefix("portrait_") else { continue };
                 let digits: String = num.chars().take_while(|c| c.is_ascii_digit()).collect();
                 if let Ok(i) = digits.parse::<u16>() {
-                    m.entry(i).or_insert(f.clone());
+                    m.entry(i).or_insert_with(|| vec![f]);
                 }
             }
             if let Ok(Value::Array(a)) = packs.value("portraits/index.json") {
                 for e in a {
                     if let (Some(i), Some(png)) = (e["portrait_index"].as_u64(), e["png"].as_str().or(e["id"].as_str())) {
                         let path = format!("portraits/{}", if png.ends_with(".png") { png.to_string() } else { format!("{png}.png") });
-                        if packs.read(&path).is_some() {
-                            m.insert(i as u16, path);
-                        }
+                        m.entry(i as u16).or_default().push(path);
                     }
                 }
             }
-            self.portrait_paths = Some(m);
-        }
+            m
+        });
+        paths.get(&index)?.iter().rev().find_map(|p| packs.read(p))
+    }
+
+    /// Portrait `index` (`portraits/index.json` portrait_index) as 64x64 ARGB (top byte 0 = transparent): the
+    /// file named by index.json's `png`, else any `portraits/portrait_NNN*.png` (mods add portraits by listing).
+    pub fn portrait(&mut self, packs: &Packs, index: u16) -> Option<&Vec<u32>> {
         if !self.portraits.contains_key(&index) {
-            let px = self.portrait_paths.as_ref().and_then(|m| m.get(&index)).and_then(|p| packs.read(p)).and_then(|b| wf_content::image::decode_rgba(&b).ok()).map(|im| {
+            let bytes = Self::portrait_bytes(&mut self.portrait_paths, packs, index);
+            let px = bytes.and_then(|b| wf_content::image::decode_rgba(&b).ok()).map(|im| {
                 let mut out = vec![0u32; PORTRAIT_W * PORTRAIT_W];
                 for y in 0..(im.h as usize).min(PORTRAIT_W) {
                     for x in 0..(im.w as usize).min(PORTRAIT_W) {
@@ -769,4 +775,38 @@ impl Ui {
             DialogPos::Bottom => 2,
         }]
     }
+}
+
+#[test]
+fn portrait_lookup_is_lazy_and_keeps_mod_precedence() {
+    use wf_content::{FileSource, MemSource};
+
+    struct Base(MemSource);
+    impl FileSource for Base {
+        fn read(&self, path: &str) -> Option<Vec<u8>> {
+            assert_ne!(path, "portraits/unrequested.png");
+            self.0.read(path)
+        }
+        fn list(&self) -> Vec<String> {
+            self.0.list()
+        }
+    }
+    let mut base = MemSource::default();
+    base.0.insert("pack.json".into(), b"{}".to_vec());
+    base.0.insert("portraits/index.json".into(), br#"[
+        {"portrait_index":1,"png":"unrequested.png"},
+        {"portrait_index":2,"id":"preferred"},
+        {"portrait_index":2,"png":"removed.png"},
+        {"portrait_index":3,"png":"missing.png"}
+    ]"#.to_vec());
+    base.0.insert("portraits/preferred.png".into(), vec![1]);
+    base.0.insert("portraits/removed.png".into(), vec![2]);
+    base.0.insert("portraits/portrait_003.png".into(), vec![3]);
+    let mut overlay = MemSource::default();
+    overlay.0.insert("portraits/removed.png.delete".into(), vec![]);
+    let packs = Packs::new(vec![Box::new(Base(base)), Box::new(overlay)]).unwrap();
+    let mut cache = None;
+    assert_eq!(Ui::portrait_bytes(&mut cache, &packs, 2), Some(vec![1]));
+    assert_eq!(Ui::portrait_bytes(&mut cache, &packs, 3), Some(vec![3]));
+    assert_eq!(Ui::portrait_bytes(&mut cache, &packs, 4), None);
 }

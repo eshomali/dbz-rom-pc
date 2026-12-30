@@ -819,6 +819,26 @@ impl Control {
         true
     }
 
+    fn fast_multiplier(&self) -> f64 {
+        if self.ff && self.hotkeys.fast_forward > 0.0 { self.hotkeys.fast_forward } else { 1.0 }
+    }
+
+    /// Time remaining at the last advance. Bound the interval so a paused or
+    /// slowed game still samples the controller and updates menus each frame.
+    pub fn seconds_until_step(&self, app: &App) -> f64 {
+        let period = 1.0 / app.pacing.fps;
+        let (elapsed, speed) = if self.enabled && self.rewinding {
+            (self.rew_acc, self.fast_multiplier())
+        } else if app.paused {
+            return period;
+        } else if !self.enabled {
+            (app.acc, 1.0)
+        } else {
+            (self.acc, SPEEDS[self.speed] * self.fast_multiplier())
+        };
+        ((period - elapsed) / speed).clamp(0.0, period)
+    }
+
     /// Advance by `dt` seconds of wall time with the live players' buttons. Returns the steps run.
     pub fn advance(&mut self, app: &mut App, dt: f64, live: &[u16]) -> u32 {
         let dt = dt.clamp(0.0, 0.25);
@@ -847,7 +867,7 @@ impl Control {
         }
         let period = 1.0 / app.pacing.fps;
         if self.rewinding {
-            self.rew_acc += dt * if self.ff { self.hotkeys.fast_forward } else { 1.0 };
+            self.rew_acc += dt * self.fast_multiplier();
             let n = (self.rew_acc / period) as u64;
             self.rew_acc -= n as f64 * period;
             let cur = app.sim.frame();
@@ -864,7 +884,7 @@ impl Control {
         if app.paused {
             return 0;
         }
-        let speed = SPEEDS[self.speed] * if self.ff { self.hotkeys.fast_forward } else { 1.0 };
+        let speed = SPEEDS[self.speed] * self.fast_multiplier();
         self.acc += dt * speed;
         let max = (app.pacing.max_steps as f64 * speed.max(1.0)).ceil() as u32;
         let mut n = 0;
@@ -1426,7 +1446,7 @@ impl Control {
         } else if app.paused {
             parts.push("PAUSED".into());
         }
-        let speed = SPEEDS[self.speed] * if self.ff { self.hotkeys.fast_forward } else { 1.0 };
+        let speed = SPEEDS[self.speed] * self.fast_multiplier();
         if speed != 1.0 && !self.rewinding {
             parts.push(format!("x{speed}"));
         }

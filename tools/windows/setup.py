@@ -163,9 +163,13 @@ def invoke(root, name, args, label):
     exe = root / "bin" / name
     require(exe.is_file(), f"Missing bin/{name}. Extract the complete Windows build.")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("WF_", "_PYI_"))}
+    flags = subprocess.CREATE_NO_WINDOW
+    if name in ("wf-extract.exe", "wf-legacy.exe"):
+        # Yield CPU time to foreground play during bulk content creation.
+        flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
     try:
         p = subprocess.run([exe, *args], cwd=root, env=env, capture_output=True, timeout=600,
-                           creationflags=subprocess.CREATE_NO_WINDOW)
+                           creationflags=flags)
     except subprocess.TimeoutExpired as exc:
         raise Invalid(f"{label} timed out. Check free space and close other game windows.") from exc
     text = (p.stdout + p.stderr).decode("utf8", errors="replace")

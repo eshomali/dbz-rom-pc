@@ -192,6 +192,8 @@ pub struct Renderer {
     strings: Option<Vec<String>>,
     /// menu screens (`RenderView.menu`)
     menu: Option<menu::MenuRenderer>,
+    /// Soft-reset fades reuse the same pictures for hundreds of video frames.
+    boot_images: HashMap<String, wf_content::image::Indexed>,
     /// the hit flash's colour maps (`ui/hit_flash.json`): colour -> colour per map; `Some(None)` = content missing
     flash: Option<Option<Vec<HashMap<u32, u32>>>>,
     legacy_flash: legacy_palette::Flash,
@@ -339,6 +341,7 @@ impl Renderer {
             mode7: HashMap::new(),
             strings: None,
             menu: None,
+            boot_images: HashMap::new(),
             origin: (0, 0, 0, 0),
             painted: HashMap::new(),
             ghost: Vec::new(),
@@ -349,6 +352,8 @@ impl Renderer {
     /// Drop cached assets (content / mods changed).
     pub fn clear_cache(&mut self) {
         self.menu = None;
+        self.ui = None;
+        self.boot_images.clear();
         self.legacy_flash = Default::default();
         self.sheets.clear();
         self.maps.clear();
@@ -485,10 +490,17 @@ impl Renderer {
         }
         if let Some(b) = view.boot.as_ref() {
             // a boot screen: its picture (cross-)faded per pixel, placed as a menu screen is
-            let mut load = |p: &str| packs.read(p).and_then(|x| wf_content::image::decode_indexed(&x).ok());
-            let (ia, ib) = (load(&b.a), b.b.as_deref().and_then(&mut load));
-            let px = |im: &Option<wf_content::image::Indexed>, x: i32, y: i32| -> u32 {
-                im.as_ref()
+            for path in std::iter::once(&b.a).chain(b.b.iter()) {
+                if !self.boot_images.contains_key(path) {
+                    if let Some(image) = packs.read(path).and_then(|x| wf_content::image::decode_indexed(&x).ok()) {
+                        self.boot_images.insert(path.clone(), image);
+                    }
+                }
+            }
+            let ia = self.boot_images.get(&b.a);
+            let ib = b.b.as_ref().and_then(|path| self.boot_images.get(path));
+            let px = |im: Option<&wf_content::image::Indexed>, x: i32, y: i32| -> u32 {
+                im
                     .filter(|im| (x as u32) < im.w && (y as u32) < im.h)
                     .map(|im| im.palette.get(im.idx[(y as u32 * im.w + x as u32) as usize] as usize).copied().unwrap_or(0) & 0xFF_FFFF)
                     .unwrap_or(0)
@@ -499,7 +511,7 @@ impl Renderer {
             for y in 0..GBA_H {
                 for x in 0..GBA_W {
                     // (the hardware's blend at the emulator's 8-bit channels: (a * (16 - k) + b * k) >> 4)
-                    let (ca, cb, ev) = (px(&ia, x, y), px(&ib, x, y), (b.level as u32 / 16).min(16));
+                    let (ca, cb, ev) = (px(ia, x, y), px(ib, x, y), (b.level as u32 / 16).min(16));
                     let mut c = 0xFF00_0000;
                     for sh in [16, 8, 0] {
                         c |= ((((ca >> sh) & 0xFF) * (16 - ev) + ((cb >> sh) & 0xFF) * ev) >> 4) << sh;
@@ -1262,6 +1274,22 @@ pub fn hash_fb(fb: &[u32]) -> u64 {
         }
     }
     h
+}
+
+#[test]
+fn boot_fade_reuses_images_until_content_changes() {
+    let mut renderer = Renderer::new();
+    let packs = Packs { packs: Vec::new(), warnings: Vec::new() };
+    let image = |color| wf_content::image::Indexed { w: 1, h: 1, idx: vec![0], palette: vec![color] };
+    renderer.boot_images.insert("a".into(), image(0xFF80_0000));
+    renderer.boot_images.insert("b".into(), image(0xFF00_0080));
+    let view = RenderView {
+        boot: Some(wf_view::BootView { a: "a".into(), b: Some("b".into()), level: 128 }),
+        ..Default::default()
+    };
+    assert_eq!(renderer.render(&packs, &view, 0, 240, 160)[0], 0xFF40_0040);
+    renderer.clear_cache();
+    assert_eq!(renderer.render(&packs, &view, 0, 240, 160)[0], 0xFF00_0000);
 }
 
 #[cfg(test)]
