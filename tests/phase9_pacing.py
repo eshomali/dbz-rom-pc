@@ -15,6 +15,7 @@ from phase9_windows import extract, SETUP
 from r4_replay import private, digest
 from r9_import import environment
 from r9_launcher_window import H, N, P, api, close, kernel, launch, finish, post, require, send, w
+from r9_launchers import changed, shot
 from r9_windows import quantiles, rows, until
 
 
@@ -89,6 +90,7 @@ def main():
     parser.add_argument("source", type=Path, help="Earned slot copy in checks")
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--classic", action="store_true")
+    parser.add_argument("--mansion", action="store_true", help="Exit Classic's mansion into the first dialogue")
     parser.add_argument("--slow-reader", action="store_true")
     parser.add_argument("--probe", action="store_true", help="Measure the live mixer with silent output")
     parser.add_argument("--clocks", action="store_true", help="Also exercise speeds and fast-forward")
@@ -97,6 +99,8 @@ def main():
     parser.add_argument("--seconds", type=int, default=45)
     parser.add_argument("--worker", type=Path)
     args = parser.parse_args()
+    if args.mansion and (not args.classic or args.clocks or args.slow_reader):
+        parser.error("Use --mansion with --classic in a separate run from --clocks or --slow-reader")
     stage = args.install.resolve(strict=True)
     exe = (args.exe or stage / "bin/buus-fury.exe").resolve(strict=True)
     content = stage / "userdata/content"
@@ -129,6 +133,8 @@ def main():
         time.sleep(2)
         if args.clocks:
             speeds(hwnd, path, args.classic)
+        if args.mansion:
+            before_walk = shot(hwnd, out, "mansion")
         start = until(path, lambda r: not r.paused and not r.blurred)
         before = cpu_time(out)
         print("Measuring", start.us, flush=True)
@@ -140,6 +146,17 @@ def main():
             job = subprocess.Popen([second / SETUP, "--install", *inputs], cwd=out,
                                    env=dict(environment(), TEMP=str(out), TMP=str(out)))
         with job as setup:
+            if args.mansion:
+                # Same field inputs as tests/inputs/continue-campaign.txt.
+                key(hwnd, 40, 0x150, True)
+                time.sleep(105 / 59.7275)
+                key(hwnd, 40, 0x150, False)
+                time.sleep(165 / 59.7275)
+                key(hwnd, 38, 0x148, True)
+                time.sleep(12 / 59.7275)
+                key(hwnd, 38, 0x148, False)
+                time.sleep(1)
+                changed(before_walk, shot(hwnd, out, "dialogue"), "Mansion exit")
             while time.monotonic() < deadline or (setup and setup.poll() is None):
                 if setup and time.monotonic() > deadline + 1800:
                     setup.terminate()

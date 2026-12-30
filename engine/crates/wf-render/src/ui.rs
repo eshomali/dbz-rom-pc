@@ -284,7 +284,7 @@ pub struct Ui {
     text_color: u8,
     line_h: i32,
     portraits: HashMap<u16, Option<Vec<u32>>>,
-    portrait_paths: Option<HashMap<u16, Vec<String>>>,
+    portrait_paths: PortraitPaths,
     /// screen positions of the HUD / banner and the skill-icon set (`ui/layout.json`, mods; defaults = the game's)
     pub layout: Layout,
 }
@@ -432,7 +432,7 @@ impl Ui {
             text_color: d["text_color"].as_u64().unwrap_or(2) as u8,
             line_h: d["line_height_px"].as_i64().unwrap_or(14) as i32,
             portraits: HashMap::new(),
-            portrait_paths: None,
+            portrait_paths: PortraitPaths::default(),
             layout: Layout::load(packs),
         })
     }
@@ -658,20 +658,9 @@ impl Ui {
         Some(idx.iter().map(|&c| if c == 0 { 0 } else { (pal.get(c as usize).copied().unwrap_or(0) & 0xFF_FFFF) | (c as u32) << 24 }).collect())
     }
 
-    fn portrait_bytes(cache: &mut Option<HashMap<u16, Vec<String>>>, packs: &Packs, index: u16) -> Option<Vec<u8>> {
-        let paths = cache.get_or_insert_with(|| {
-            // Keep the first filename fallback, then all explicit overrides in index order.
-            // Probe only the requested portrait, newest readable override first. A listing
-            // alone cannot tell us whether a mod's derived image is actually readable.
+    fn portrait_bytes(cache: &mut PortraitPaths, packs: &Packs, index: u16) -> Option<Vec<u8>> {
+        let paths = cache.named.get_or_insert_with(|| {
             let mut m: HashMap<u16, Vec<String>> = HashMap::new();
-            for f in packs.list() {
-                let Some(name) = f.strip_prefix("portraits/").and_then(|n| n.strip_suffix(".png")) else { continue };
-                let Some(num) = name.strip_prefix("portrait_") else { continue };
-                let digits: String = num.chars().take_while(|c| c.is_ascii_digit()).collect();
-                if let Ok(i) = digits.parse::<u16>() {
-                    m.entry(i).or_insert_with(|| vec![f]);
-                }
-            }
             if let Ok(Value::Array(a)) = packs.value("portraits/index.json") {
                 for e in a {
                     if let (Some(i), Some(png)) = (e["portrait_index"].as_u64(), e["png"].as_str().or(e["id"].as_str())) {
@@ -682,7 +671,23 @@ impl Ui {
             }
             m
         });
-        paths.get(&index)?.iter().rev().find_map(|p| packs.read(p))
+        // Do not walk the whole pack during the first line of dialogue.
+        // Only mods without a readable indexed entry need filename discovery.
+        if let Some(bytes) = paths.get(&index).and_then(|v| v.iter().rev().find_map(|p| packs.read(p))) {
+            return Some(bytes);
+        }
+        let fallback = cache.fallback.get_or_insert_with(|| {
+            let mut m = HashMap::new();
+            for f in packs.list() {
+                let Some(name) = f.strip_prefix("portraits/portrait_").and_then(|n| n.strip_suffix(".png")) else { continue };
+                let digits: String = name.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if let Ok(i) = digits.parse::<u16>() {
+                    m.entry(i).or_insert(f);
+                }
+            }
+            m
+        });
+        packs.read(fallback.get(&index)?)
     }
 
     /// Portrait `index` (`portraits/index.json` portrait_index) as 64x64 ARGB (top byte 0 = transparent): the
@@ -777,6 +782,12 @@ impl Ui {
     }
 }
 
+#[derive(Default)]
+struct PortraitPaths {
+    named: Option<HashMap<u16, Vec<String>>>,
+    fallback: Option<HashMap<u16, String>>,
+}
+
 #[test]
 fn portrait_lookup_is_lazy_and_keeps_mod_precedence() {
     use wf_content::{FileSource, MemSource};
@@ -805,8 +816,10 @@ fn portrait_lookup_is_lazy_and_keeps_mod_precedence() {
     let mut overlay = MemSource::default();
     overlay.0.insert("portraits/removed.png.delete".into(), vec![]);
     let packs = Packs::new(vec![Box::new(Base(base)), Box::new(overlay)]).unwrap();
-    let mut cache = None;
+    let mut cache = PortraitPaths::default();
     assert_eq!(Ui::portrait_bytes(&mut cache, &packs, 2), Some(vec![1]));
+    assert!(cache.fallback.is_none());
     assert_eq!(Ui::portrait_bytes(&mut cache, &packs, 3), Some(vec![3]));
+    assert!(cache.fallback.is_some());
     assert_eq!(Ui::portrait_bytes(&mut cache, &packs, 4), None);
 }
