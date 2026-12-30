@@ -7,6 +7,28 @@ from tools.inventory.rom import Invalid
 
 
 class StoryChecks(unittest.TestCase):
+    def test_handoff_versions_do_not_change_replay_root(self):
+        original = r3.r3_native.DIRECT
+        self.assertTrue(r3.handoffs(original, original)["identical"])
+        self.assertEqual(r3.handoffs(r3.PACK_DIRECT, original),
+                         dict(windows=r3.PACK_DIRECT, replay=original, identical=False))
+        for windows, replay in [("0" * 64, original), (original, r3.PACK_DIRECT),
+                                (r3.PACK_DIRECT, r3.PACK_DIRECT), (r3.PACK_DIRECT, "0" * 64)]:
+            with self.subTest(windows=windows, replay=replay), self.assertRaises(Invalid):
+                r3.handoffs(windows, replay)
+
+    def test_optional_actor_set_must_be_consistent(self):
+        for key, icon, cameo in [("i.battle.road", 157, 1000), ("i.detour.nest", 0, 1082),
+                                 ("i.spirit.guide", 0, 1004)]:
+            r3.check_marker(key, icon, icon, False)
+            r3.check_marker(key, icon, cameo, True)
+            for sheet, installed in [(icon, True), (cameo, False), (cameo + 1, True)]:
+                with self.subTest(key=key, sheet=sheet, installed=installed), self.assertRaises(Invalid):
+                    r3.check_marker(key, icon, sheet, installed)
+        for icon, sheet in [(0, 1004), (0, -1), (446, 0)]:
+            with self.subTest(icon=icon, sheet=sheet), self.assertRaises(Invalid):
+                r3.check_marker("other", icon, sheet, True)
+
     def setUp(self):
         self.goal = dict(id="i.ginyu", after="prior", room=30, icon=446)
         self.a = dict(completed=["prior"], active=["i.ginyu"], rewards=["once"], events=[],

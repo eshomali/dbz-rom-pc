@@ -12,6 +12,10 @@ from tools.inventory.rom import Invalid, read_image, require
 from . import r3_events, r3_first, r3_journal, r3_native, route, story_review
 
 ROOT = Path(__file__).resolve().parents[2]
+# Later runs collect six pack events before leaving II. The original III
+# controller branches still have to prove their original parent slot.
+PACK_DIRECT = "571e60b810c6e58ab77d8e2a081b4a4cd4a543ee9b17ad398a7aff30c3bb0152"
+PACK_MARKERS = {"i.battle.road": 1000, "i.detour.nest": 1082, "i.spirit.guide": 1004}
 CLASSIC = [38, 102, 103, 125, 126, 127, 191, 192, 260, 314, 327, 339, 325, 338, 340,
            341, 342, 344, 214, 218, 455, 455, 457, 458, 470, 476, 478, 482, 489, 463]
 # Expected player ownership at fixed arrivals. Do not assert a specific
@@ -102,6 +106,21 @@ def returns(lines, steps, observed):
     return out
 
 
+def handoffs(windows, replay):
+    require(windows in (r3_native.DIRECT, PACK_DIRECT), "unrecognized Windows handoff")
+    require(replay == r3_native.DIRECT, "unexpected controller replay root")
+    return dict(windows=windows, replay=replay, identical=windows == replay)
+
+
+def check_marker(key, icon, sheet, cameos):
+    # The optional Legacy I set supplies actors at two otherwise empty
+    # objectives. Both routes must agree with the road encounter's set.
+    if key in PACK_MARKERS:
+        require(sheet == (PACK_MARKERS[key] if cameos else icon), f"wrong marker at {key}")
+    else:
+        require(sheet >= 0 and (sheet > 0) == (icon != 0), f"wrong marker at {key}")
+
+
 def timeline(lines):
     steps = {q["id"]: q for group in route.read_routes().values() for q in group}
     require(len(steps) == 166, "review revised route")
@@ -124,6 +143,8 @@ def timeline(lines):
     require(resume == Counter(steps.keys() - {"ii.depart"}), "missing Continue branch")
     require([len(v) for v in paths.values()] == [166, 141, 25] and len(actors) == 332,
             "incomplete Windows story evidence")
+    require(("full", "i.battle.road") in actors, "missing road encounter")
+    cameos = actors["full", "i.battle.road"][0] == PACK_MARKERS["i.battle.road"]
     observed = {}
     for label, rows in (("full", paths["full"]), ("direct", paths["direct"] + paths["deferred"])):
         done = set()
@@ -135,7 +156,7 @@ def timeline(lines):
                 continuity(prior, row)
             transition(row, steps[key], done)
             marker = actors[row["route"], key]
-            require((marker[0] > 0) == (steps[key]["icon"] != 0), f"wrong marker at {key}")
+            check_marker(key, steps[key]["icon"], marker[0], cameos)
             require((key == "ii.depart") == (n == (166 if label == "full" else 141)), "wrong departure")
             observed.setdefault(key, {})[label] = dict(order=n, branch=row["route"], actors=marker,
                                                        leader=row["leader"], next_leader=row["after"]["leader"])
@@ -214,8 +235,10 @@ def collect(first, second, log, content, earned, observer, ending):
     for test in ("legacy_test::play_legacy_one", "legacy_test::play_legacy_two", "third_test::play_third"):
         require(lines.count(f"test {test} ... ok") == 1, f"missing single passing {test}")
     roots = re.findall(r"Trilogy test output [^\r\n]*?(third-run-\d+-\d+)", raw.decode("utf8"))
-    require(len(roots) == 1 and hashlib.sha256((ROOT / "checks" / roots[0] / "start.sav").read_bytes()).hexdigest()
-            == r3_native.DIRECT, "missing or changed direct handoff")
+    require(len(roots) == 1, "missing or duplicate direct handoff")
+    windows = hashlib.sha256((ROOT / "checks" / roots[0] / "start.sav").read_bytes()).hexdigest()
+    replay = json.loads(earned.read_bytes())
+    starts = handoffs(windows, replay["root"])
     story = timeline(lines)
     classic = comparison(lines)
     one = r3_first.audit(titles[0][2], content, lines)
@@ -230,10 +253,10 @@ def collect(first, second, log, content, earned, observer, ending):
     require(b["verified_topics"] == b["topics"] == 43 and b["total_visits"] == 84
             and b["charged_hits"] == 6, "incomplete Journal checks")
     binary = hashlib.sha256(observer.read_bytes()).hexdigest()
-    require(json.loads(earned.read_bytes())["observer"] == binary, "different native observer")
+    require(replay["observer"] == binary, "different native observer")
     native = r3_native.audit(earned)
     require(native["carry_verified"] and native["observer"] == binary, "missing III carry evidence")
-    credits = r3_native.ending(ending, json.loads(earned.read_bytes()))
+    credits = r3_native.ending(ending, replay)
     counts = dict(objectives=len(story["observed"]), title_resumes=story["resumes"], classic=len(classic),
                   returns=sum(not r["locked"] for r in story["returns"].values()), locks=len(LOCKED),
                   delivery_orders=sum(ORDERS.values()),
@@ -242,7 +265,7 @@ def collect(first, second, log, content, earned, observer, ending):
                   ending_frames=credits["frames"], ending_reloads=len(credits["boots"]))
     return dict(schema=1, counts=counts, log_sha256=hashlib.sha256(raw).hexdigest(),
                 timeline=story, review=questions, classic=classic, first=one, journal=journal, events=events,
-                native=native, ending=credits,
+                native=native, ending=credits, handoffs=starts,
                 limits=one["limits"] + [
                     "The event graph is static. Only explicit runtime observations establish execution.",
                     "Classic comparisons use staged callbacks. Controller branches are reported separately.",

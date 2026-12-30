@@ -5,7 +5,7 @@ Use the row for the active type and the matching pattern below. The type identif
 ## How to read a fight
 
 - **Range and facing**. [Melee decisions](../engine/crates/wf-core/src/enemy.rs) require a hittable player and overlap with both the extended body box and the facing strike rectangle. Projectiles require axis alignment within 128 pixels. Step across the line during the charge. A two-shot cast has a six-tick pause between actions and a 16-tick wait after the cast.
-- **Timing**. Speed is in 1/256 pixel per field tick. The two wait columns give programmed wind-up and recovery ticks around the ordinary melee action. The native animation takes additional time. Heavy checks contact on tick 60. A low-HP combo is two melee actions separated by six ticks followed by a 32-tick recovery.
+- **Timing**. Speed is in 1/256 pixel per field tick. The two wait columns give programmed wind-up and recovery ticks around the ordinary melee action. The native animation takes additional time. Heavy checks contact on tick 60. A low-HP combo has two melee actions followed by a 32-tick recovery. The gap between strikes is six ticks except for second-form Frieza, who faces the player, winds up for 11 ticks and waits 12 ticks between strikes.
 - **Vulnerability**. The normal hit and stun controller remains active during pursuit, wind-up, casts and recovery. A reactive guard has a 100-tick cooldown, runs for up to 20 ticks, then counters. Bait it and move away. None of the guided patterns installs a separate invulnerability phase or scripted arena hazard. Existing walls and terrain still apply.
 - **Readability**. A held stance precedes ordinary strikes. The charge and release poses track Ki casts. Enhanced poses require the optional artwork. The native meter uses 53 steps and rounds positive HP upward. It belongs to the live opponent only. It disappears for the island chase and for victory.
 - **Defeat**. Only the active placement in its assigned room can advance the fight. A numbered continuation waits for the previous fighter's kill credit before changing opponents. End means the victory prompt becomes available. Confirming it finishes that objective once, grants eligible training and advances the story. Zero XP means zero kill credit even if a separate story award follows. Rest before fighting to set up a manual save. Death returns to the last saved objective, beginning at its first round.
@@ -21,6 +21,7 @@ Use the row for the active type and the matching pattern below. The type identif
 | Skirmish | 232 | 10 | 26 | None | 1 / 100 | Backs off up to 20 ticks after melee |
 | Volley | 248 | 10 | 24 | None | 2 / 145 | Sidestep both casts |
 | Duel | 272 | 8 | 28 | Incoming melee | 1 / 145 | Punishes repeated punches |
+| EarlyPressure | 295 | 11 | 30 | None | 1 / 145 | Slower combo below half HP |
 | Pressure | 335 | 5 | 21 | None | 1 / 145 | Combo below half HP |
 | Final | 288 | 7 | 23 | Incoming melee | 2 / 145 | Combo below half HP |
 | Frieza | 356 | 7 | 23 | Incoming melee | 2 / 145 | Fast approach and combo below half HP |
@@ -51,7 +52,7 @@ Use the row for the active type and the matching pattern below. The type identif
 | 582 | `i.detour.guard` | Goku | Duel | 75 | End |
 | 555 | `i.ship.road` | Goku | Skirmish | 220 | End |
 | 558 | `i.frieza.first` | Goku | Skirmish | 230 | End, second form follows |
-| 559 | `i.frieza.second` | Goku | Pressure | 240 | End, third form follows |
+| 559 | `i.frieza.second` | Goku | EarlyPressure | 240 | End, third form follows |
 | 560 | `i.frieza.third` | Goku | Volley | 300 | End, rage precedes the final form |
 | 562 | `i.frieza.final` | Goku | Frieza | 840 | End, 40 zenie and Future Trunks handoff |
 
