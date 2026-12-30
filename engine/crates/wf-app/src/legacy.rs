@@ -257,7 +257,8 @@ pub(crate) fn draw(world: &World, ring: Option<&World>, renderer: &mut wf_render
         let footer = if options[row].name == "Gear" {
             format!("{} Z    X EQUIP    Z BACK", world.story.zenie)
         } else if legacy::encounters::recap(world).is_some() {
-            "ARROWS PICK   X GO   A SCENES   Z BACK".into()
+            // Keep all four controls inside the 200-pixel footer at 1x.
+            "ARROWS  X GO  A SCENES  Z BACK".into()
         } else if options[row].name == "Shop" {
             format!("{} Z    X BUY    Z BACK", world.story.zenie)
         } else {
