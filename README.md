@@ -93,6 +93,8 @@ When a slot or its options are unreadable, the launcher offers the valid recover
 
 Restoring preserves a different current file as `.before-restore-*`. The first save has no previous version. The [R8 Windows build](docs/R8.md) reads older Classic saves and adds a checksum on the next write. Earlier builds cannot read the new wrapper. Keep an independent copy of older saves, especially before switching builds or editing game data.
 
+In the Buu's Fury portion of Trilogy, Continue gives you about half a second to react after the screen clears. Stay still on the saved spot to use that protection. Moving or attacking exposes you to incoming hits. [Save point checks](docs/R8_PADS.md) cover both Continue paths.
+
 ## Where to make changes
 
 | Location | Role |

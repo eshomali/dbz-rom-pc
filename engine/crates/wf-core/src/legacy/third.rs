@@ -15,6 +15,21 @@ pub fn active(w: &World) -> bool {
     super::enabled(&w.data) && eras::has(&w.story, eras::SECOND)
 }
 
+// Enemies can launch a shot while Continue still obscures the field.
+// Give an idle player at the saved position half a second to react once
+// the controls are fully visible. Ordinary doors and warps have no slot fade.
+pub(crate) fn resuming_at_pad(w: &World, x: i32, y: i32) -> bool {
+    let Some(f) = &w.field else { return false };
+    let arriving = f.slot_fade && matches!(f.mode, crate::field::Mode::FadeIn { .. });
+    let just_loaded = f.pause_from != 0 && w.frame < f.pause_from.saturating_add(30);
+    if !(arriving || just_loaded) || !active(w) || f.area.world == 99 {
+        return false;
+    }
+    w.saves.slot(w.saves.current as usize).is_some_and(|d| {
+        (d.world, d.area, d.variant, d.x, d.y) == (f.area.world, f.area.area, f.area.variant, x, y)
+    })
+}
+
 pub fn field_ready(s: &Story, world: i32) -> bool {
     (world == 1 || eras::has(s, YEARS)) && super::current(s).is_none()
 }

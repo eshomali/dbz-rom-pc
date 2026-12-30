@@ -4647,6 +4647,13 @@ fn receive_message(w: &mut World, i: usize, msg: &mut HitMsg) -> bool {
         if pl.dead {
             return msg.team != 1;
         }
+        // Treat an overlapping shot on Trilogy Continue like an arrival
+        // hit. It dissipates without hurting or displacing the idle player.
+        if matches!(pl.gs, Gs::Idle | Gs::Idle2)
+            && crate::legacy::third::resuming_at_pad(w, pl.a.x >> 8, pl.a.y >> 8)
+        {
+            return msg.team != 1;
+        }
         // an exit / area arrival's autowalk (0x08010D7C): the state takes no damage (the handler's state check
         // 0x08010F74 skips ComputeDamage) but the overlap of a broadcast message (0x08011C0C: waves, blasts) is accepted
         // - an enemy wave puffs on the arriving player and retracts (run 2 row 544,962, 8-42: a Majin soldier's wave in
