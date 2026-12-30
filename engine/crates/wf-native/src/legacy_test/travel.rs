@@ -368,6 +368,20 @@ pub(super) fn walk_first(world: &World, lab: &lab::Lab) {
     r2_first::walk_all(world, lab);
 }
 
+// A postgame fighter can kill a 24 HP enemy in one blow. Return to both
+// early paths before training to observe surviving hits at earned levels.
+pub(super) fn starter_patrols(world: &World) {
+    for room in [2, 4] {
+        let mut s = session(world);
+        fly(&mut s, 3, legacy::NAMES[room]);
+        let h = legacy::hud(&s.world).unwrap();
+        assert_eq!(h.room, room);
+        let points = [(room, h.hero)].into_iter().collect();
+        let (count, _) = r2_first::probe_sites(&s.world, &points, 1);
+        assert!(count > 0, "no early encounters in {room}");
+    }
+}
+
 pub(super) fn check(world: &World, lab: &lab::Lab) {
     if std::env::var_os("WF_R5_FIELD_AUDIT").is_some() {
         let sites = legacy::field_opponents(&world.data);

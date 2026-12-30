@@ -344,6 +344,12 @@ fn play(extend: bool) {
         let Some(goal) = h.goal else { break };
         eprintln!("step {} {} room {} frame {}", goals, goal.id, h.room, sim.buttons.len());
         visits.insert(h.room);
+        if extend && goal.id == "i.detour.boat"
+            && std::env::var_os("WF_R5_PATROL_POSES").is_some()
+            && std::env::var_os("WF_R5_FIELD_AUDIT").is_some()
+        {
+            travel::starter_patrols(sim.world());
+        }
         if goal.id == "i.bridge.first" {
             sim.fly(3, 0);
             assert_eq!(sim.hud().room, 0);

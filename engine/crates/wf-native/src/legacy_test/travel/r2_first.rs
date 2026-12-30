@@ -4,6 +4,8 @@ use super::*;
 use legacy::travel::{markers, scenery};
 use std::collections::{BTreeSet, VecDeque};
 
+mod patrol_art;
+
 type Point = (i32, i32);
 
 fn entrance(s: &mut Session, room: usize, (x, y): Point) {
@@ -630,6 +632,13 @@ fn clear_patrol_paths(s: &mut Session, room: usize, anchors: &Anchors) {
 // Approach quietly, release L, then walk into sight. Only a live actor of
 // the expected placement-specific type counts.
 pub(super) fn patrols(world: &World, anchors: &Anchors, game: i64) {
+    let (count, missing) = probe_sites(world, anchors, game);
+    if game == 1 {
+        assert_eq!(count, 200, "{missing:?}");
+    }
+}
+
+pub(super) fn probe_sites(world: &World, anchors: &Anchors, game: i64) -> (usize, Vec<(i64, i64)>) {
     let era = if game == 1 { "I" } else { "II" };
     let sites = legacy::field_opponents(&world.data);
     let mut missing = Vec::new();
@@ -677,6 +686,9 @@ pub(super) fn patrols(world: &World, anchors: &Anchors, game: i64) {
                         !e.removed && matches!(&e.body, wf_core::world::Body::Enemy(p) if p.ty == ty)
                     }) {
                         eprintln!("R5 encounter{era} {} {slot} {ty} {start:?} {at:?} {key}", row[1]);
+                        if std::env::var_os("WF_R5_PATROL_POSES").is_some() {
+                            patrol_art::observe(&branch.world, ty);
+                        }
                         count += 1;
                         continue 'site;
                     }
@@ -686,9 +698,7 @@ pub(super) fn patrols(world: &World, anchors: &Anchors, game: i64) {
         }
     }
     eprintln!("R5 Legacy {era} live encounters {count}, missing {missing:?}");
-    if game == 1 {
-        assert_eq!(count, 200, "{missing:?}");
-    }
+    (count, missing)
 }
 
 pub(super) fn walk_all(world: &World, lab: &lab::Lab) {
