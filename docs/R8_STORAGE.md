@@ -36,7 +36,9 @@ Separate files can belong to different generations after an interrupted write. R
 
 ## Verification
 
-The [storage unit tests](../engine/crates/wf-native/src/storage/tests.rs) cover stale sessions, a clock regression, partial publication and retry, Windows sharing violations, truncated or oversized files, damaged backups and options. Full-volume and permission errors are injected before publication to avoid filling a real drive.
+The [storage unit tests](../engine/crates/wf-native/src/storage/tests.rs) cover stale sessions, a clock regression, partial publication and retry, Windows sharing violations, truncated or oversized files, damaged backups and options. The [Windows gameplay checks](R8_MEDIA.md) also exercise access denied on actual read-only files and a simulated disk-full error after half of a temporary file has reached disk. The test checks the primary and backup for both manual saves and crossing checkpoints.
+
+A normal manual save refuses to overwrite a later play clock. A crossing checkpoint follows the current attempt. Loading an earlier manual save and reaching the next crossing faster can produce a checkpoint with a smaller clock than the previous attempt. Its predecessor moves to `.checkpoint.bak`. Only an explicit restore replaces a manual save with that checkpoint.
 
 The [Windows release check](../tests/r8_storage.py) uses isolated copies of two controller-earned profiles. Supply the deferred Journal run directory containing `profile\saves\legacy-one\slot1.sav` and its backup, followed by an early third-era profile containing both crossing generations.
 

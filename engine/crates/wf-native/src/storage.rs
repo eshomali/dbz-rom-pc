@@ -12,6 +12,8 @@ static SERIAL: AtomicU64 = AtomicU64::new(0);
 const MAX_SIZE: u64 = 4 * 1024 * 1024;
 
 mod health;
+#[cfg(all(test, windows))]
+mod media;
 pub use health::{recovery_choices, report};
 
 #[derive(Default)]
@@ -84,7 +86,11 @@ fn unique(path: &Path, suffix: &str) -> PathBuf {
 
 fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let result = file.write_all(bytes).and_then(|_| file.sync_all());
+    #[cfg(all(test, windows))]
+    let written = media::write(&mut file, path, bytes);
+    #[cfg(not(all(test, windows)))]
+    let written = file.write_all(bytes);
+    let result = written.and_then(|_| file.sync_all());
     drop(file);
     if result.is_err() {
         let _ = fs::remove_file(path);
