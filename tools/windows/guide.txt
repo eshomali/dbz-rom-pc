@@ -1,0 +1,51 @@
+TRILOGY   /   WINDOWS RELEASE CANDIDATE
+
+Extract the entire ZIP to a new writable folder. Keep the bin folder next
+to the launchers. No administrator, Python, Rust or network access is needed.
+
+FIRST START
+
+1. Open Trilogy Setup.exe. Select your own standalone US .gba files for
+   The Legacy of Goku, The Legacy of Goku II and Buu's Fury. Choose them
+   together or one at a time. The files can have any names.
+2. Select Install Trilogy. Setup checks revisions and opens both games
+   with temporary profiles. Keep the original files safe for future repairs.
+3. Open Play Trilogy.exe. Choose Trilogy, then New adventure for Kame
+   Island or Continue for a saved slot. For the standalone game use
+   Play Buu's Fury.exe. Classic also accepts Buu's Fury alone at first use.
+
+PLAY
+
+Arrows move. Double-tap to dash. X talks, confirms or punches. Z uses a
+skill. A cycles skills. S guards. Backspace opens Flight in the earlier
+chapters. Enter opens the game menu. Esc pauses. Shift+Esc returns to the
+launcher. F1 changes view. F11 switches fullscreen. Press F5 in play
+to rebind a key. Select the action with the arrows, press Enter, then
+the new key. Press Esc to close the controls screen.
+
+To resume after switching windows, release the controls, return to the
+game and press Esc. After reconnecting a controller, let the stick and
+buttons return to neutral before moving.
+
+Save at a blue pad with X. Classic and Trilogy have separate slots.
+In Trilogy the same slot follows the guided Legacy adaptations through
+Buu's Fury. Older quests can be revisited from West City after the ending.
+
+UPGRADE OR REPAIR
+
+Close both games and the converters. For an upgrade, keep the old folder
+intact. Copy userdata into the new folder before you run setup. Use Check
+files. If you need to reimport, Install Trilogy archives previous content
+under userdata/pack-backups and carries over mod and override folders.
+Put edits in the override folders. Generated packs are replaced on import.
+
+Restore previous switches to the most recent archived Trilogy installation,
+including its mods and overrides. It needs all five packs, a compatible
+player and compatible saves. For an older Classic-only backup, return to
+the original folder. After an interruption, reopen Trilogy Setup.
+
+For an invalid save, copy userdata/saves somewhere safe before using the
+game's recovery prompt. Restore the matching pack versions and your own
+overrides first. Check files verifies the primary slots. The player offers
+available backups. See setup.log for setup errors. Keep this folder private
+after import. Do not share your inputs, packs, saves or logs.

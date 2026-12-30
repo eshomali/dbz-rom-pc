@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 // Launch the native console build in graphical mode with project-local data.
 use std::{env, fs, io, path::PathBuf, process::{Command, Stdio}};
-use std::os::windows::process::CommandExt;
+use std::os::windows::{fs::OpenOptionsExt, process::CommandExt};
 
 const TRILOGY: bool = cfg!(trilogy);
 const ONE: bool = cfg!(legacy_one) || TRILOGY;
@@ -41,9 +41,35 @@ fn run() -> io::Result<()> {
     let isolated = profile.is_some();
     let data = profile.unwrap_or_else(|| root.join("userdata"));
     let engine = root.join("bin/buus-fury.exe");
+    let packaged = root.join("Trilogy Setup.exe").is_file();
     if !engine.is_file() {
+        if packaged {
+            return Err(io::Error::other("Missing bin/buus-fury.exe. Extract the full Windows package."));
+        }
         return Err(io::Error::other("Missing bin/buus-fury.exe. Run Build-Windows.ps1 first."));
     }
+    // Keep the portable installation stable for the entire child process.
+    // Setup requests exclusive access to this file before changing content.
+    let _session = if packaged {
+        let user = root.join("userdata");
+        fs::create_dir_all(&user)?;
+        let lock = fs::OpenOptions::new().read(true).append(true).create(true)
+            .share_mode(3).open(user.join(".trilogy.lock"))
+            .map_err(|e| io::Error::other(format!("Close Trilogy Setup and check folder permissions. {e}")))?;
+        if user.join(".trilogy-previous").try_exists()? {
+            return Err(io::Error::other("Open Trilogy Setup to finish the interrupted upgrade."));
+        }
+        if TRILOGY {
+            for layer in ["base", "legacy-one", "legacy-two", "legacy-travel", "legacy-art"] {
+                if !user.join("content").join(layer).join("pack.json").is_file() {
+                    return Err(io::Error::other(format!("Missing {layer}. Open Trilogy Setup and select the three US game files.")));
+                }
+            }
+        }
+        Some(lock)
+    } else {
+        None
+    };
     if TRILOGY && !root.join("userdata/content/legacy-two/pack.json").is_file() {
         return Err(io::Error::other("Install the Legacy II pack with wf-legacy --campaign-two first. See README.md."));
     }
