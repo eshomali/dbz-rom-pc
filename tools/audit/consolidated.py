@@ -9,7 +9,7 @@ import re
 import tempfile
 
 from tools.inventory.rom import Invalid, read_image, require
-from . import readiness, route, r5_sources, r6_items, r7_first, r7_second
+from . import readiness, readiness_rewards, route, r5_sources, r6_items, r7_first, r7_second
 
 ROOT = Path(__file__).resolve().parents[2]
 COUNTS = dict(R2=3756, R3=6255, R4=789, R5=2845, R6=645, R7=70, R8=43)
@@ -205,7 +205,11 @@ def evidence(active, measured, results, story, art, current, sources, exhibits, 
         if not row["enemy"]:
             add(("legacy1", "npc", row["id"]), "source", "first.actors", "R3_I")
     for row in story["journal"]["topics"]:
-        add(("legacy2", "journal", f"{row['index']:02}"), "source", row["id"], "R7_SECOND")
+        require(row["verified"] and sorted(row["observed"]) == ["direct", "full"] and row["objectives"]
+                and all(("legacy2", "objective", key) in rows for key in row["objectives"]),
+                f"Unconfirmed journal adaptation {row['id']}")
+        add(("legacy2", "journal", f"{row['index']:02}"), "story adaptation",
+            " / ".join(row["objectives"]), "R3_II")
     events = story["events"]
     for area in events["areas"]:
         room = f"{area['index']:03}"
@@ -273,14 +277,16 @@ def evidence(active, measured, results, story, art, current, sources, exhibits, 
 
     for r in sources["first"]["field"]:
         add(("legacy1", "pickup", f"a{r['room']:02}.pickup{r['index']:03}"),
-            "source", f"item {r['item']}", "R7_FIRST")
+            "pickup probe", f"item {r['item']}", "R7_FIRST")
     for i, family in r7_first.FAMILY.items():
         add(("legacy1", "item", f"item{i:03}"), "source", family, "R7_FIRST")
     second = sources["second"]["inventory"]
     for r in second["definitions"]:
         add(("legacy2", "item", f"{r['item']:02}"), "source", r["role"], "R7_SECOND")
     for r in second["pickups"]:
-        add(("legacy2", "pickup", f"{r['area']:03}.{r['slot']:03}"), "source", r["role"], "R7_SECOND")
+        scope = sources["claimed"].get((r["area"], r["slot"]), "source")
+        detail = r["role"] if scope == "source" else f"{r['role']} optional.{r['flag']}"
+        add(("legacy2", "pickup", f"{r['area']:03}.{r['slot']:03}"), scope, detail, "R7_SECOND")
     for r in sources["items"]["items"]:
         kind = ("item", "equipment")[r["category"]]
         add(("buu", kind, str(r["item"])), "source", r["availability"])
@@ -320,20 +326,23 @@ def collect(paths, content):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", type=Path, nargs=3)
-    for option in ("fields", "story", "art", "museum", "pads", "sites", "campaign"):
+    for option in ("fields", "story", "art", "museum", "pads", "sites", "campaign",
+                   "forage", "contacts", "collection"):
         parser.add_argument("--" + option, required=True, type=Path)
     args = parser.parse_args()
     checks = ROOT / "checks"
     content = ROOT / "userdata/content"
     try:
         files = dict(fields=args.fields, story=args.story, art=args.art, museum=args.museum, pads=args.pads,
-                     sites=args.sites, campaign=args.campaign / "proof.json")
+                     sites=args.sites, campaign=args.campaign / "proof.json", **readiness_rewards.paths(args))
         require(checks.resolve() == checks and all(f.resolve().is_relative_to(checks) for f in files.values()),
                 "Keep reports inside private checks")
         inputs = {k: p.read_bytes() for k, p in files.items()}
         current = readiness.reconcile(args.images, content)
+        sources = collect(args.images, content)
+        sources["claimed"] = readiness_rewards.check(inputs, sources, content)
         result = report(current, *(json.loads(inputs[k]) for k in ("fields", "story", "art", "museum")),
-                        inputs["pads"].decode("utf8").replace("\r\n", "\n"), collect(args.images, content),
+                        inputs["pads"].decode("utf8").replace("\r\n", "\n"), sources,
                         json.loads(inputs["sites"]), campaign(args.campaign, json.loads(inputs["campaign"])))
         result["sha256"] = {k: hashlib.sha256(data).hexdigest() for k, data in inputs.items()}
         dest = Path(tempfile.mkdtemp(dir=checks, prefix="consolidated-"))

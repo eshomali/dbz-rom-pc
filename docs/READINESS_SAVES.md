@@ -6,6 +6,9 @@ The Windows release in this review has SHA-256 `d6cf9f94e1632bf0b11c6b57e24c338e
 
 | Route | What passed |
 | --- | --- |
+| [Legacy I pickups](R7_FIRST.md) | From a cleared West City save, independent walks collected all 234 actors, including 24 under cover and 31 adjusted for collision. The fresh route checked seven supply grants. The deferred laboratory hand-in, Classic and an older pack without the pickup table passed separately. |
+| [Legacy II stat items](R7_SECOND.md) | Both the forward Snow Pass order and reverse postgame order paid 30 claims, with four cancellations on each branch. The guard drop, replacement enemy, on-foot collection of all 30 prizes and school book, then cold Continue gave no duplicate payout. |
+| [Inventory and icons](R6_ITEMS.md) | Both Classic and Trilogy repeated the 46 inventory cases. The private overlay checked 245 icon definitions, including the three non-square corrections. |
 | [Party, credits and collection](R7_NATIVE.md) | Starting from the earned pre-party save, the credits, pyramid return and 40 donations took 274,035 release frames. Each cold restart used the previous release save. All three saves matched their archived observer references byte for byte. The final West City save held all 42 display and completion flags, zero exhibit items and skill 12 on both partners. |
 | [Journal and guest](R7.md) | From a cleared West City slot, 60,152 release frames completed the deferred errands and 52 Journal claims. A cold Continue retained all 166 completed quests, the receipts, rewards and party switch. The observer checked 47 contact placements, the fish exchange and guest travel at all 56 destinations. |
 | [Ordinary Legacy II maps](R7_SECOND.md) | Two release walks took 114,941 and 108,257 frames. The second used four alternate locations. Each earned 43 receipts and 500 Z after the errands. Attempting all 43 again from the Journal after a cold restart left progress and cash unchanged. The four saved results matched their archived observer references. |
@@ -17,7 +20,7 @@ The Windows release in this review has SHA-256 `d6cf9f94e1632bf0b11c6b57e24c338e
 
 ## How the counts fit together
 
-Fresh import audits matched the counts below. The current Legacy II inventory, rewards and placements also matched the final archived report. Thirteen focused collection, forage and placement checks passed against the installed maps and current report. The full pickup-by-pickup gameplay evidence is in the earlier chapter reports.
+Fresh import audits matched the counts below. The current Legacy II inventory, rewards and placements also matched the final archived report. Thirteen focused collection, forage and placement checks passed against the installed maps and current report. The [register](READINESS_REGISTER.md) connects individual pickups to the new walks and receipt checks.
 
 - [Legacy I](R7_FIRST.md) has 29 referenced items and 234 pickup actors at 232 positions, including 24 covered actors. Supplies can replenish. Windows adjusts 31 approaches for collision and allows the covered herb in room 14. Of the seven side chains, three town errands must finish before the crater. The other four can wait until the postgame.
 - [Legacy II](R7_SECOND.md) has 50 definitions and 81 pickup records. There are 59 distinct fixed awards, four alternate placements sharing awards and 18 hidden records. The 25 capsule awards include 22 pickups and three NPC awards. The original 52 Journal receipts comprise 17 conversations, 22 pickups, four trophies, three sparring matches, five guest bouts and the finale. Another 32 Memories and 30 stat stops bring the menu total to 114. These overlap the field records. The 166 campaign objectives have their own completion checks.
@@ -45,6 +48,8 @@ Use the earned inputs described in the linked route guides. Keep inputs, profile
 python -B -u tests/r7_native_credits.py $museumRecordings --exe $observer --release
 python -B -u tests/r7_journal.py --epilogue $westCity --exe $observer
 python -B -u tests/r7_contacts.py $journalRun $legacyThreeLog $secondReport --exe $observer --release
+python -B -u -m tests.r7_forage $observer $westCity --fresh
+python -B -u tests/r7_collect.py $snowSlot $returnSlot --prior-guard $oldProof --exe $observer --release
 python -B -u tests/r8_visits.py $westCity $earth
 python -B -u tests/r8_pads.py --early $early --late $westCity --revisit $island --departure $departure --exe $observer --release
 python -B -u tests/r8_arrivals.py $campaign $city $islandReturn --observer $observer --jobs 1

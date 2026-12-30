@@ -3,10 +3,51 @@ from copy import deepcopy
 import unittest
 
 from tools.audit import consolidated as audit
+from tools.audit import readiness_rewards
 from tools.inventory.rom import Invalid
 
 
 class ConsolidatedTests(unittest.TestCase):
+    def test_pickup_receipts_require_both_walks_shared_alias_and_cold_progress(self):
+        aliases = [(225, 273), (227, 179), (234, 308), (235, 271)]
+        rows = [dict(flag=i, area=i, slot=1, role="capsule") for i in range(217, 243)]
+        rows.extend(dict(flag=i, area=a, slot=0, role="alias") for i, a in aliases)
+        stats = {4, *range(244, 272)} - {263, 265}
+        rows.extend(dict(flag=i, area=i, slot=2, role="stat") for i in stats)
+        journal = [dict(receipt=i, source=dict(role="capsule", area=i)) for i in range(217, 243)]
+        journal += [dict(receipt=i, source=dict(role="npc" if i < 27 else "ring")) for i in range(10, 36)]
+        data = dict(inventory=dict(pickups=rows), journal=journal)
+
+        def slot(ids, frame):
+            return dict(progress=dict(quests=dict.fromkeys(range(166), "complete"),
+                                      rewards=[f"optional.{i}" for i in sorted(ids)], events=["ii.field.322"]),
+                        story=dict(chars=[], play_frames=frame))
+
+        physical = {*range(217, 243), *range(10, 27)}
+        paid = physical | set(range(27, 36))
+        after = paid | {4, *range(244, 272), 1190}
+        args = [data, slot(physical, 1), slot(physical, 2), slot(paid, 3),
+                slot(paid, 4), slot(after, 5), slot(after, 6)]
+        validate = readiness_rewards.second
+        self.assertEqual(validate(*args)[273, 0], "shared receipt")
+        for i in range(1, 7):
+            bad = deepcopy(args)
+            bad[i]["progress"]["rewards"][-1] = "optional.999"
+            with self.subTest(slot=i), self.assertRaises(Invalid):
+                validate(*bad)
+        bad = deepcopy(args)
+        bad[-1]["story"]["chars"].append({})
+        with self.assertRaises(Invalid):
+            validate(*bad)
+        bad = deepcopy(args)
+        a, b = bad[0]["inventory"]["pickups"][:2]
+        a["flag"], b["flag"] = b["flag"], a["flag"]
+        with self.assertRaises(Invalid):
+            validate(*bad)
+        rows[26]["area"] = 179
+        with self.assertRaises(Invalid):
+            validate(*args)
+
     def test_namespaced_rows(self):
         rows = [dict(game=game, category=kind, id="0") for game, kind in
                 (("buu", "item"), ("buu", "equipment"), ("legacy2", "item"))]
