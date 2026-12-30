@@ -10,6 +10,7 @@ import tempfile
 import time
 
 from campaign import CONTINUE, ROOT, TITLE, check
+from phase8h import observe_progress
 from r4_replay import digest, private
 from r8_saves import launch
 from r9_import import environment
@@ -66,17 +67,12 @@ def run(out, game, source, total):
     with (out / "player.log").open("xb") as log, subprocess.Popen(
             cmd, cwd=game, env=environment(), stdout=log, stderr=subprocess.STDOUT) as proc:
         try:
-            while proc.poll() is None:
-                now = time.monotonic()
-                length = path.stat().st_size if path.exists() else 0
-                if length > written:
-                    if written:
-                        longest = max(longest, now - last)
-                    else:
-                        print("First sample after", round(now - started, 3), "seconds", flush=True)
-                    written, last = length, now
-                check(now - last < (10 if written else 120), "Classic player stalled")
-                time.sleep(.1)
+            for now, length in observe_progress(proc, path, started, "Classic player"):
+                if written:
+                    longest = max(longest, now - last)
+                else:
+                    print("First sample after", round(now - started, 3), "seconds", flush=True)
+                written, last = length, now
         except BaseException:
             if proc.poll() is None:
                 proc.terminate()

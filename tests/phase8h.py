@@ -48,6 +48,23 @@ def environment():
     return {k: v for k, v in os.environ.items() if not k.startswith("WF_")}
 
 
+def observe_progress(proc, path, start, label):
+    """Check the elapsed interval before new bytes can reset the deadline."""
+    last, size = start, 0
+    while True:
+        done = proc.poll() is not None
+        length = path.stat().st_size if path.exists() else 0
+        now = time.monotonic()
+        gap = now - last
+        check(gap < (10 if size else 120), f"{label} stalled for {gap:.3f}s at byte {size}")
+        if done:
+            return
+        if length > size:
+            yield now, length
+            last, size = now, length
+        time.sleep(.10)
+
+
 def run(profile, dest, leg, first, *, executable=EXE, measure_load=False):
     script = dest / "buttons.txt"
     script.write_text(leg["buttons"], encoding="ascii")
@@ -65,20 +82,14 @@ def run(profile, dest, leg, first, *, executable=EXE, measure_load=False):
     state = dest / "state.jsonl"
     start = last = time.monotonic()
     intervals = []
-    size = 0
     with log.open("wb") as stream, (dest / "time.csv").open("w", encoding="ascii") as record:
         print("seconds,state_bytes", file=record)
         with subprocess.Popen(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env) as proc:
             try:
-                while proc.poll() is None:
-                    now = time.monotonic()
-                    length = state.stat().st_size if state.exists() else 0
-                    if length > size:
-                        intervals.append(now - last)
-                        print(f"{now-start:.4f},{length}", file=record, flush=True)
-                        size, last = length, now
-                    check(now-last < (10 if size else 120), f"Stalled at {dest.name}, state byte {size}")
-                    time.sleep(.10)
+                for now, length in observe_progress(proc, state, start, dest.name):
+                    intervals.append(now - last)
+                    print(f"{now-start:.4f},{length}", file=record, flush=True)
+                    last = now
             except BaseException:
                 if proc.poll() is None:
                     proc.terminate()

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import phase8h
 from phase8h_complete import (
@@ -15,6 +15,19 @@ from phase8h_verify import EXPECTED, PAGES, journal, museum, outcome, sample_gap
 
 
 class RouteTests(unittest.TestCase):
+    def test_late_progress_or_exit_cannot_mask_a_timeout(self):
+        def sample(times):
+            process, path = Mock(), Mock()
+            process.poll.side_effect = [None, None, 0]
+            path.stat.side_effect = [Mock(st_size=size) for size in (100, 200, 300)]
+            with patch.object(phase8h.time, "monotonic", side_effect=times), patch.object(phase8h.time, "sleep"):
+                return list(phase8h.observe_progress(process, path, 0, "test"))
+
+        self.assertEqual(sample([40, 40.5, 41]), [(40, 100), (40.5, 200)])
+        for times in ([120], [4, 16.635], [4, 5, 15]):
+            with self.subTest(times=times), self.assertRaisesRegex(RuntimeError, "stalled"):
+                sample(times)
+
     def test_timing_separates_startup_file_progress_and_exit(self):
         header = ["seconds,state_bytes"]
         samples = header + ["15,300", "15.25,600", "16,900"]
