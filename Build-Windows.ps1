@@ -83,8 +83,10 @@ try {
     $one = "$root\Play Legacy I.exe"
     $eras = "$root\Play Era Test.exe"
     $game = "$root\bin\buus-fury.exe"
-    if (Get-Process -Name 'buus-fury',"Play Buu's Fury",'Play Trilogy Lab','Play Legacy Trials','Play Era Test','Play Legacy I','Play Trilogy' -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $game,$launcher,$labLauncher,$trials,$eras,$one,$trilogy }) {
-        throw 'Close the game before replacing the binaries.'
+    $installed = @($game,$launcher,$labLauncher,$trials,$eras,$one,$trilogy,"$root\bin\wf-extract.exe","$root\bin\wf-legacy.exe")
+    $processNames = $installed | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) }
+    if (Get-Process -Name $processNames -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $installed }) {
+        throw 'Close the game and let content imports finish before replacing the binaries.'
     }
     Copy-Item -LiteralPath "$root\.cache\target\release\buus-fury.exe" -Destination $game -Force
     Copy-Item -LiteralPath "$root\.cache\target\release\wf-extract.exe" -Destination "$root\bin\wf-extract.exe" -Force

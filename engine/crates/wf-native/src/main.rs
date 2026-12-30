@@ -47,6 +47,8 @@ mod replay_test;
 mod third_test;
 mod online;
 mod replays;
+mod base_import;
+mod campaign_layers;
 mod storage;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -439,10 +441,7 @@ fn rom_problem(rom: &[u8]) -> Option<String> {
 }
 
 fn content_ok(dir: &Path) -> bool {
-    std::fs::read(dir.join("base/pack.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .is_some_and(|p| p["generated_by"] == EXTRACTOR)
+    base_import::current(&dir.join("base"))
 }
 
 enum Progress {
@@ -460,8 +459,15 @@ fn spawn_extract(rom: Vec<u8>, content: PathBuf, data: PathBuf) -> mpsc::Receive
             let _ = tx.send(Progress::Failed(e));
             return;
         }
-        let _ = std::fs::create_dir_all(&data);
-        let _ = std::fs::write(data.join("rom.gba"), &rom);
+        let import = match base_import::Import::begin(&content) {
+            Ok(import) => import,
+            Err(e) => {
+                let _ = tx.send(Progress::Failed(format!("cannot start Classic import: {e}")));
+                return;
+            }
+        };
+        // Keep the original cache or user-provided file if one is present.
+        base_import::cache(&data, &rom);
         let rom = match wf_extract::Rom::new(rom) {
             Ok(r) => r,
             Err(e) => {
@@ -476,21 +482,8 @@ fn spawn_extract(rom: Vec<u8>, content: PathBuf, data: PathBuf) -> mpsc::Receive
             k += 1.0;
         });
         let _ = tx.send(Progress::Step("writing files".into(), n / (n + 1.0)));
-        let tmp = content.join("base.tmp");
-        let _ = std::fs::remove_dir_all(&tmp);
-        for (p, d) in &c.files {
-            let f = tmp.join(p);
-            if let Some(dir) = f.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            if let Err(e) = std::fs::write(&f, d) {
-                let _ = tx.send(Progress::Failed(format!("cannot write {}: {e}", f.display())));
-                return;
-            }
-        }
-        let _ = std::fs::remove_dir_all(content.join("base"));
-        if let Err(e) = std::fs::rename(&tmp, content.join("base")) {
-            let _ = tx.send(Progress::Failed(format!("cannot move content into place: {e}")));
+        if let Err(e) = import.publish(&c.files) {
+            let _ = tx.send(Progress::Failed(format!("cannot install Classic content: {e}")));
             return;
         }
         let _ = tx.send(Progress::Done(t0.elapsed().as_secs_f64()));
@@ -603,6 +596,9 @@ fn dev_poll(dev: &mut Option<wf_app::dev::Dev>, a: &Args, app: &mut App) -> bool
 fn load_packs(a: &Args) -> wf_app::wf_content::Result<Packs> {
     let mods = mod_list(a);
     let mut packs = wf_app::mods::load(&a.content.join("base"), &mods)?;
+    if matches!(a.campaign.as_str(), wf_core::legacy::ID | wf_core::samples::ID | wf_core::era_test::ID) {
+        campaign_layers::validate(&mods, &packs)?;
+    }
     if a.campaign == wf_core::legacy::ID {
         // A directory overlay otherwise performs several failed Windows
         // file opens for every Classic asset. Keep only campaign overlays in
@@ -2035,7 +2031,11 @@ s.textContent=await (await fetch('/state')).text();requestAnimationFrame(f)}f()<
 
 fn main() {
     let mut args = parse_args();
-    if let Err(error) = lab::configure(&mut args) {
+    let recovery = if args.save_report { Ok(()) } else { base_import::recover(&args.content) };
+    if let Err(error) = recovery
+        .map_err(|e| format!("Cannot restore the interrupted Classic import: {e}"))
+        .and_then(|()| lab::configure(&mut args))
+    {
         eprintln!("{error}");
         if !args.headless {
             rfd::MessageDialog::new().set_title("Campaign unavailable")
