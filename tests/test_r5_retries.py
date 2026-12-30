@@ -2,6 +2,7 @@
 import unittest
 
 from r5_retries import FOLLOW, ROUTES, TRAINING, finished, victories
+from r5_retry import ROOT, guide, opponents
 
 
 def party(goku=0, gohan=0):
@@ -21,6 +22,17 @@ def fight():
 
 
 class RetryTests(unittest.TestCase):
+    def test_guided_fight_patterns_match_controllers(self):
+        path = ROOT / "docs/R5_GUIDED.md"
+        documented = guide(path)
+        expected = {(r["goal"], r["stage"]): (ty, r["style"]) for ty, r in opponents().items()}
+        self.assertEqual({key: row[:2] for key, row in documented.items()}, expected)
+
+        # Every assigned pattern also needs its own timing row.
+        text = path.read_text(encoding="utf8")
+        for style in {style for _, style in expected.values()}:
+            self.assertIn(f"\n| {style} |", text)
+
     def test_partition(self):
         grouped = [i for ids in ROUTES for i in ids]
         self.assertEqual((len(ROUTES), len(grouped)), (16, 47))
