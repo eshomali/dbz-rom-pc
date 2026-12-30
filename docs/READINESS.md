@@ -1,6 +1,6 @@
 # R1–R9 readiness review
 
-**8H has not started.** The automated routes below found no new blocker in progression, character selection, required art or saved progress. Keep distribution on hold. One Windows timing trial stalled under concurrent load. The [session results](#windows-session) give the scope of the retest. The separate [three-run plan](PRE_8H_REPAIR_PLAN.md#execution-order-and-the-decision-to-begin-8h) still requires fresh shortest, mixed and completionist playthroughs with ordinary controls. The tests used separate, disposable profiles.
+**Baseline before [Phase 8H](PHASE_8H.md).** The automated routes below found no new blocker in progression, character selection, required art or saved progress. One Windows timing trial stalled under concurrent load. The [session results](#windows-session) give the scope of the retest. These checks used separate, disposable profiles. See the [three-run plan](PRE_8H_REPAIR_PLAN.md#execution-order-and-the-decision-to-begin-8h) for the subsequent campaign criteria.
 
 ## What was checked
 

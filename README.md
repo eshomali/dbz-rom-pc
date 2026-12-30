@@ -36,7 +36,9 @@ A native Windows workspace for the Rust engine behind **Buu’s Fury**. The long
 
 **Phase 8G** — [Open the Journal](docs/PHASE_8G.md) in Legacy II or on a postgame revisit with **Backspace → Up → X**. Track 25 Golden Capsules, seven rescues, three sparring rounds and four trophies. Hercule has a guest circuit and a level-50 finale. The guide explains adapted content and how to save partial progress.
 
-**R1–R9 readiness** — [Read the consolidated Windows review](docs/READINESS.md) for the campaign, field, combat, collection and recovery results, the limits of automated testing and the remaining hands-on checks. The three Phase 8H journeys have not started.
+**R1–R9 readiness** — [Read the consolidated Windows review](docs/READINESS.md) for the campaign, field, combat, collection and recovery results, the limits of automated testing and the remaining hands-on checks.
+
+**Phase 8H** — [Follow the three timed Windows playthroughs](docs/PHASE_8H.md) from a fresh start on Kame Island through credits and the return to West City. These checks use automated gameplay. Phase 9 and distribution remain on hold.
 
 **R1** — [Replay the Other World tournament](docs/R1.md) · [Inspect the original inventory](docs/R1_INVENTORY.md). Two cold campaign runs, a mansion Continue and Classic reached playable Gohan on Earth. See the [repair plan](docs/PRE_8H_REPAIR_PLAN.md) and [door register](docs/PRE_8H_GATES.csv).
 

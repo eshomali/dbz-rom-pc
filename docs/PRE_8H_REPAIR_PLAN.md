@@ -1,6 +1,6 @@
 # Before Phase 8H · Repair and verification plan
 
-**Hold 8H and Phase 9.** See the [consolidated R1–R9 review](READINESS.md) for the current Windows results, the separate evidence for each package and the outstanding checks. The three comprehensive playthroughs have not started. The initial baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md).
+The [consolidated R1–R9 review](READINESS.md) records the Windows baseline and outstanding checks. The owner subsequently authorized [Phase 8H](PHASE_8H.md) with timing monitoring. Phase 9 remains on hold. The initial baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md).
 
 **Goal.** A player can follow the story, explore, earn upgrades, save and return in one campaign. The right people, skills, costumes, opponents, exits and consequences appear at the right time. All eras share the native Buu’s Fury combat and visual language. Keep Classic independently playable.
 
