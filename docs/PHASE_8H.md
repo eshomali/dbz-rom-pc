@@ -14,7 +14,7 @@ The direct route includes the 131 entries tagged as main and the ten [River Town
 
 The full run finishes the remaining 17 objectives after credits. Its save holds 83 objectives in each earlier game, comprising 131 main entries and 35 entries across 13 side paths. Of the 114 Journal entries, 52 are outings, 32 are Memories and 30 are stat pickups.
 
-The final postgame save contains the 271 checked script flags. It also marks 371 of 410 map screens. The Scouter is upgraded, with no individual enemy scans recorded. These runs do not establish a fully revealed map or a completed scan database.
+The original postgame save contains the 271 checked script flags and marks 371 of 410 map screens. The Scouter was upgraded, with no individual enemy scans recorded on that route. The [8H follow-up](PHASE_8H_EXTRAS.md) reports the expanded continuous route, branches for individual scans and purchases, and the revised Windows launch timings. The tables here preserve the original measurements.
 
 ## Timing on the corrected Windows build
 
