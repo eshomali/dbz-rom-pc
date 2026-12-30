@@ -1,4 +1,6 @@
-# R1 · Trilogy inventory and open cases
+# R1 · Original Trilogy inventory and open cases
+
+This is the historical R1 baseline. For the later evidence use the [consolidated register](READINESS_REGISTER.md) and the [current field checks](READINESS_FIELDS.md). An original trace request is a question to reconcile with those results.
 
 The [repair plan](PRE_8H_REPAIR_PLAN.md) calls for comparing the installation with the
 [8A inventory](PHASE_8A.md), [story links](PHASE_8D.md) and [door register](PRE_8H_GATES.csv).
@@ -13,7 +15,7 @@ python -B -m unittest discover -s tests -p "test_*.py"
 
 The second command attaches a Windows log from both routes, the two Journal runs and
 the door probes. The third also attaches [R1 results](R1.md) to the specific walked
-gate in 1-15. The other 25 native gates retain staged evidence only. Past measurements
+gate in 1-15. This command alone leaves 25 native gates with staged evidence. Use the [earned replay](R2_EARNED.md) for those stages. Past measurements
 cannot validate an edited pack.
 Use the installed Trilogy content and Pillow for the art inspection.
 The output folder under `checks/readiness-*` is private. Open `index.html` locally to search
