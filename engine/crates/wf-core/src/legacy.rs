@@ -721,8 +721,10 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
         rows.push(option(4, "Return", &[("West City", Change::Home, room)]));
     } else if base != 0 {
         rows.push(option(4, "Party", &journey::party(s, room)));
+    }
+    let shop = |index| {
         let offers = journey::offers(s, room);
-        let mut shop = option(5, "Shop", &offers);
+        let mut shop = option(index, "Shop", &offers);
         if offers.is_empty() {
             shop.value = if !journey::open(s) {
                 "Closed"
@@ -730,7 +732,10 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
                 journey::unavailable(s)
             };
         }
-        rows.push(shop);
+        shop
+    };
+    if !post && base != 0 {
+        rows.push(shop(rows.len()));
     }
     if let Some((options, reason)) = gear::offers(s, room) {
         let mut kit = option(rows.len(), "Gear", &options);
@@ -742,8 +747,52 @@ pub fn flight(s: &Story, room: usize, row: usize, choice: usize, extended: bool)
     if extended && base != 0 {
         rows.push(option(rows.len(), "Journal", &[("Collections", Change::Journal, room)]));
     }
+    // On a postgame visit, keep Return and the Journal in their normal
+    // positions. Big Mouth is the one location that still sells II food.
+    if post && extended && s.flag(third::CLEAR) && room == second::room(92) {
+        rows.push(shop(rows.len()));
+    }
     rows
 }
+
+#[cfg(test)]
+mod flight_tests {
+    use super::*;
+
+    #[test]
+    fn cleared_food_shop_keeps_the_return_row_and_charges_for_each_meal() {
+        let mut s = Story::default();
+        s.progress.0 = Some(Default::default());
+        s.chars.resize(11, Default::default());
+        let ledger = s.ledger_mut().unwrap();
+        ledger.events.extend([second::JOURNEY.into(), eras::SECOND.into()]);
+        for id in ["ii.depart.future", "ii.city", "ii.report"] {
+            ledger.quests.insert(id.into(), Quest::Complete);
+        }
+        s.zenie = 3100;
+        let food = second::room(92);
+        let names = |s: &Story, room| flight(s, room, 0, 0, true)
+            .iter().map(|r| r.name).collect::<Vec<_>>();
+        assert!(!names(&s, food).contains(&"Shop"));
+        s.set_flag(third::CLEAR, true);
+        let rows = names(&s, food);
+        assert!(rows.contains(&"Return") && rows.contains(&"Journal"));
+        assert!(!names(&s, second::room(91)).contains(&"Shop"));
+        assert_eq!(rows.last(), Some(&"Shop"));
+        let row = rows.len() - 1;
+        let initial = s.supply(7);
+        for count in 1..=2 {
+            let selected = flight(&s, food, row, 2, true)[row];
+            assert!(matches!(selected.travel, Some((Change::Buy(2), r)) if r == food));
+            journey::buy(&mut s, 2);
+            assert_eq!(s.supply(7), initial + count);
+        }
+        assert_eq!(s.zenie, 0);
+        journey::buy(&mut s, 2);
+        assert_eq!(s.supply(7), initial + 2);
+    }
+}
+
 pub struct Hud {
     pub goal: Option<&'static Step>,
     pub room: usize,

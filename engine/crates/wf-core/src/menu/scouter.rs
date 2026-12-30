@@ -134,6 +134,17 @@ impl ScoutData {
                 .or_else(|| self.db.iter().position(|e| e.def == def)),
         }
     }
+
+    /// Two scripted opponents keep the form used at the end of their scene.
+    /// Only match that exact opponent, after giving a native or modded entry
+    /// for the actual sprite first priority.
+    pub fn field_lookup(&self, def: i32, enemy: Option<i32>, trilogy: bool) -> Option<usize> {
+        self.lookup(def, enemy).or_else(|| match (trilogy, def, enemy) {
+            (true, 126, Some(40)) => self.lookup(130, enemy), // s485
+            (true, 280, Some(137)) => self.lookup(279, enemy), // s473
+            _ => None,
+        })
+    }
 }
 
 /// one scouted object and its blip
@@ -178,6 +189,17 @@ pub fn data(w: &World) -> Option<Arc<ScoutData>> {
     super::mapscreen::md(w).and_then(|m| m.scout.clone())
 }
 
+// Both Janemba hands have transparent idle art. Use their extended strike
+// poses on the grid and both detail screens, with matching cursor boxes.
+fn preview(entry: &DbEntry, dir: u8, trilogy: bool, tick: i32) -> ActAnim {
+    let (raw, frame) = match (trilogy, entry.def, entry.stats) {
+        (true, 150, 54) => (if dir == 2 { 20 } else { 19 }, 2),
+        (true, 151, 57) => (19, 12), // HandAmbush at its full extension
+        _ => return ActAnim { tick, ..ActAnim::of(0) },
+    };
+    ActAnim { raw, frame, mode: crate::scene::AnimMode::Pose, ..Default::default() }
+}
+
 impl Scout {
     /// construction (the records) + enter (the blips, the cursor)
     pub fn new(w: &mut World) -> Scout {
@@ -187,6 +209,7 @@ impl Scout {
             ..Default::default()
         };
         let Some(d) = data(w) else { return s };
+        let trilogy = crate::legacy::third::active(w);
         let cam = w.cameras[0].rect;
         let mut found = Vec::new();
         for e in w.ents.iter().rev() {
@@ -196,23 +219,28 @@ impl Scout {
             let (a, ety, hp) = match &e.body {
                 Body::Player(p) => (&p.a, None, -1),
                 Body::Npc(n) => (&n.a, None, -1),
+                // Do not reveal the waiting or submerged ambush on the grid.
+                Body::Enemy(en) if trilogy && en.ty == 57 && en.a.sprite == Some(142)
+                    && matches!(en.ea.pos.raw, 1 | 2) => continue,
                 Body::Enemy(en) => (&en.a, Some(en.ty), (en.hp1024 >> 10) as i32),
+                // hand_strike uses type 0x36 but has no mutable HP field.
+                // -1 asks Info::values for that type's base stats.
+                Body::Hand(h) if trilogy => (&h.a, Some(0x36), -1),
                 _ => continue,
             };
             let Some(si) = a.sprite else { continue };
-            let Some(db) = d.lookup(si + 9, ety) else {
+            let Some(db) = d.field_lookup(si + 9, ety, trilogy) else {
                 continue;
             };
             found.push((db, hp, a.facing, (a.x >> 8) - cam.x0, (a.y >> 8) - cam.y0));
         }
         for (db, hp, dir, x, y) in found {
             let sprite = d.db[db].def - 9;
-            let mut anim = ActAnim::of(0);
-            anim.tick = w.rng.rand(255);
+            let anim = preview(&d.db[db], dir, trilogy, w.rng.rand(255));
             let fb = w
                 .data
                 .sprite(sprite)
-                .and_then(|sp| sp.frame_box(anim.raw, dir, 0))
+                .and_then(|sp| sp.frame_box(anim.raw, dir, anim.frame))
                 .unwrap_or([0; 4]);
             let rect = [x + fb[0], y + fb[1], x + fb[0] + fb[2], y + fb[1] + fb[3]];
             s.recs.push(Rec {
@@ -261,9 +289,40 @@ impl Scout {
         }
     }
 
+    // Holding the cursor at an edge in Trilogy moves the scanner over live
+    // actors in the same room. Move the drawing and its hit area together.
+    // No world camera, scripts, actors or encounter state are advanced.
+    fn pan(&mut self, held: u16) {
+        use crate::input::{DOWN, LEFT, RIGHT, UP};
+        let shift = |lo, hi, cursor, back, forward, axis: usize| {
+            let centers = self.recs.iter().filter(|r| r.rect[axis] < r.rect[axis + 2])
+                .map(|r| (r.rect[axis] + r.rect[axis + 2]) / 2);
+            if cursor == lo && held & back != 0 && held & forward == 0 {
+                (lo - centers.min().unwrap_or(lo)).clamp(0, 2)
+            } else if cursor == hi && held & forward != 0 && held & back == 0 {
+                (hi - centers.max().unwrap_or(hi)).clamp(-2, 0)
+            } else {
+                0
+            }
+        };
+        let dx = shift(16, 224, self.cx >> 8, LEFT, RIGHT, 0);
+        let dy = shift(16, 144, self.cy >> 8, UP, DOWN, 1);
+        if (dx, dy) != (0, 0) {
+            for r in &mut self.recs {
+                r.x += dx;
+                r.y += dy;
+                let [l, t, right, b] = r.rect;
+                r.rect = [l + dx, t + dy, right + dx, b + dy];
+            }
+        }
+    }
+
     /// the update before the VBlank: the selection (+0x3C), then the objects
     pub fn update(&mut self, w: &World) {
         use crate::input::{A, DOWN, LEFT, RIGHT, UP};
+        if w.menu.held & A == 0 && crate::legacy::third::active(w) {
+            self.pan(w.menu.held);
+        }
         self.oam = Some((
             ((self.cx >> 8) - 16, (self.cy >> 8) - 16),
             self.recs
@@ -502,9 +561,8 @@ impl Info {
     /// the idle's cels, the picture stays the idle's
     fn set_sprite(&mut self, w: &mut World, e: &DbEntry, walk: bool) {
         self.sprite = e.def - 9;
-        let mut anim = ActAnim::of(0);
-        anim.tick = w.rng.rand(255);
-        if walk
+        let mut anim = preview(e, self.dir, crate::legacy::third::active(w), w.rng.rand(255));
+        if walk && anim.raw == 1
             && w.data
                 .sprite(self.sprite)
                 .is_some_and(|sp| sp.anim_raw(2).is_some())
@@ -1063,5 +1121,66 @@ impl Database {
             s.sprite_objs(w, &mut objs);
         }
         (vec![bg3, bg2], objs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edge_scroll_stops_at_live_targets_and_keeps_selection_aligned() {
+        use crate::input::{LEFT, UP};
+        let mut s = Scout { cx: 16 << 8, cy: 16 << 8, ..Default::default() };
+        s.recs.push(Rec {
+            db: 1, hp: -1, dir: 0, x: -30, y: 8, rect: [-34, 0, -26, 8],
+            sprite: 1, anim: ActAnim::idle(), prio: 0x38, fx: None,
+        });
+        s.pan(0);
+        s.select();
+        assert_eq!(s.sel, None);
+        for _ in 0..80 {
+            s.pan(LEFT | UP);
+        }
+        assert_eq!((s.recs[0].x, s.recs[0].y), (16, 20));
+        assert_eq!(s.recs[0].rect, [12, 12, 20, 20]);
+        s.select();
+        assert_eq!(s.sel, Some(0));
+    }
+
+    #[test]
+    fn story_forms_keep_type_and_prefer_exact_matches() {
+        let mut data = ScoutData::default();
+        for (def, stats) in [(130, 40), (279, 137), (146, 51)] {
+            data.db.push(DbEntry { def, stats, ..Default::default() });
+        }
+        assert_eq!(data.field_lookup(126, Some(40), true), Some(0));
+        assert_eq!(data.field_lookup(280, Some(137), true), Some(1));
+        assert_eq!(data.field_lookup(149, Some(51), false), Some(2));
+        assert_eq!(data.field_lookup(126, Some(40), false), None);
+        assert_eq!(data.field_lookup(126, Some(137), true), None);
+        assert_eq!(data.field_lookup(280, None, true), None);
+        data.db.push(DbEntry { def: 126, stats: 40, ..Default::default() });
+        assert_eq!(data.field_lookup(126, Some(40), true), Some(3));
+    }
+
+    #[test]
+    fn hand_preview_is_visible_only_for_the_matching_trilogy_actor() {
+        let mut hand = DbEntry { def: 150, stats: 54, ..Default::default() };
+        let classic = preview(&hand, 2, false, 42);
+        assert_eq!((classic.raw, classic.frame, classic.tick), (1, 0, 42));
+        for (dir, raw) in [(2, 20), (3, 19)] {
+            let pose = preview(&hand, dir, true, 42);
+            assert_eq!((pose.raw, pose.frame), (raw, 2));
+            assert_eq!(pose.mode, crate::scene::AnimMode::Pose);
+        }
+        hand.stats = -1;
+        assert_eq!(preview(&hand, 2, true, 42), classic);
+        let ambush = DbEntry { def: 151, stats: 57, ..Default::default() };
+        assert_eq!(preview(&ambush, 2, false, 42), classic);
+        for dir in 0..4 {
+            let pose = preview(&ambush, dir, true, 42);
+            assert_eq!((pose.raw, pose.frame, pose.mode), (19, 12, crate::scene::AnimMode::Pose));
+        }
     }
 }
