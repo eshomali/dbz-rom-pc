@@ -1,12 +1,12 @@
 # Before Phase 8H · Repair and verification plan
 
-**Hold 8H and Phase 9.** Baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md). The three comprehensive playthroughs have not started. [R1](R1.md) verified the tournament route and produced the [inventory and trace list](R1_INVENTORY.md). [R2 field repairs](R2.md) have Windows checks for all three eras. [R3 story repairs](R3.md) have passed the guided Windows routes, controller replays and targeted comparisons with the original games. Keep a working Windows build available throughout.
+**Hold 8H and Phase 9.** See the [consolidated R1–R9 review](READINESS.md) for the current Windows results, the separate evidence for each package and the outstanding checks. The three comprehensive playthroughs have not started. The initial baseline [648dcf6](https://github.com/eshomali/dbz-rom-pc/commit/648dcf6e90aaef394ea054d707d52646ef68e6d2) includes [8G](PHASE_8G.md).
 
 **Goal.** A player can follow the story, explore, earn upgrades, save and return in one campaign. The right people, skills, costumes, opponents, exits and consequences appear at the right time. All eras share the native Buu’s Fury combat and visual language. Keep Classic independently playable.
 
 ## What changed since the warnings
 
-This review reconciles earlier player-facing reports with the phase guides, installed content, code and 8G test results. An imported record, a visible sprite, an input-driven interaction and a completed quest each require their own evidence.
+The table records the earlier concerns and the work assigned after 8G. See the [results](READINESS.md) for the current disposition. An imported record, a visible sprite, an input-driven interaction and a completed quest each require their own evidence.
 
 | Earlier concern | Current finding | Remaining work |
 | --- | --- | --- |
@@ -20,7 +20,9 @@ This review reconciles earlier player-facing reports with the phase guides, inst
 
 ## Completion standard
 
-R1 is **verified** for the specified slice and inventory. R2 has [field and gate evidence](R2.md#scope-of-the-evidence). All 26 native wall stages have [earned controller crossings](R2_EARNED.md). The replays use ordinary save branches and cover the postgame. Both Legacy II routes have [first-visit and gate evidence](R2_II_FIRST.md) for 22 signs, with earned XP and controller returns. See [R3 evidence and limits](R3.md#scope-of-the-results) for the distinction between automatic input, staged comparisons and original game behavior. The individual R4 through R7 sections track their own evidence. [R8 save and recovery checks](R8.md) are **verified** on Windows. R9 remains **open**. Split by region or actor family. Commit and push each verified change to `main`. Record the tested commit, pack versions, save generation, route, flags, level, expected behavior, result and regression test. Keep inputs, derived artwork, captures and saves private. Publish synthetic tests and button scripts. Preserve the first failing input and compare the previous good build before changing a test.
+R1 is **verified** for the specified slice and inventory. R2 has [field and gate evidence](R2.md#scope-of-the-evidence). All 26 native wall stages have [earned controller crossings](R2_EARNED.md). The replays use ordinary save branches and cover the postgame. Both Legacy II routes have [first-visit and gate evidence](R2_II_FIRST.md) for 22 signs, with earned XP and controller returns. See [R3 evidence and limits](R3.md#scope-of-the-results) for the distinction between automatic input, staged comparisons and original game behavior. The individual R4 through R7 sections track their own evidence. [R8 save and recovery checks](R8.md) are **verified** on Windows. The [Windows review](R9.md) separates automated checks from [deferred and hardware-dependent tests](READINESS.md#human-verification).
+
+Split by region or actor family. Commit and push each verified change to `main`. Record the tested commit, pack versions, save generation, route, flags, level, expected behavior, result and regression test. Keep inputs, derived artwork, captures and saves private. Publish synthetic tests and button scripts. Preserve the first failing input and compare the previous good build before changing a test.
 
 Use **blocked**, **implemented**, **verified** or **intentional adaptation** per issue. An intentional change needs a source comparison, a gameplay reason, a test for equivalent consequences and a note in the guide. An unexplained omission stays open. Require human visual review for artwork and controls.
 

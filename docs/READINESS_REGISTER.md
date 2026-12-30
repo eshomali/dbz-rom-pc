@@ -1,6 +1,6 @@
 # Reading the readiness register
 
-Use the [pre-8H plan](PRE_8H_REPAIR_PLAN.md) for the decision about 8H. The [R1 inventory](R1_INVENTORY.md) and its original 13,921 requests describe the state of evidence at the time of the initial audit. Keep those records intact to see the original question and source.
+See the [consolidated Windows review](READINESS.md) for the current results and the [pre-8H plan](PRE_8H_REPAIR_PLAN.md) for the next decision. The [R1 inventory](R1_INVENTORY.md) and its original 13,921 requests describe the state of evidence at the time of the initial audit. Keep those records intact to see the original question and source.
 
 The [join](../tools/audit/consolidated.py) rebuilds the three source inventories and checks that the field report covers the same 14,403 keys, owners, layers, travel and artwork. It rejects custom edits. It matches by game, category and ID. For example, an enemy class and its placements are different records. The 91 story questions and 48 sign and wall results are overlapping views. Do not add either to 14,403.
 
