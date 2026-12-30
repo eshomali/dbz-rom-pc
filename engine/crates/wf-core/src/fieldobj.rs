@@ -77,6 +77,30 @@ impl Pickup {
     pub fn rect(&self) -> [i32; 4] {
         self.bx
     }
+
+    // The flight checks only the icon's collision sub-box. Its centre can land
+    // outside the map, even across a disconnected shelf (HFIL 18-3). Clamping
+    // to the map edge still strands that drop. Use the hero's current footing
+    // for the normal A interaction, leaving partially clipped icons alone when
+    // their centres are still on the map.
+    fn recover_edge_drop(&mut self, trilogy: bool, (w, h): (i32, i32), (px, py): (i32, i32)) {
+        if !trilogy || !self.landed || !matches!(self.kind, PickupKind::Supply(_) | PickupKind::Equipment(_)) {
+            return;
+        }
+        let [x, y, ..] = self.bx;
+        if w < 16 || h < 16 || ((0..w).contains(&(x + 8)) && (0..h).contains(&(y + 8))) {
+            return;
+        }
+        let x = px.clamp(0, w - 16);
+        let y = (py - 8).clamp(0, h - 16);
+        self.bx = [x, y, x + 16, y + 16];
+        self.x = x << 8;
+        self.y = y << 8;
+        self.vx = 0;
+        self.vy = 0;
+        self.vz = 0;
+    }
+
     /// a coin's touch rect (trigger `0x0804A0C0`): (x0 - 19, y0 - 11, x1 + 4, y1 + 4)
     pub fn coin_rect(&self) -> [i32; 4] {
         [
@@ -771,6 +795,14 @@ pub fn pickup_update(w: &mut World, i: usize) {
                 if p.vz < 0x200 {
                     p.z = 0;
                     p.landed = true;
+                    if let (Some(c), Some(pi)) = (&w.col, w.player_idx(0)) {
+                        let hero = &w.pl_ref(pi).a;
+                        p.recover_edge_drop(
+                            w.field.is_some() && !w.opts.link && w.data.curve().is_trilogy(),
+                            (c.map.world_w, c.map.world_h),
+                            (hero.px(), hero.py()),
+                        );
+                    }
                 }
             }
         }
@@ -1106,5 +1138,76 @@ pub fn debris_step(w: &mut World) {
     f.debris.retain(|d| d.t < 33);
     for _ in 0..gone {
         crate::vram::keyed_release(w, crate::vram::KEY_DEBRIS);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dropped(x: i32, y: i32) -> Pickup {
+        Pickup {
+            kind: PickupKind::Equipment(79),
+            x: x << 8,
+            y: y << 8,
+            vx: 48,
+            vy: -64,
+            z: 0,
+            vz: 256,
+            t: 62,
+            mv: 0,
+            landed: true,
+            phase: 0,
+            bx: [x, y, x + 16, y + 16],
+            solid: None,
+            spawn: None,
+            held: None,
+            spin: 0,
+        }
+    }
+
+    #[test]
+    fn edge_drop_lands_on_hero_side_of_hfil_shelf_and_still_needs_a() {
+        let mut p = dropped(27, -10);
+        let size = (224, 160);
+        let (px, py) = (70, 107);
+        p.recover_edge_drop(true, size, (px, py));
+        assert!(p.by_a() && p.landed);
+        assert_eq!(p.kind, PickupKind::Equipment(79));
+        assert_eq!(p.rect(), [70, 99, 86, 115]);
+        assert_eq!((p.x, p.y), (70 << 8, 99 << 8));
+        assert_eq!((p.vx, p.vy, p.vz, p.z), (0, 0, 0, 0));
+        for [x0, y0, x1, y1] in crate::fieldnpc::TALK_BOX {
+            assert!(ov(p.rect(), [px + x0, py + y0, px + x1, py + y1]));
+        }
+        let fixed = p.clone();
+        p.recover_edge_drop(true, size, (160, 24));
+        assert_eq!(p, fixed);
+    }
+
+    #[test]
+    fn edge_drop_preserves_classic_placed_items_coins_flight_and_visible_centres() {
+        let unchanged = |mut p: Pickup, trilogy| {
+            let before = p.clone();
+            p.recover_edge_drop(trilogy, (224, 160), (70, 107));
+            assert_eq!(p, before);
+        };
+        unchanged(dropped(27, -10), false);
+        unchanged(dropped(32, 72), true);
+        unchanged(dropped(-8, -8), true);
+        unchanged(dropped(215, 151), true);
+        unchanged(Pickup { landed: false, ..dropped(27, -10) }, true);
+        unchanged(Pickup { kind: PickupKind::Zenie(0), ..dropped(27, -10) }, true);
+        let placed = PickupKind::MapItem { obj: ObjRef::Header(0), item: 1 };
+        unchanged(Pickup { kind: placed, ..dropped(27, -10) }, true);
+    }
+
+    #[test]
+    fn edge_drop_keeps_supply_box_inside_each_map_edge() {
+        for (x, y) in [(-9, 40), (216, 40), (40, -9), (40, 152)] {
+            let mut p = Pickup { kind: PickupKind::Supply(7), ..dropped(x, y) };
+            p.recover_edge_drop(true, (224, 160), (208, 0));
+            assert_eq!(p.rect(), [208, 0, 224, 16]);
+        }
     }
 }
