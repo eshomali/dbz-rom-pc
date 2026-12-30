@@ -17,34 +17,44 @@ extern "system" {
 
 fn run() -> io::Result<()> {
     let root = env::current_exe()?.parent().unwrap().to_owned();
-    let mut data = root.join("userdata");
+    let mut profile = None;
+    let mut rom = None;
     let mut mute = false;
-    if LAB {
-        // An optional independent profile lets tests run the real launcher.
-        let mut args = env::args_os().skip(1);
-        while let Some(arg) = args.next() {
-            if arg == "--data" {
-                let path = args.next().filter(|s| !s.is_empty())
-                    .ok_or_else(|| io::Error::other("Expected a folder after --data."))?;
-                data = env::current_dir()?.join(path);
-            } else if arg == "--mute" {
-                mute = true;
-            } else {
-                return Err(io::Error::other("Import your game with the Classic launcher first."));
-            }
+    let mut args = env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--data" && profile.is_none() {
+            let path = args.next().filter(|s| !s.is_empty() && !s.to_string_lossy().starts_with("--"))
+                .ok_or_else(|| io::Error::other("Expected a folder after --data."))?;
+            profile = Some(env::current_dir()?.join(path));
+        } else if arg == "--mute" {
+            mute = true;
+        } else if arg.to_string_lossy().starts_with("--") {
+            return Err(io::Error::other("Use --data FOLDER or --mute."));
+        } else if LAB {
+            return Err(io::Error::other("Import your game with the Classic launcher first."));
+        } else if rom.is_none() {
+            rom = Some(env::current_dir()?.join(PathBuf::from(arg)));
+        } else {
+            return Err(io::Error::other("Choose a single Buu's Fury game file."));
         }
+    }
+    let isolated = profile.is_some();
+    let data = profile.unwrap_or_else(|| root.join("userdata"));
+    let engine = root.join("bin/buus-fury.exe");
+    if !engine.is_file() {
+        return Err(io::Error::other("Missing bin/buus-fury.exe. Run Build-Windows.ps1 first."));
     }
     if TRILOGY && !root.join("userdata/content/legacy-two/pack.json").is_file() {
         return Err(io::Error::other("Install the Legacy II pack with wf-legacy --campaign-two first. See README.md."));
     }
     let input = root.join("input");
-    let logs = if LAB { data.join("logs") } else { root.join("logs") };
+    let logs = if LAB || isolated { data.join("logs") } else { root.join("logs") };
     for dir in [&data, &input, &logs] {
         fs::create_dir_all(dir)?;
     }
     let log_path = logs.join(if ONE { "legacy-one.log" } else if ERA_TEST { "era-test.log" } else if TRIAL { "legacy-trials.log" } else if LAB { "trilogy-lab.log" } else { "play.log" });
     let log = fs::File::create(&log_path)?;
-    let mut game = Command::new(root.join("bin/buus-fury.exe"));
+    let mut game = Command::new(engine);
     game.current_dir(&root)
         .env("WF_WINDOW", "1")
         .env_remove("WF_ROM")
@@ -52,13 +62,17 @@ fn run() -> io::Result<()> {
         .stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log)
         .creation_flags(0x08000000); // CREATE_NO_WINDOW suppresses only the console.
 
+    if mute { game.arg("--mute"); }
     if LAB {
         let id = if ONE { "legacy-one" } else if ERA_TEST { "era-test" } else if TRIAL { "legacy-samples" } else { "trilogy-lab" };
         game.args(["--campaign", id, "--content"]).arg(root.join("userdata/content"));
-        if mute { game.arg("--mute"); }
-    } else if let Some(path) = env::args_os().nth(1) {
-        game.arg(env::current_dir()?.join(PathBuf::from(path)));
-    } else if !data.join("rom.gba").is_file() {
+    } else if let Some(path) = rom {
+        game.arg(path);
+    } else if !isolated && !data.join("rom.gba").try_exists()?
+        && !data.join("content/base").try_exists()?
+        && !data.join("content/.base-swap-previous").try_exists()? {
+        // A player can keep an edited pack and remove the cached cartridge.
+        // Let the engine recover an interrupted swap before considering new input.
         let mut files = fs::read_dir(input)?.filter_map(Result::ok).map(|e| e.path())
             .filter(|p| p.is_file() && p.extension().is_some_and(|s| s.eq_ignore_ascii_case("gba")));
         if let (Some(only), None) = (files.next(), files.next()) {
