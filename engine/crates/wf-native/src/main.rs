@@ -37,6 +37,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod controls;
+mod window_input;
+mod window_metrics;
+#[cfg(all(test, windows))]
+mod window_dpi;
 mod integrity;
 mod lab;
 #[cfg(test)]
@@ -644,6 +648,7 @@ fn start_audio(packs: &Packs, gain: f32) -> Result<(cpal::Stream, mpsc::Sender<V
     // (one message per game frame: the driver takes each frame's requests at its own update - `push_frame`)
     let (tx, rx) = mpsc::channel::<Vec<AudioEvent>>();
     let mut eng = AudioEngine::new(bank, rate);
+    let mut audio_tick = window_metrics::audio_clock();
     VOLUME.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
     let base = eng.gain;
     let mut tmp: Vec<f32> = Vec::new();
@@ -651,6 +656,7 @@ fn start_audio(packs: &Packs, gain: f32) -> Result<(cpal::Stream, mpsc::Sender<V
         .build_output_stream(
             &cfg.into(),
             move |out: &mut [f32], _| {
+                audio_tick();
                 while let Ok(g) = rx.try_recv() {
                     eng.push_frame(g);
                 }
@@ -854,10 +860,13 @@ struct LauncherState {
 }
 
 /// gamepad buttons -> launcher key codes (d-pad, South = confirm, East = back, triggers = page)
-fn pad_codes(g: &mut gilrs::Gilrs) -> Vec<&'static str> {
+fn pad_codes(g: &mut gilrs::Gilrs, gate: &mut window_input::Gate) -> Vec<&'static str> {
     use gilrs::EventType;
     let mut v = Vec::new();
     while let Some(ev) = g.next_event() {
+        if matches!(ev.event, EventType::Disconnected | EventType::Connected) {
+            gate.release_pads();
+        }
         if let EventType::ButtonPressed(b, _) = ev.event {
             if let Some(code) = controls::launcher(b) {
                 v.push(code);
@@ -890,6 +899,8 @@ enum Phase {
 }
 
 struct Shell {
+    input: window_input::Gate,
+    metrics: window_metrics::Metrics,
     args: Args,
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
@@ -1222,7 +1233,7 @@ impl Shell {
         let (src_w, src_h, scale, use_ui) = match &mut self.phase {
             Phase::Ready(r) => {
                 if let Some(g) = &mut r.gilrs {
-                    while g.next_event().is_some() {}
+                    let codes = pad_codes(g, &mut self.input);
                     let pads: Vec<(u32, f32, f32)> = g
                         .gamepads()
                         .map(|(_, p)| {
@@ -1231,9 +1242,25 @@ impl Shell {
                             (bits, p.value(Axis::LeftStickX), -p.value(Axis::LeftStickY))
                         })
                         .collect();
+                    let neutral = pads.iter().all(|&(b, x, y)| b == 0 && r.bindings.pad(b, x, y) == 0);
+                    let mut allow = self.input.allow_pads(neutral);
+                    if r.ctl.sys.open {
+                        if allow {
+                            for code in codes {
+                                r.ctl.key(&mut r.app, code, Mods::default(), true, false, false);
+                                if !r.ctl.sys.open {
+                                    // Resume is a menu action, never a field attack.
+                                    self.input.release_pads();
+                                    break;
+                                }
+                            }
+                        }
+                        allow = false;
+                    }
                     for (i, inp) in r.app.inputs.iter_mut().enumerate() {
                         let pad = pads.get(i).map(|&(b, x, y)| r.bindings.pad(b, x, y)).unwrap_or(0);
-                        *inp = pad | if i == 0 { r.keys.buttons(&r.bindings) } else { 0 };
+                        let keys = if i == 0 { r.keys.buttons(&r.bindings) } else { 0 };
+                        *inp = if allow { keys | pad } else { keys };
                     }
                 } else if let Some(inp) = r.app.inputs.first_mut() {
                     *inp = r.keys.buttons(&r.bindings);
@@ -1348,7 +1375,13 @@ impl Shell {
                 (vw, vh, f.scale as usize, false)
             }
             Phase::Launcher(ls) => {
-                let codes = ls.gilrs.as_mut().map(pad_codes).unwrap_or_default();
+                let mut codes = Vec::new();
+                if let Some(g) = &mut ls.gilrs {
+                    codes = pad_codes(g, &mut self.input);
+                    if !self.input.allow_pads(g.gamepads().all(|(_, p)| controls::pressed(|b| p.is_pressed(b)) == 0)) {
+                        codes.clear();
+                    }
+                }
                 let (w, h) = (240usize, 160usize);
                 self.ui.clear();
                 self.ui.resize(w * h, 0xFF00_0000);
@@ -1398,7 +1431,11 @@ impl Shell {
             if src.len() >= src_w * src_h {
                 blit_scaled(src, src_w, src_h, scale, &mut buf, ww as usize, wh as usize);
             }
-            let _ = buf.present();
+            if buf.present().is_ok() && self.metrics.enabled() {
+                if let Phase::Ready(r) = &self.phase {
+                    self.metrics.present(r, self.input.blurred, win.fullscreen().is_some(), win.scale_factor());
+                }
+            }
         }
     }
 }
@@ -1484,6 +1521,7 @@ impl ApplicationHandler for Shell {
             } else {
                 "Buu's Fury"
             })
+            .with_min_inner_size(winit::dpi::PhysicalSize::new(240, 160))
             .with_inner_size(winit::dpi::LogicalSize::new(960.0, 640.0));
         let win = Rc::new(el.create_window(attrs).expect("window"));
         if load_settings(&self.args.data).fullscreen {
@@ -1510,18 +1548,18 @@ impl ApplicationHandler for Shell {
                 }
                 el.exit()
             }
-            WindowEvent::ModifiersChanged(m) => {
+            WindowEvent::ModifiersChanged(m) if !self.input.blurred => {
                 if let Phase::Ready(r) = &mut self.phase {
                     let s = m.state();
                     r.mods = Mods { shift: s.shift_key(), ctrl: s.control_key() || s.super_key(), alt: s.alt_key() };
                 }
             }
             WindowEvent::RedrawRequested => self.redraw(),
-            WindowEvent::CursorMoved { position, .. } => {
+            WindowEvent::CursorMoved { position, .. } if !self.input.blurred => {
                 self.mouse_at = (position.x, position.y);
                 self.mouse(false);
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: winit::event::MouseButton::Left, .. } => self.mouse(true),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: winit::event::MouseButton::Left, .. } if !self.input.blurred => self.mouse(true),
             WindowEvent::DroppedFile(p) => {
                 // a dropped replay file: import it and play it
                 if let Phase::Ready(r) = &mut self.phase {
@@ -1540,14 +1578,32 @@ impl ApplicationHandler for Shell {
                     }
                 }
             }
-            WindowEvent::Focused(false) => {
-                if let Phase::Ready(r) = &mut self.phase {
-                    r.keys.clear();
+            WindowEvent::Focused(focused) => {
+                self.input.focus(focused);
+                self.last = Instant::now();
+                if !focused {
+                    if let Phase::Ready(r) = &mut self.phase {
+                        r.keys.clear();
+                        r.app.inputs.fill(0);
+                        r.mods = Mods::default();
+                        r.ctl.ff = false;
+                        r.ctl.rewinding = false;
+                        if !r.app.paused && !r.ctl.sys.open && !r.menu.open && !r.replay_menu.open
+                            && !r.online.menu.open && !r.online.in_match && self.args.link.is_none()
+                            && wf_net::netsim::current_status().is_none()
+                        {
+                            r.ctl.open_sys(&mut r.app);
+                        }
+                    }
                 }
             }
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
                 let PhysicalKey::Code(code) = event.physical_key else { return };
                 let down = event.state == ElementState::Pressed;
+                if !self.input.key(code, down, is_synthetic, event.repeat) { return; }
+                if down && !event.repeat {
+                    self.metrics.key();
+                }
                 if matches!(self.phase, Phase::NeedRom(_)) && down && code == KeyCode::KeyO {
                     if let Some(p) = rfd::FileDialog::new().add_filter("GBA ROM", &["gba", "agb", "bin"]).pick_file() {
                         match std::fs::read(&p) {
@@ -1566,9 +1622,13 @@ impl ApplicationHandler for Shell {
                     }
                     return;
                 }
-                if down && code == KeyCode::F11 {
+                if down && !event.repeat && code == KeyCode::F11 {
                     if let Some(w) = &self.window {
-                        w.set_fullscreen(if w.fullscreen().is_some() { None } else { Some(Fullscreen::Borderless(None)) });
+                        let on = w.fullscreen().is_none();
+                        w.set_fullscreen(if on { Some(Fullscreen::Borderless(None)) } else { None });
+                        if let Phase::Ready(r) = &mut self.phase {
+                            r.ctl.sys_fullscreen = Some(on);
+                        }
                     }
                     return;
                 }
@@ -2112,7 +2172,12 @@ fn main() {
         }
         return;
     }
-    let mut shell = Shell { phase: Phase::NeedRom(None), window: None, surface: None, last: Instant::now(), ui: Vec::new(), args, quit: false, mouse_at: (0.0, 0.0) };
+    let mut shell = Shell {
+        input: window_input::Gate::default(),
+        metrics: window_metrics::Metrics::new(),
+        phase: Phase::NeedRom(None), window: None, surface: None,
+        last: Instant::now(), ui: Vec::new(), args, quit: false, mouse_at: (0.0, 0.0),
+    };
     let stored_rom = shell.args.data.join("rom.gba");
     if let Some(p) = shell.args.rom.clone() {
         match std::fs::read(&p) {

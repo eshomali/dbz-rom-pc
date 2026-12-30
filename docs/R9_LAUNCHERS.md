@@ -1,6 +1,6 @@
 # R9 Windows launcher checks
 
-The Windows release with engine SHA-256 prefix `936f5dade2138d35` passed all six launcher routes, seven error dialogs, both first-use prompts and both Classic recovery checks. The six private field captures showed Snake Way in Classic, the forest save point in the lab, and Kame Island in the other four modes. All six pause headings matched and disappeared on resume. The same engine passed the separate Options credits and postgame replay below.
+The Windows release with engine SHA-256 prefix `936f5dade2138d35` passed all six launcher routes, seven error dialogs, both first-use prompts, Classic pack recovery and explicit profile startup. The six private field captures showed Snake Way in Classic, the forest save point in the lab, and Kame Island in the other four modes. All six pause headings matched and disappeared on resume. The same engine passed the separate Options credits and postgame replay below.
 
 Run this after building the Windows executables and installing the local packs. It needs Windows, Python 3.10 or later and Pillow.
 

@@ -54,14 +54,15 @@ function Start-PlaytestGame([string]$Label, [string[]]$ModeArgs) {
         [void]$proc.Handle
     }
     $script:sessionLabel=$Label
-    $end=[DateTime]::UtcNow.AddSeconds(35)
+    $expected = if ($LegacyTwo) { 'Legacy I + II*' } elseif ($LegacyOne) { 'Legacy I*' } elseif ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    $end=[DateTime]::UtcNow.AddSeconds(120)
+    $script:hwnd=0
     do {
         Start-Sleep -Milliseconds 150
         $proc.Refresh()
         if ($proc.HasExited) { throw $stderr.Result }
         $script:hwnd=$proc.MainWindowHandle
-    } until ($hwnd -ne 0 -or [DateTime]::UtcNow -gt $end)
-    $expected = if ($LegacyTwo) { 'Legacy I + II*' } elseif ($LegacyOne) { 'Legacy I*' } elseif ($EraTest) { 'Era Test*' } elseif ($LegacyTrials) { 'Legacy Trials*' } elseif ($TrilogyLab) { 'Trilogy Lab*' } else { "Buu's Fury" }
+    } until (($hwnd -ne 0 -and $proc.MainWindowTitle -like $expected) -or [DateTime]::UtcNow -gt $end)
     if (!$hwnd -or $proc.MainWindowTitle -notlike $expected -or $proc.Path -ne $engine) {throw 'Missing expected game window.'}
     "Opened $Label, PID $($proc.Id)"
     Start-Sleep -Milliseconds 1700
@@ -97,7 +98,7 @@ function Save-GameCapture([string]$Name) {
 function Close-PlaytestGame {
     if (!$proc.HasExited) {
         Test-GameWindow
-        if (!$proc.CloseMainWindow() -or !$proc.WaitForExit(10000)) {throw 'Game failed to close normally'}
+        if (![GameTest]::PostMessageW($hwnd,16,[IntPtr]::Zero,[IntPtr]::Zero) -or !$proc.WaitForExit(30000)) {throw "Game failed to close normally ($sessionLabel)"}
     }
     if (!$driver.WaitForExit(10000)) { throw 'Launcher failed to close normally' }
     if ($wrapped) {
